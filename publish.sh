@@ -23,7 +23,7 @@ git diff --cached --quiet || git -c user.name="$login" -c user.email="$id+$login
 gh repo create "$repo" --public --description "Interactive 3D bank branch walkthrough (unofficial demo)"
 git remote remove origin 2>/dev/null || true
 git remote add origin "https://github.com/$repo.git"
-git push -q -u origin main
+git -c http.postBuffer=67108864 push -q -u origin main
 # The workflow needs Pages enabled; it takes longer than this to get that far.
 gh api --silent -X POST "repos/$repo/pages" -f build_type=workflow
 
