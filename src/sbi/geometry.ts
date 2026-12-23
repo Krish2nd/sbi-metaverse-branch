@@ -208,7 +208,7 @@ export class GeometryBatcher {
 
   finalize(parent: THREE.Object3D): THREE.Mesh[] {
     const out: THREE.Mesh[] = [];
-    for (const b of this.batches.values()) {
+    for (const [key, b] of this.batches) {
       if (!b.geos.length) continue;
       const merged = mergeGeometries(b.geos, false);
       for (const g of b.geos) g.dispose();
@@ -217,6 +217,7 @@ export class GeometryBatcher {
       merged.computeBoundingSphere();
       merged.computeBoundingBox();
       const m = new THREE.Mesh(merged, b.material);
+      m.userData.batch = key.split("|")[0];
       m.castShadow = b.castShadow;
       m.receiveShadow = b.receiveShadow;
       parent.add(m);

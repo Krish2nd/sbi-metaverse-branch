@@ -1,3 +1,4 @@
+import { CloseButton } from "./MobileHud";
 import { ACCEPTED_EXTENSIONS, PREFERRED_EXTENSIONS, type AssetSummary } from "../sbi/assets";
 
 interface Props {
@@ -45,9 +46,7 @@ export default function AssetPanel({
     <div className="hud-panel absolute right-2 top-14 z-40 w-[288px] max-h-[calc(100vh-120px)] overflow-y-auto rounded-2xl border border-white/15 bg-slate-950/90 p-3 text-xs shadow-2xl backdrop-blur-md">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-sm font-black text-white">📦 Your 3D models</h2>
-        <button onClick={onClose} className="text-slate-400 hover:text-white" aria-label="Close asset panel">
-          ✕
-        </button>
+        <CloseButton onClick={onClose} label="Close asset panel" />
       </div>
 
       <button

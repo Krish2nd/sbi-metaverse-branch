@@ -16,7 +16,7 @@ function serviceWorker(): Plugin {
     name: "service-worker",
     apply: "build",
     generateBundle() {
-      const files = ["models/people", "icons"]
+      const files = ["models/people", "models/street", "icons"]
         .flatMap((dir) => readdirSync(path.join(__dirname, "public", dir)).map((name) => `${dir}/${name}`))
         .filter((file) => /\.(glb|png)$/.test(file))
         .concat("manifest.webmanifest")

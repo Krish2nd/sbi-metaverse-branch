@@ -34,27 +34,290 @@ input {
   border-radius: 3px;
 }
 
-/* Portrait phones: tighter top bar spacing */
-@media (orientation: portrait) and (max-width: 640px) {
-  .hud-mode-label {
-    font-size: 10px;
-    padding: 4px 6px;
+/* ---------------- HUD ---------------- */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --kb: 0px; /* height covered by the on-screen keyboard, set in main.tsx */
+}
+
+.glass {
+  background: rgba(6, 20, 50, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 6px 20px rgba(2, 8, 24, 0.32);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+.hud-pill,
+.hud-toast {
+  border-width: 1px;
+  border-style: solid;
+  box-shadow: 0 6px 18px rgba(2, 8, 24, 0.3);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.hud-pill {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.hud-toast {
+  max-width: 72vw;
+  border-radius: 12px;
+  border-color: rgba(252, 211, 77, 0.3);
+  background: rgba(2, 6, 23, 0.85);
+  padding: 4px 12px;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+/* Touch controls */
+.hud-stick {
+  left: calc(18px + var(--safe-l));
+  bottom: calc(22px + var(--safe-b));
+  background: radial-gradient(circle, rgba(6, 20, 50, 0.1) 40%, rgba(6, 20, 50, 0.5) 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.34);
+  box-shadow: 0 6px 22px rgba(2, 8, 24, 0.28);
+}
+.hud-knob {
+  background: linear-gradient(160deg, #ffffff, #cddcf6);
+  box-shadow: 0 4px 12px rgba(2, 8, 24, 0.42), inset 0 -3px 6px rgba(10, 61, 145, 0.18);
+}
+.hud-actions {
+  right: calc(18px + var(--safe-r));
+  bottom: calc(22px + var(--safe-b));
+}
+
+/* Question field for the help screen */
+.ask-bar {
+  left: 50%;
+  bottom: calc(18px + var(--safe-b) + var(--kb));
+  width: min(560px, calc(100vw - 24px));
+  translate: -50% 0;
+}
+.ask-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.start-short {
+  display: none;
+}
+@media not all and ((max-width: 767px) or (max-height: 500px)) {
+  .start-card > div {
+    display: contents;
   }
-  .hud-brand-sub {
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(28px);
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateX(28px);
+  }
+}
+
+/* Phones: panels become sheets with readable type and finger-sized buttons. Mirrors COMPACT_QUERY. */
+@media (max-width: 767px), (max-height: 500px) {
+  .hud-top {
+    padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
+  }
+  .hud-status {
+    top: calc(64px + var(--safe-t));
+    width: min(420px, calc(100vw - 24px));
+  }
+  .hud-pill {
+    padding: 5px 13px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .hud-toast {
+    max-width: 100%;
+    border-color: rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+    color: #ffffff;
+  }
+  .hud-hint {
+    bottom: calc(172px + var(--safe-b));
+    max-width: calc(100vw - 48px);
+  }
+
+  .hud-panel {
+    position: fixed !important;
+    inset: auto 0 var(--kb) 0 !important;
+    translate: none !important;
+    width: 100% !important;
+    max-height: min(76dvh, calc(100dvh - 76px)) !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    padding: 10px 16px calc(18px + var(--safe-b)) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-bottom: 0 !important;
+    border-radius: 28px 28px 0 0 !important;
+    background: linear-gradient(180deg, rgba(12, 37, 84, 0.97), rgba(5, 16, 42, 0.98)) !important;
+    box-shadow: 0 -14px 44px rgba(2, 8, 24, 0.5) !important;
+    animation: sheet-up 0.22s ease-out;
+  }
+  .hud-panel::before {
+    content: "";
+    display: block;
+    flex-shrink: 0;
+    width: 38px;
+    height: 4px;
+    margin: 0 auto 12px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+  .hud-chat {
+    height: min(76dvh, calc(100dvh - 76px - var(--kb))) !important;
+    overflow: hidden;
+    padding: 10px 6px calc(6px + var(--safe-b)) !important;
+  }
+  .hud-chat .chat-topics {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .hud-chat .chat-topics > button {
+    flex-shrink: 0;
+    border-radius: 999px;
+    padding: 0 14px;
+  }
+  .hud-chat .chat-log {
+    touch-action: pan-y;
+  }
+
+  .hud-panel :is([class~="text-[9px]"], [class~="text-[10px]"]) {
+    font-size: 12.5px;
+  }
+  .hud-panel :is([class~="text-[11px]"], .text-xs) {
+    font-size: 14px;
+  }
+  .hud-panel :is(h3.text-sm, h2.text-sm, .panel-title) {
+    font-size: 17px;
+  }
+  .hud-panel button:not(.hud-close, .hud-menu *) {
+    min-height: 42px;
+  }
+  .hud-panel .hud-close {
+    width: 36px;
+    height: 36px;
+  }
+  /* 16px stops iOS from zooming the page when a field is focused. */
+  .hud-panel :is(input:not([type="range"], [type="checkbox"]), select) {
+    min-height: 42px;
+    font-size: 16px;
+  }
+  .hud-panel input[type="range"] {
+    min-height: 32px;
+    accent-color: #fbbf24;
+  }
+
+  .start-short {
+    display: grid;
+  }
+  .start-full {
     display: none;
   }
 }
 
-/* Landscape phones (short height): keep panels compact and side-aligned */
-@media (orientation: landscape) and (max-height: 560px) {
+/* Landscape phones: sheets slide in from the right and leave the left thumb free. */
+@media (orientation: landscape) and (max-height: 500px) {
   .hud-panel {
-    max-height: calc(100vh - 115px) !important;
-    width: 280px !important;
+    inset: 0 0 0 auto !important;
+    width: min(48vw, 400px) !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    padding: 14px calc(16px + var(--safe-r)) 14px 16px !important;
+    border: 0 !important;
+    border-left: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 24px 0 0 24px !important;
+    animation-name: sheet-in;
   }
-  .hud-bottom-tip {
+  .hud-panel::before {
     display: none;
   }
-  .hud-brand-sub {
+  .hud-chat {
+    height: calc(100dvh - var(--kb)) !important;
+    padding: 8px calc(6px + var(--safe-r)) 6px 6px !important;
+  }
+  /* Room for messages; the tour buttons are also in the menu and the tour banner. */
+  .hud-chat .chat-extra {
     display: none;
+  }
+  .hud-status {
+    top: calc(10px + var(--safe-t));
+    width: min(300px, calc(100vw - 420px));
+  }
+  .hud-hint {
+    bottom: calc(18px + var(--safe-b));
+    max-width: calc(100vw - 400px);
+  }
+  .ask-bar {
+    left: calc(12px + var(--safe-l));
+    bottom: calc(12px + var(--safe-b) + var(--kb));
+    width: min(340px, calc(50vw - 60px));
+    translate: none;
+  }
+  .ask-copy {
+    position: static;
+    width: auto;
+    height: auto;
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto;
+    clip-path: none;
+    touch-action: pan-y;
+  }
+  .ask-copy:not(:empty) {
+    padding: 6px 10px 12px;
+  }
+
+  /* Start screen: introduction on the left, the button always in view on the right */
+  .start-card {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 24px;
+    width: min(760px, 100%);
+    padding: 18px 24px;
+  }
+  .start-card button {
+    margin-top: 0;
+  }
+  .start-logo {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 8px;
+  }
+  .start-logo > svg {
+    width: 42px;
+    height: 42px;
+  }
+  .start-text {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-panel {
+    animation: none !important;
   }
 }

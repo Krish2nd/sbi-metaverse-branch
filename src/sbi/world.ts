@@ -1,3 +1,4 @@
+import { HelpScreen } from "./helpscreen";
 import * as THREE from "three";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { buildMaterials, drawSbiLogo, makeCanvas, toTex, type MaterialLib } from "./materials";
@@ -71,6 +72,7 @@ export interface World {
   tourStops: TourStop[];
   elevators: ElevatorBank;
   city: CitySystem;
+  helpScreen: HelpScreen;
   nav: NavSystem;
   staffPosts: StaffPost[];
   loungeSeats: { x: number; z: number; rotY: number }[];
@@ -897,6 +899,10 @@ export function buildWorld(events: BranchEvents): World {
 
   tokenMachine(env, 3.8, 0, 10.6, SOUTH, "GF");
   selfKiosk(env, -3.8, 0, 10.6, SOUTH, "GF");
+  // Digital help screen: inside the hall, turned towards visitors coming in
+  const helpScreen = new HelpScreen(env, 5.4, 4.3, -0.4);
+  root.add(helpScreen.mesh);
+  interactables.push(helpScreen.mesh);
 
   for (const bx of [-10.2, -6.8]) {
     for (const bz of [-1.5, 0.8, 3.1]) {
@@ -1207,6 +1213,7 @@ export function buildWorld(events: BranchEvents): World {
   hs("reception", "Reception", [-5.2, 0, 7.6], [-7.2, 1.3, 9.2], "Reception & 'May I Help You'", "Staff assist with directions, forms, passbook guidance and general enquiries.");
   hs("token", "Token Machine", [3.8, 0, 9.1], [3.8, 1.4, 10.6], "Token / Queue Machine", "Press 'Get Token' to join the branch queue. Watch the 'Now Serving' boards and listen for announcements.", "token");
   hs("directory", "Directory Kiosk", [-3.8, 0, 9.1], [-3.8, 1.4, 10.6], "Branch Information Kiosk", "Branch directory and touch information — click 'Guide Me Here' on any hotspot to have the AI guide escort you there.");
+  hs("help_screen", "Help Screen", [5.4 + helpScreen.normal.x * 1.7, 0, 4.3 + helpScreen.normal.z * 1.7], [5.4, 1.4, 4.3], "Digital Help Screen", "Touch a topic or type a question to see the answer on the screen. You can also take a queue token or ask for directions.", "screen");
   hs("lounge", "Waiting Lounge", [-3.5, 0, 0.8], [-8.5, 1, 0.8], "Customer Waiting Lounge", "Cushioned seating arranged with clear aisles facing the teller counters, information screen and brochures.");
   hs("priority", "Priority Lounge", [-15.2, 0, 3.9], [-18.5, 1, 3.9], "Priority Lounge", "Comfortable sofas for senior citizens, Divyangjan, expectant mothers and priority customers — right beside the lifts.");
   hs("water", "Water & Notice Board", [-12.8, 0, -7.2], [-14.28, 1.3, -7.4], "Drinking Water & Notice Board", "Free drinking water and official branch notices (FD rates, KYC reminders, holidays and timings).");
@@ -1427,6 +1434,7 @@ export function buildWorld(events: BranchEvents): World {
     tourStops,
     elevators,
     city,
+    helpScreen,
     nav,
     staffPosts,
     loungeSeats,

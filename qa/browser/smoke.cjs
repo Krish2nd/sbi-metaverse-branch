@@ -27,7 +27,7 @@ async function main() {
 
   // ---------- desktop ----------
   const page = await browser.newPage();
-  await page.setViewport({ width: 800, height: 480 });
+  await page.setViewport({ width: 1024, height: 640 });
   const errors = [];
   page.on("pageerror", (e) => errors.push("desktop:" + e.message.slice(0, 160)));
   await page.goto(`http://127.0.0.1:${server.address().port}`, { waitUntil: "domcontentloaded", timeout: 120000 });
@@ -66,7 +66,7 @@ async function main() {
   await click(page, "Assets");
   await wait(700);
   results.assetPanel = await page.evaluate(() => document.body.textContent.includes("Your 3D models"));
-  await click(page, "✕");
+  await page.click('[aria-label="Close asset panel"]');
   console.log("asset panel opens:", results.assetPanel);
 
   // help panel + licence list
@@ -131,7 +131,7 @@ async function main() {
   }
 
   // touch action buttons present
-  results.touchButtons = await m.evaluate(() => ["✋", "⬆", "🏃"].every((l) => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === l)));
+  results.touchButtons = await m.evaluate(() => ["Interact", "Jump", "Run"].every((l) => document.querySelector(`button[aria-label="${l}"]`)));
   console.log("touch action buttons:", results.touchButtons);
   await m.close();
 

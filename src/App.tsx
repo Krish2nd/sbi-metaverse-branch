@@ -14,6 +14,10 @@ import { moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
 import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
 import InstallApp from "./components/InstallApp";
+import Icon from "./components/Icon";
+import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia } from "./components/MobileHud";
+import { faqAnswer } from "./sbi/helpscreen";
+import type { IconName } from "./sbi/icons";
 import {
   addMessage,
   addThread,
@@ -79,6 +83,7 @@ interface GameRefs {
   labels: Map<string, HTMLDivElement>;
   bubbleEl: HTMLDivElement | null;
   doInteractAt: (ndcX: number, ndcY: number) => void;
+  dockScreen: () => void;
   vr: VRExperience;
   assets: AssetManager;
 }
@@ -132,6 +137,23 @@ export default function App() {
   const [assetScale, setAssetScale] = useState(1);
   const [assetBusy, setAssetBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const compact = useMedia(COMPACT_QUERY);
+  const landscape = useMedia("(orientation: landscape)");
+  const compactRef = useRef(compact);
+  compactRef.current = compact;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [running, setRunning] = useState(false);
+  // Standing at the digital help screen: the camera faces the glass and taps go to its buttons.
+  const [docked, setDockedState] = useState(false);
+  const dockedRef = useRef(false);
+  const [screenAnswer, setScreenAnswer] = useState<{ question: string; text: string } | null>(null);
+  const chatLogRef = useRef<HTMLDivElement>(null);
+  const askInputRef = useRef<HTMLInputElement>(null);
+  const setDocked = (on: boolean) => {
+    if (dockedRef.current === on) return;
+    dockedRef.current = on;
+    setDockedState(on);
+  };
   const actionsRef = useRef<Record<string, () => void>>({
     day: () => {},
     sound: () => {},
@@ -386,6 +408,7 @@ export default function App() {
       let vrInstance: VRExperience | null = null;
       const vrActive = () => !!vrInstance && (vrInstance.presenting || vrInstance.stereo);
 
+      let dockScreen = () => {};
       const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3): boolean => {
         raycaster.set(origin, dir);
         raycaster.far = 5.5;
@@ -393,6 +416,15 @@ export default function App() {
         for (const hit of hits) {
           const h = hit.object.userData.hotspot as Hotspot | undefined;
           const d = hit.object.userData.door as Door | undefined;
+          if (hit.object.userData.helpScreen || h?.action === "screen") {
+            const glass = hits.find((x) => x.object.userData.helpScreen);
+            // In a headset the visitor touches it directly; otherwise step up to it first.
+            if (dockedRef.current || vrActive()) {
+              if (glass?.uv) world.helpScreen.tap(glass.uv);
+            } else dockScreen();
+            return true;
+          }
+          if (dockedRef.current && !vrActive()) continue; // only the glass responds while standing at it
           if (h) {
             audio.click();
             setPanel(h);
@@ -430,6 +462,7 @@ export default function App() {
           }
           world.sun.shadow.mapSize.set(size, size);
           renderer.shadowMap.needsUpdate = true;
+          world.city.setLeafShadows(size > 768);
         },
         onInteriorLights: (full) => world.setInteriorLightsFull(full),
       });
@@ -484,6 +517,7 @@ export default function App() {
         labels,
         bubbleEl,
         doInteractAt: interactAtNdc,
+        dockScreen: () => dockScreen(),
         assets,
       };
       G.current = game;
@@ -506,6 +540,9 @@ export default function App() {
         get loopErrors() { return loopErrors; },
         get quality() { return quality; },
         get joy() { return joy; },
+        get docked() { return dockedRef.current; },
+        get camera() { return camera; },
+        get renderInfo() { return { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles }; },
         get allowMove() { return modeRef.current === "fp" || modeRef.current === "tp"; },
       };
 
@@ -531,7 +568,8 @@ export default function App() {
           } else {
             const rect = canvas.getBoundingClientRect();
             interactAtNdc(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
-            if (modeRef.current === "fp") {
+            // The mouse pointer is needed to press buttons on the help screen.
+            if (modeRef.current === "fp" && !dockedRef.current) {
               try {
                 canvas.requestPointerLock();
               } catch {
@@ -633,6 +671,7 @@ export default function App() {
         if (e.code === "Space" && e.target instanceof HTMLElement && e.target.closest("button")) e.preventDefault();
         keys.add(e.code);
         if (e.code === "KeyE") interactAtNdc(0, 0);
+        if (e.code === "Escape") setDocked(false);
         if (e.code === "KeyG") setChatOpen((v) => !v);
         // V cycles the placement handles (W/A/S/D and E are already movement),
         // Escape lets go of the selected model.
@@ -705,6 +744,63 @@ export default function App() {
       let lastTourKey = "";
       const headPos = new THREE.Vector3();
       const desPos = new THREE.Vector3();
+      // Facing the help screen from a distance that fits it to the current window
+      const dockAt = new THREE.Vector3();
+      dockScreen = () => {
+        const screen = world.helpScreen;
+        const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * 2;
+        const short = mount.clientHeight < 500;
+        const d = Math.min(2.7, Math.max((screen.height * (short ? 1.05 : compactRef.current ? 1.27 : 1.44)) / half, (screen.width * (short ? 1.9 : 1.1)) / (half * camera.aspect)));
+        dockAt.copy(screen.centre).addScaledVector(screen.normal, d);
+        if (short) {
+          // Stand a little to the left, so the glass sits right of the question field.
+          dockAt.x -= screen.normal.z * 0.42;
+          dockAt.z += screen.normal.x * 0.42;
+        }
+        const yaw = Math.atan2(screen.normal.x, screen.normal.z);
+        if (modeRef.current !== "fp") switchMode("fp");
+        if (document.pointerLockElement) document.exitPointerLock();
+        fromPos.copy(camera.position);
+        fromQuat.copy(camera.quaternion);
+        blend = 0;
+        lastMode = "fp";
+        player.teleport(dockAt.x, 0, dockAt.z, yaw);
+        // Leave room under the glass for the question field.
+        const aim = screen.centre.y - (short ? 0 : 0.15);
+        player.pitch = Math.atan2(aim - player.smoothEyeY, d);
+        setPanel(null);
+        setMenuOpen(false);
+        setChatOpen(false);
+        setDocked(true);
+      };
+      world.helpScreen.actions = {
+        answer: (question) => {
+          const own = faqAnswer(question);
+          if (own) return own;
+          // The screen keeps its own thread of thought, separate from the chat.
+          const topic = guide.getContextTopic();
+          guide.setContextTopic("");
+          const res = guide.answer(question, player.pos);
+          guide.setContextTopic(topic);
+          return res;
+        },
+        takeToken: () => ({ token: world.issueToken(), serving: world.serving }),
+        walkTo: (id) => {
+          const h = world.hotspots.find((x) => x.id === id);
+          if (!h) return;
+          setDocked(false);
+          actionsRef.current.walk = () => guideMeTo(h);
+          actionsRef.current.walk();
+        },
+        onType: () => {
+          if (vrActive()) showToast("Leave VR to type a question");
+          else askInputRef.current?.focus();
+        },
+        onTap: () => audio.click(),
+        onAnswer: (text) => audio.speak(text),
+        onPage: () => setScreenAnswer(world.helpScreen.current),
+      };
+
       const announcements = [
         "Attention please: customer tokens above T-020 may be served at counters three and four.",
         "A friendly reminder to keep your KYC updated at the customer service desk.",
@@ -751,6 +847,12 @@ export default function App() {
         inputState.l = allowMove ? Math.max(0, -rgt) : 0;
         inputState.run = keys.has("ShiftLeft") || keys.has("ShiftRight") || joy.run;
         inputState.jump = allowMove && keys.has("Space");
+
+        if (dockedRef.current) {
+          const walking = inputState.f || inputState.b || inputState.l || inputState.r;
+          if (walking || curMode !== "fp" || vr.active || Math.hypot(player.pos.x - dockAt.x, player.pos.z - dockAt.z) > 0.8) setDocked(false);
+        }
+        world.helpScreen.update(dt, world.serving, dockedRef.current);
 
         // Update order: elevators/doors first so riders follow fresh cab Y
         world.update(dt, t, triggers);
@@ -838,7 +940,7 @@ export default function App() {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
             if (h) {
-              nh = `⌨️ E / tap — ${h.title}`;
+              nh = dockedRef.current && h.action === "screen" ? "" : `⌨️ E / tap — ${h.title}`;
               break;
             }
             if (d) {
@@ -854,12 +956,14 @@ export default function App() {
           const w = mount.clientWidth,
             hh = mount.clientHeight;
           const proj = new THREE.Vector3();
+          const crowded = compactRef.current;
+          const shown: { el: HTMLDivElement; d: number; x: number; y: number; w: number }[] = [];
           for (const h of world.hotspots) {
             const el = labels.get(h.id);
             if (!el) continue;
             const dXZ = Math.hypot(h.pos.x - p.x, h.pos.z - p.z);
             const dy = Math.abs(h.floorY - (p.y < -0.2 ? GY + 0.45 : Math.abs(p.y - 5.1) < 2 ? 5.1 : 0));
-            if (dXZ > 14 || dy > 3.2 || curMode === "orbit") {
+            if (dXZ > 14 || dy > 3.2 || curMode === "orbit" || dockedRef.current) {
               el.style.display = "none";
               continue;
             }
@@ -874,12 +978,27 @@ export default function App() {
             const close = dXZ < 3.2;
             el.style.background = close ? "rgba(242,182,50,0.95)" : "";
             el.style.color = close ? "#062a68" : "";
+            if (crowded) shown.push({ el, d: dXZ, x: (proj.x * 0.5 + 0.5) * w, y: (-proj.y * 0.5 + 0.5) * hh, w: h.name.length * 6.6 + 24 });
+          }
+          // On a phone, keep the nearest few labels and never let them overlap.
+          if (crowded) {
+            const kept: typeof shown = [];
+            for (const l of shown.sort((a, b) => a.d - b.d)) {
+              const free =
+                kept.length < 4 &&
+                l.y > 90 &&
+                l.x - l.w / 2 > 4 &&
+                l.x + l.w / 2 < w - 4 &&
+                kept.every((k) => Math.abs(k.x - l.x) > (k.w + l.w) / 2 + 6 || Math.abs(k.y - l.y) > 28);
+              if (free) kept.push(l);
+              else l.el.style.display = "none";
+            }
           }
 
           if (bubbleEl) {
             const now = performance.now() / 1000;
-            if (guide.avatar.ready && (guide.speakingUntil > now || guide.mode === "tour" || guide.pos.distanceTo(p) < 7)) {
-              const txt = guide.lastLine && guide.lastLine.length < 150 ? guide.lastLine : guide.speakingUntil > now ? guide.lastLine : "Ask me in chat (G)!";
+            if (!dockedRef.current && guide.avatar.ready && (guide.speakingUntil > now || guide.mode === "tour" || guide.pos.distanceTo(p) < 7)) {
+              const txt = guide.lastLine && guide.lastLine.length < 150 ? guide.lastLine : guide.speakingUntil > now ? guide.lastLine : isTouchDevice ? "Tap the chat button to ask me." : "Ask me in chat (G)!";
               if (txt) {
                 proj.set(guide.pos.x, guide.pos.y + 2.5, guide.pos.z).project(camera);
                 const dist = guide.pos.distanceTo(camera.position);
@@ -930,6 +1049,9 @@ export default function App() {
       camera.rotation.set(0, 0, 0);
       renderer.setAnimationLoop(loop);
       loadPeople();
+      void world.city.loadModels().then((ok) => {
+        if (!disposed && !ok) showToast("Detailed cars and trees could not load. Simple ones are shown.");
+      });
 
       // Cleanup of resources and listeners on unmount
       const cleanup = () => {
@@ -964,6 +1086,8 @@ export default function App() {
           if (m.isMesh && m.geometry) m.geometry.dispose();
           void m.userData;
         });
+        world.city.dispose();
+        world.helpScreen.dispose();
         world.mats.dispose();
         disposePropCaches();
         envRT.dispose();
@@ -1015,7 +1139,7 @@ export default function App() {
     setTimeout(() => {
       if (G.current !== g) return;
       g.guide.greet();
-      showToast("Walk up the central ramp to the entrance — or press G to chat with your guide");
+      showToast(isTouchDevice ? "Walk up the ramp to the entrance. Tap the chat button to talk to your guide." : "Walk up the central ramp to the entrance — or press G to chat with your guide");
     }, 700);
   };
 
@@ -1053,7 +1177,7 @@ export default function App() {
     pushMsg({ from: "guide", text: "Guided tour started! Walk with me — say 'Join Guide' anytime if you want to catch up instantly." });
   };
 
-  const toggleMic = () => {
+  const toggleMic = (onText: (text: string) => void = sendChat) => {
     if (!SRClass) return;
     const g = G.current;
     if (listening) {
@@ -1068,7 +1192,7 @@ export default function App() {
       setListening(true);
       rec.onresult = (e) => {
         const txt = e.results[0]?.[0]?.transcript;
-        if (txt) sendChat(txt);
+        if (txt) onText(txt);
       };
       rec.onend = () => setListening(false);
       rec.onerror = () => {
@@ -1172,8 +1296,47 @@ export default function App() {
     exit: () => G.current?.vr.exitImmersive(),
   };
 
+  // Keep the newest message in view.
+  useEffect(() => {
+    const el = chatLogRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, chatOpen]);
+
+  /** On a phone one sheet is open at a time. */
+  const openOnly = (what: "menu" | "chat" | "lift" | "models" | "help" | null) => {
+    setMenuOpen(what === "menu");
+    setChatOpen(what === "chat");
+    setLiftOpen(what === "lift");
+    setAssetsOpen(what === "models");
+    setHelpOpen(what === "help");
+    setPanel(null);
+    if (what) setDocked(false);
+  };
+  const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel);
+  // A side sheet in landscape leaves the joystick thumb free.
+  const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
+  const restricted = hint.startsWith("🔒");
+  const hintName = restricted ? hint.replace(/^🔒 | — restricted$/gu, "") : hint.replace(/^.*? — /u, "");
+  const joinGuide = () => {
+    const g = G.current;
+    if (!g) return;
+    const gp = g.guide.pos;
+    g.player.teleport(gp.x + 1.4, gp.y, gp.z + 0.8, g.guide.yaw);
+    showToast("Teleported next to your guide");
+  };
+  const statusPills = (
+    <>
+      {myToken != null && !docked && (
+        <div className="hud-pill border-emerald-300/40 bg-emerald-950/85 text-emerald-200">
+          🎫 T-{String(myToken).padStart(3, "0")} • Serving T-{String(serving).padStart(3, "0")} • {queueAhead} ahead
+        </div>
+      )}
+      {toast && <div className="hud-toast">{toast}</div>}
+    </>
+  );
+
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-slate-950 text-white">
+    <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-white">
       <div
         ref={mountRef}
         className="absolute inset-0"
@@ -1189,7 +1352,44 @@ export default function App() {
 
       {started && !immersive && (
         <>
-          {peopleStatus !== "ready" && (
+          {compact ? (
+            <>
+              <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-2">
+                <div className="glass flex h-11 min-w-0 items-center gap-2.5 rounded-full pl-1.5 pr-4">
+                  <SbiLogo className="h-8 w-8 shrink-0" />
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-sm font-bold text-white">SBI Metaverse</div>
+                    <div className="truncate text-xs text-sky-200">{MODE_NAMES[mode]}</div>
+                  </div>
+                </div>
+                <div className="flex-1" />
+                <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
+                <RoundButton icon="grid" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
+              </div>
+              <div className="hud-status pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
+                {tourUi.running && (
+                  <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
+                    <Icon name="flag" className="h-5 w-5 shrink-0 text-amber-300" />
+                    <div className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{tourUi.title}</div>
+                    <button onClick={joinGuide} className="h-9 rounded-xl bg-white/10 px-3 text-xs font-semibold active:bg-white/20">Join</button>
+                    <button onClick={() => G.current?.guide.nextStop()} className="h-9 rounded-xl bg-amber-400 px-3 text-xs font-bold text-amber-950 active:bg-amber-300">Next</button>
+                    <button onClick={() => G.current?.guide.stopTour(true)} aria-label="Stop tour" className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 active:bg-white/20">
+                      <Icon name="close" className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                {statusPills}
+                {peopleStatus !== "ready" && !toast && !docked && (
+                  <div role="status" className="hud-pill pointer-events-auto border-white/15 bg-slate-950/70 text-slate-100">
+                    {peopleStatus === "loading" ? "Loading people..." : "Some people could not load."}
+                    {peopleStatus === "partial" && <button className="ml-2 font-semibold text-sky-300 underline" onClick={loadPeople}>Retry</button>}
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <>
+          {peopleStatus !== "ready" && !docked && (
             <div role="status" className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950/90 px-3 py-2 text-xs text-slate-100">
               {peopleStatus === "loading" ? "Loading branch characters..." : "Some characters could not load."}
               {peopleStatus === "partial" && <button className="font-semibold text-sky-300 underline" onClick={loadPeople}>Retry</button>}
@@ -1200,7 +1400,7 @@ export default function App() {
             <SbiLogo className="h-7 w-7 shrink-0" />
             <div className="leading-tight">
               <div className="text-xs font-black tracking-wide">SBI METAVERSE BRANCH</div>
-              <div className="hud-brand-sub text-[9px] font-medium text-sky-200">State Bank of India • Two-Storey Digital Flagship</div>
+              <div className="text-[9px] font-medium text-sky-200">State Bank of India • Two-Storey Digital Flagship</div>
             </div>
             <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${day ? "bg-amber-300 text-amber-900" : "bg-indigo-300 text-indigo-950"}`}>
               {day ? "DAY" : "NIGHT"}
@@ -1208,29 +1408,19 @@ export default function App() {
           </div>
 
           {/* Top-center status */}
-          <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 flex -translate-x-1/2 flex-col items-center gap-1">
-            {myToken != null && (
-              <div className="rounded-full border border-emerald-300/40 bg-emerald-950/85 px-2.5 py-0.5 text-[10px] font-bold text-emerald-200 shadow-lg backdrop-blur">
-                🎫 T-{String(myToken).padStart(3, "0")} • Serving T-{String(serving).padStart(3, "0")} • {queueAhead} ahead
-              </div>
-            )}
-            {toast && (
-              <div className="max-w-[72vw] rounded-xl border border-amber-300/30 bg-slate-950/85 px-3 py-1 text-center text-[10px] font-semibold text-amber-200 shadow-xl backdrop-blur">
-                {toast}
-              </div>
-            )}
-          </div>
+          <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 flex -translate-x-1/2 flex-col items-center gap-1">{statusPills}</div>
 
           {/* Top-right controls */}
           <div className="absolute right-2.5 top-2.5 z-20 flex max-w-[62vw] flex-wrap items-center justify-end gap-1">
-            <Pill active={mode === "fp"} onClick={() => switchMode("fp")} label="🚶 POV" title="First-person POV (key 1)" cls="hud-mode-label" />
-            <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" cls="hud-mode-label" />
-            <Pill active={mode === "cinematic"} onClick={() => switchMode("cinematic")} label="🎬 Cinema" title="Guided cinematic camera (key 3)" cls="hud-mode-label" />
-            <Pill active={mode === "orbit"} onClick={() => switchMode("orbit")} label="🛰 Orbit" title="Orbit exterior view (key 4)" cls="hud-mode-label" />
+            <Pill active={mode === "fp"} onClick={() => switchMode("fp")} label="🚶 POV" title="First-person POV (key 1)" />
+            <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" />
+            <Pill active={mode === "cinematic"} onClick={() => switchMode("cinematic")} label="🎬 Cinema" title="Guided cinematic camera (key 3)" />
+            <Pill active={mode === "orbit"} onClick={() => switchMode("orbit")} label="🛰 Orbit" title="Orbit exterior view (key 4)" />
             <Pill active={day} onClick={toggleDay} label={day ? "☀️" : "🌙"} title="Day / Night lighting" />
             <Pill active={sound} onClick={toggleSound} label={sound ? "🔊" : "🔇"} title="Ambient sound & voice" />
-            <Pill active={chatOpen} onClick={() => setChatOpen((v) => !v)} label="🤖 Guide" title="Chat with AI guide (key G)" cls="hud-mode-label" />
-            <Pill active={liftOpen} onClick={() => setLiftOpen((v) => !v)} label="🛗 Lift" title="Elevator control panel" cls="hud-mode-label" />
+            <Pill active={chatOpen} onClick={() => setChatOpen((v) => !v)} label="🤖 Guide" title="Chat with AI guide (key G)" />
+            <Pill active={docked} onClick={() => (docked ? setDocked(false) : G.current?.dockScreen())} label="🖥 Help screen" title="Ask a question at the digital help screen" />
+            <Pill active={liftOpen} onClick={() => setLiftOpen((v) => !v)} label="🛗 Lift" title="Elevator control panel" />
             <Pill
               active={false}
               onClick={() => void G.current?.vr.enterVR()}
@@ -1240,16 +1430,16 @@ export default function App() {
                   ? "Enter immersive WebXR VR (Quest / PCVR) — thumbstick move, snap-turn, trigger to interact"
                   : "WebXR headset not detected here — use 📱 360° VR on a phone instead"
               }
-              cls="hud-mode-label"
+             
             />
             <Pill
               active={false}
               onClick={() => void G.current?.vr.startStereo360()}
               label="📱 360° VR"
               title="Fullscreen gyro look + stereoscopic side-by-side (phone / cardboard). Hold to walk, tap to interact."
-              cls="hud-mode-label"
+             
             />
-            <Pill active={assetsOpen} onClick={() => setAssetsOpen((v) => !v)} label="📦 Assets" title="Place your own 3D models (.glb / .gltf) — move, rotate, scale, collide" cls="hud-mode-label" />
+            <Pill active={assetsOpen} onClick={() => setAssetsOpen((v) => !v)} label="📦 Assets" title="Place your own 3D models (.glb / .gltf) — move, rotate, scale, collide" />
             <Pill active={helpOpen} onClick={() => setHelpOpen((v) => !v)} label="❓" title="Help, controls & graphics settings" />
           </div>
 
@@ -1260,13 +1450,7 @@ export default function App() {
               <div className="flex flex-wrap justify-center gap-1.5">
                 <button onClick={() => G.current?.guide.nextStop()} className="rounded-lg bg-sky-600 px-2 py-1 text-[10px] font-bold hover:bg-sky-500">Next stop ▶</button>
                 <button
-                  onClick={() => {
-                    const g = G.current;
-                    if (!g) return;
-                    const gp = g.guide.pos;
-                    g.player.teleport(gp.x + 1.4, gp.y, gp.z + 0.8, g.guide.yaw);
-                    showToast("Teleported next to your guide");
-                  }}
+                  onClick={joinGuide}
                   className="rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-400"
                   title="Instantly teleport yourself next to the guide"
                 >
@@ -1277,21 +1461,41 @@ export default function App() {
             </div>
           )}
 
-          {/* Crosshair & hint */}
-          <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
-            {mode === "fp" && <div className="h-3.5 w-3.5 rounded-full border-2 border-white/85 shadow" />}
-            {hint && <div className="rounded-full border border-amber-300/50 bg-slate-950/85 px-3 py-1 text-[11px] font-bold text-amber-200 backdrop-blur">{hint}</div>}
-            <div className="hud-bottom-tip rounded-full bg-slate-950/55 px-3 py-0.5 text-[10px] text-slate-200">
-              WASD move • Shift run • Space jump • E interact • 1–4 cameras • G guide
-            </div>
-          </div>
+            </>
+          )}
 
-          {/* Mobile joystick & buttons */}
-          {isTouchDevice && (
+          {mode === "fp" && !docked && !sheetOpen && (
+            <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90 shadow-[0_0_4px_rgba(0,0,0,.6)]" />
+          )}
+
+          {/* What the visitor is looking at */}
+          {compact ? (
+            hint && !sheetOpen && !docked && (
+              <button onClick={() => G.current?.doInteractAt(0, 0)} className="hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full py-2 pl-3 pr-4 text-sm font-semibold text-white active:scale-95">
+                <Icon name={restricted ? "lock" : "tap"} className="h-5 w-5 shrink-0 text-amber-300" />
+                <span className="truncate">{hintName}</span>
+              </button>
+            )
+          ) : (
+            !docked && (
+              <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
+                {hint && <div className="rounded-full border border-amber-300/50 bg-slate-950/85 px-3 py-1 text-[11px] font-bold text-amber-200 backdrop-blur">{hint}</div>}
+                {!isTouchDevice && (
+                  <div className="rounded-full bg-slate-950/55 px-3 py-0.5 text-[10px] text-slate-200">
+                    WASD move • Shift run • Space jump • E interact • 1–4 cameras • G guide
+                  </div>
+                )}
+              </div>
+            )
+          )}
+
+          {/* Touch joystick & actions */}
+          {showSticks && (mode === "fp" || mode === "tp") && (
             <>
               <div
                 ref={joyRef}
-                className="absolute bottom-6 left-4 z-20 flex h-28 w-28 touch-none items-center justify-center rounded-full border-2 border-white/30 bg-white/10 backdrop-blur-md"
+                aria-label="Move"
+                className="hud-stick absolute z-20 flex h-[124px] w-[124px] touch-none items-center justify-center rounded-full"
                 onPointerDown={(e) => {
                   // Claim the pointer so dragging works even when the finger
                   // slides off the pad; stop the canvas from also treating it
@@ -1311,16 +1515,78 @@ export default function App() {
                   joyPointer.current = null;
                   joystickReset();
                 }}
-                onPointerCancel={() => joystickReset()}
+                onPointerCancel={() => {
+                  joyPointer.current = null;
+                  joystickReset();
+                }}
               >
-                <div ref={knobRef} className="h-12 w-12 rounded-full border-2 border-white/60 bg-white/30 shadow-lg" />
+                <div ref={knobRef} className="hud-knob h-12 w-12 rounded-full" />
               </div>
-              <div className="absolute bottom-6 right-4 z-20 flex flex-col gap-2">
-                <TouchActionBtn label="✋" onTap={() => G.current?.doInteractAt(0, 0)} />
-                <TouchActionBtn label="⬆" onTap={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
-                <TouchActionBtn label="🏃" onTap={(v) => { if (G.current) G.current.joy.run = v; }} />
-              </div>
+              {!sheetOpen && (
+                <div className="hud-actions absolute z-20 flex items-end gap-3">
+                  <TouchAction icon="jump" label="Jump" onPress={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
+                  <div className="flex flex-col items-center gap-3">
+                    <TouchAction
+                      icon="run"
+                      label="Run"
+                      lit={running}
+                      onPress={() => {
+                        const on = !running;
+                        setRunning(on);
+                        if (G.current) G.current.joy.run = on;
+                      }}
+                    />
+                    <TouchAction icon="tap" label="Interact" big lit={!!hint && !restricted} onPress={() => G.current?.doInteractAt(0, 0)} />
+                  </div>
+                </div>
+              )}
             </>
+          )}
+
+          {compact && menuOpen && (
+            <MobileMenu
+              mode={mode}
+              day={day}
+              sound={sound}
+              headset={!!vrAvail}
+              onMode={(m) => {
+                switchMode(m);
+                openOnly(null);
+              }}
+              onDay={toggleDay}
+              onSound={toggleSound}
+              onTour={() => {
+                openOnly(null);
+                startTourFromUi();
+              }}
+              onScreen={() => {
+                openOnly(null);
+                G.current?.dockScreen();
+              }}
+              onLift={() => openOnly("lift")}
+              onModels={() => openOnly("models")}
+              onPhoneVr={() => {
+                openOnly(null);
+                void G.current?.vr.startStereo360();
+              }}
+              onHeadset={() => {
+                openOnly(null);
+                void G.current?.vr.enterVR();
+              }}
+              onHelp={() => openOnly("help")}
+              onClose={() => openOnly(null)}
+            />
+          )}
+
+          {docked && (
+            <AskBar
+              answer={screenAnswer}
+              listening={listening}
+              onMic={SR_SUPPORTED ? () => toggleMic((q) => G.current?.world.helpScreen.ask(q)) : undefined}
+              onAsk={(q) => G.current?.world.helpScreen.ask(q)}
+              onClose={() => setDocked(false)}
+              inputRef={askInputRef}
+            />
           )}
 
           {/* Hotspot detail card */}
@@ -1328,7 +1594,7 @@ export default function App() {
             <div className="hud-panel absolute bottom-20 right-2.5 z-30 w-[305px] rounded-2xl border border-white/20 bg-slate-950/92 p-3.5 shadow-2xl backdrop-blur-md">
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Banking service</span>
-                <button onClick={() => setPanel(null)} className="text-sm text-slate-400 hover:text-white">✕</button>
+                <CloseButton onClick={() => setPanel(null)} label="Close details" />
               </div>
               <h3 className="mb-1 text-sm font-extrabold text-white">{panel.title}</h3>
               <p className="mb-2.5 text-[11px] leading-relaxed text-slate-300">{panel.body}</p>
@@ -1379,7 +1645,7 @@ export default function App() {
             <div className="hud-panel absolute bottom-20 left-1/2 z-30 w-[min(92vw,360px)] -translate-x-1/2 rounded-2xl border border-white/20 bg-slate-950/92 p-3.5 shadow-2xl backdrop-blur-md">
               <div className="mb-2 flex items-center justify-between">
                 <div className="text-xs font-extrabold">🛗 Elevator Control Panel</div>
-                <button onClick={() => setLiftOpen(false)} className="text-slate-400 hover:text-white">✕</button>
+                <CloseButton onClick={() => setLiftOpen(false)} label="Close lift panel" />
               </div>
               <div className="space-y-2">
                 {[0, 1].map((i) => {
@@ -1426,14 +1692,14 @@ export default function App() {
 
           {/* AI Guide chat */}
           {chatOpen && (
-            <div className="hud-panel absolute bottom-20 left-2.5 z-30 flex h-[54vh] w-[330px] flex-col rounded-2xl border border-white/20 bg-slate-950/92 shadow-2xl backdrop-blur-md">
+            <div className="hud-panel hud-chat absolute bottom-20 left-2.5 z-30 flex h-[54vh] w-[330px] flex-col rounded-2xl border border-white/20 bg-slate-950/92 shadow-2xl backdrop-blur-md">
               <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0a3d91] text-xs font-bold">R</div>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold">Riya — SBI AI Guide</div>
                   <div className="text-[10px] text-emerald-300">● context kept per conversation</div>
                 </div>
-                <button onClick={() => setChatOpen(false)} className="ml-auto text-slate-400 hover:text-white" aria-label="Close chat">✕</button>
+                <CloseButton onClick={() => setChatOpen(false)} label="Close chat" />
               </div>
 
               {/* Conversation switcher: each thread keeps its own messages and guide topic. */}
@@ -1471,7 +1737,7 @@ export default function App() {
                   </button>
                 )}
               </div>
-              <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1 text-[10px]">
+              <div className="chat-extra flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1 text-[10px]">
                 <span className="text-slate-400">Context</span>
                 <span
                   data-chat-context={chatThread.context}
@@ -1482,11 +1748,11 @@ export default function App() {
                 </span>
               </div>
 
-              <div className="flex flex-wrap gap-1 border-b border-white/10 px-2 py-1.5">
+              <div className="chat-extra flex flex-wrap gap-1 border-b border-white/10 px-2 py-1.5">
                 <button onClick={startTourFromUi} className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">🚩 Start Guided Tour</button>
                 <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20">Stop Tour</button>
               </div>
-              <div className="flex-1 space-y-2 overflow-y-auto px-3 py-2">
+              <div ref={chatLogRef} className="chat-log flex-1 space-y-2 overflow-y-auto px-3 py-2">
                 {messages.map((m, i) => (
                   <div key={i} className={`flex flex-col ${m.from === "you" ? "items-end" : "items-start"}`}>
                     <div className={`max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug ${m.from === "you" ? "bg-[#0a3d91] text-white" : "bg-white/10 text-slate-100"}`}>
@@ -1506,7 +1772,7 @@ export default function App() {
                   </div>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-1 px-2 pb-1.5">
+              <div className="chat-topics flex flex-wrap gap-1 px-2 pb-1.5">
                 {["ATM", "Account opening", "Home loans", "Lockers", "Washrooms", "Lift to 1F"].map((q) => (
                   <button key={q} onClick={() => sendChat(q)} className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-200 hover:bg-sky-400/25">
                     {q}
@@ -1536,7 +1802,7 @@ export default function App() {
                   className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
                 />
                 {SR_SUPPORTED && (
-                  <button type="button" onClick={toggleMic} title="Voice input" className={`rounded-lg px-2 text-xs ${listening ? "bg-red-500 animate-pulse" : "bg-slate-700 hover:bg-slate-600"}`}>
+                  <button type="button" onClick={() => toggleMic()} title="Voice input" className={`rounded-lg px-2 text-xs ${listening ? "bg-red-500 animate-pulse" : "bg-slate-700 hover:bg-slate-600"}`}>
                     {listening ? "■" : "🎤"}
                   </button>
                 )}
@@ -1547,19 +1813,20 @@ export default function App() {
 
           {/* Help / settings modal */}
           {helpOpen && (
-            <div className="absolute left-1/2 top-1/2 z-40 w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/20 bg-slate-950/96 p-4 shadow-2xl">
+            <div className="hud-panel absolute left-1/2 top-1/2 z-40 w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/20 bg-slate-950/96 p-4 shadow-2xl">
               <div className="mb-2 flex items-center justify-between">
                 <div className="text-sm font-extrabold">Controls, Settings & Performance</div>
-                <button onClick={() => setHelpOpen(false)} className="text-slate-400 hover:text-white">✕</button>
+                <CloseButton onClick={() => setHelpOpen(false)} label="Close help" />
               </div>
               <ul className="space-y-1 text-[11px] leading-relaxed text-slate-300">
                 <li>🚶 <b>1st person (1):</b> click scene to lock mouse, WASD walk, Shift run, Space jump, E interact.</li>
                 <li>🧍 <b>3rd person (2):</b> your avatar follows your view — drag mouse or touch to turn, scroll/pinch to zoom.</li>
                 <li>🎬 <b>Cinematic (3):</b> automated fly-through along walkable paths through the hall. 🛰 <b>Orbit (4):</b> free camera outside.</li>
+                <li>🖥 <b>Help screen:</b> walk up to the tall screen inside the hall and tap it, then touch a topic or type a question. Your guide can walk you to any place it shows.</li>
                 <li>📱 <b>Touch:</b> left joystick moves while right thumb drags the view — both work at once. Two fingers pinch-zoom.</li>
                 <li>🛗 <b>Lifts:</b> take you between Ground (G) and First Floor (1); stairs on the west side work too.</li>
                 <li>🔒 <b>Restricted rooms:</b> Vault, Staff areas and Manager cabin require guided tour or escort permission.</li>
-                <li>📦 <b>Your own models:</b> open 📦 Assets, drop a <b>.glb</b> or <b>.gltf</b> onto the scene, then move / rotate / scale it with the handles. Tick <b>Collide</b> to make it solid and to reroute the crowd around it. Files are read from your device and are never uploaded.</li>
+                <li>📦 <b>Your own models:</b> open 📦 Assets (My models on a phone), drop a <b>.glb</b> or <b>.gltf</b> onto the scene, then move / rotate / scale it with the handles. Tick <b>Collide</b> to make it solid and to reroute the crowd around it. Files are read from your device and are never uploaded.</li>
               </ul>
               <div className="mt-3 space-y-2 rounded-xl bg-white/5 p-3 text-xs">
                 <label className="flex items-center justify-between">
@@ -1604,7 +1871,9 @@ export default function App() {
                 <summary className="cursor-pointer font-semibold text-sky-200">Asset sources &amp; licences</summary>
                 <ul className="mt-2 space-y-1 leading-relaxed">
                   <li>🧍 <b>People &amp; motion</b> — Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
-                  <li>🏛 <b>Branch, city &amp; furniture</b> — built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
+                  <li>🚗 <b>Cars</b> — <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
+                  <li>🌳 <b>Trees</b> — generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
+                  <li>🏛 <b>Branch, roads &amp; furniture</b> — built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
                   <li>📦 <b>Models you place</b> — your files, your licence. Check each asset's terms before uploading: <a className="underline" href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> and <a className="underline" href="https://ambientcg.com/" target="_blank" rel="noreferrer">ambientCG</a> are CC0; <a className="underline" href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> and <a className="underline" href="https://kenney.nl/assets" target="_blank" rel="noreferrer">Kenney</a> are CC0; Sketchfab, CGTrader, TurboSquid, Fab, Mixamo, MakeHuman and ActorCore assets are licensed per item and usually need attribution or a paid licence.</li>
                   <li>🔎 No SBI branding or real-person likeness is included beyond the generic branding already in the scene — add approved files only.</li>
                 </ul>
@@ -1676,17 +1945,35 @@ export default function App() {
 
       {!started && (
         <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gradient-to-br from-[#04122e] via-[#062a68] to-[#0f4bb3] p-4">
-          <div className="my-auto w-[min(94vw,580px)] rounded-3xl border border-white/15 bg-white/5 p-5 text-center shadow-2xl backdrop-blur-xl sm:p-7">
-            <div className="mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-2xl">
+          <div className="start-card my-auto w-[min(94vw,580px)] rounded-3xl border border-white/15 bg-white/5 p-5 text-center shadow-2xl backdrop-blur-xl sm:p-7">
+            <div>
+            <div className="start-logo mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-2xl">
               <SbiLogo className="h-16 w-16" />
             </div>
             <h1 className="text-2xl font-black tracking-tight sm:text-3xl">SBI Metaverse Flagship</h1>
             <p className="mt-1 text-xs font-bold uppercase tracking-[0.22em] text-amber-300">Two-Storey Digital Twin • State Bank of India</p>
-            <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-sky-100/90 sm:text-sm">
+            <p className="start-text mx-auto mt-3 max-w-md text-xs leading-relaxed text-sky-100/90 sm:text-sm">
               Explore a full-scale two-storey SBI campus with PBR materials, working elevators, stairs &amp; accessible ramp, 24×7 ATM suite,
               teller counters, locker vault, washrooms, cabins and a living neighbourhood — guided by Riya, your AI avatar.
             </p>
-            <div className="mt-4 grid grid-cols-2 gap-1.5 text-left text-[11px] font-medium text-sky-100 sm:grid-cols-3">
+            <ul className="start-short mt-5 grid grid-cols-4 gap-2 text-xs font-medium text-sky-100">
+              {(
+                [
+                  ["walk", "Walk around"],
+                  ["screen", "Ask the screen"],
+                  ["flag", "Take the tour"],
+                  ["cash", "Try the ATM"],
+                ] as [IconName, string][]
+              ).map(([icon, label]) => (
+                <li key={label} className="flex flex-col items-center gap-1.5">
+                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-amber-300">
+                    <Icon name={icon} className="h-6 w-6" />
+                  </span>
+                  {label}
+                </li>
+              ))}
+            </ul>
+            <div className="start-full mt-4 grid grid-cols-2 gap-1.5 text-left text-[11px] font-medium text-sky-100 sm:grid-cols-3">
               {[
                 "🚶 1st-person walkthrough",
                 "🧍 3rd-person avatar",
@@ -1696,6 +1983,7 @@ export default function App() {
                 "🤖 Guided 15-stop tour",
                 "🎫 Token queue & PA",
                 "💳 Virtual ATM demo",
+                "🖥 Digital help screen",
                 "🔒 Permission zones",
                 "🌗 Day & night lighting",
                 "🚦 City & traffic signals",
@@ -1706,6 +1994,8 @@ export default function App() {
                 <div key={f} className="rounded-lg bg-white/10 px-2 py-1.5">{f}</div>
               ))}
             </div>
+            </div>
+            <div>
             <button
               onClick={enter}
               disabled={booting || !!bootError}
@@ -1722,6 +2012,7 @@ export default function App() {
             <p className="mt-2 text-[11px] font-semibold text-amber-200">
               Unofficial demo. Not affiliated with or endorsed by State Bank of India.
             </p>
+            </div>
           </div>
         </div>
       )}
@@ -1749,12 +2040,12 @@ function SbiLogo({ className }: { className?: string }) {
 
 const isTouchDevice = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
-function Pill({ active, onClick, label, title, cls }: { active: boolean; onClick: () => void; label: string; title?: string; cls?: string }) {
+function Pill({ active, onClick, label, title }: { active: boolean; onClick: () => void; label: string; title?: string }) {
   return (
     <button
       onClick={onClick}
       title={title}
-      className={`rounded-xl border px-2 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md transition ${cls ?? ""} ${
+      className={`rounded-xl border px-2 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md transition ${
         active ? "border-amber-300 bg-amber-400 text-amber-950" : "border-white/15 bg-slate-900/75 text-slate-100 hover:bg-slate-800"
       }`}
     >
@@ -1763,33 +2054,7 @@ function Pill({ active, onClick, label, title, cls }: { active: boolean; onClick
   );
 }
 
-function TouchActionBtn({ label, onTap, onRelease }: { label: string; onTap: (v: boolean) => void; onRelease?: () => void }) {
-  const [on, setOn] = useState(false);
-  const isToggle = label === "🏃";
-  return (
-    <button
-      className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-lg font-bold shadow-xl backdrop-blur-md ${on ? "border-amber-300 bg-amber-400 text-amber-950" : "border-white/30 bg-slate-900/70 text-white"}`}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        if (isToggle) {
-          const nv = !on;
-          setOn(nv);
-          onTap(nv);
-        } else {
-          onTap(true);
-        }
-      }}
-      onPointerUp={() => {
-        if (!isToggle) onRelease?.();
-      }}
-      onPointerLeave={() => {
-        if (!isToggle) onRelease?.();
-      }}
-    >
-      {label}
-    </button>
-  );
-}
+const MODE_NAMES: Record<Mode, string> = { fp: "Walk", tp: "Avatar view", cinematic: "Cinema view", orbit: "Orbit view" };
 
 function AtmDemo({ onClose, audio }: { onClose: () => void; audio?: BranchAudio }) {
   const [balance, setBalance] = useState(148500);

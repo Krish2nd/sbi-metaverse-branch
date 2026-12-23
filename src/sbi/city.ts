@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { Placer, placeCollider } from "./props";
+import { StreetModels, type CarModel, type CarSpot } from "./street";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 
 export const GY = -0.45; // Exterior street / plaza level (interior GF finish is Y = 0)
@@ -11,6 +12,10 @@ export interface CitySystem {
   pedestrianGo: () => boolean;
   signalPhase: () => "VEH_GREEN" | "VEH_AMBER" | "PED_WALK";
   nightState: (day: boolean) => void;
+  /** Realistic cars and trees. Simple built-in shapes stand in when they cannot be loaded. */
+  loadModels: () => Promise<boolean>;
+  setLeafShadows: (on: boolean) => void;
+  dispose: () => void;
 }
 
 export function buildCity(mats: MaterialLib): CitySystem {
@@ -18,6 +23,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const b = new GeometryBatcher(mats.aoMat);
   const m = mats.mats;
   const G = "EXT";
+  const FALLBACK_CAR = "EXT-CAR";
+  const FALLBACK_TREE = "EXT-TREE";
   const flags: THREE.Mesh[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
   const extraMats: THREE.Material[] = [];
@@ -155,6 +162,14 @@ export function buildCity(mats: MaterialLib): CitySystem {
       }
   };
 
+  const parkedModels: [CarModel, number][] = [
+    ["hatch", 0xa81f24],
+    ["van", 0xd9dee3],
+    ["sedan", 0x24406e],
+    ["wagon", 0x6f7f78],
+    ["compact", 0xe0a52a],
+    ["suv", 0xffffff],
+  ];
   const parked: [number, number, number, number, boolean][] = [
     [-32.5, -8.7, Math.PI / 2, 0xb92b2b, false],
     [-32.5, -3.7, Math.PI / 2, 0xd8dde3, true],
@@ -178,7 +193,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
         v.set(lx, ly, lz);
         local.compose(v, q, one);
         wp.multiplyMatrices(base, local);
-        b.place(geo, mat, wp, G, true, false);
+        b.place(geo, mat, wp, FALLBACK_CAR, true, false);
         geo.dispose();
       },
       hex,
@@ -196,7 +211,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
 
   // Trees (merged foliage, grounded in gardens / planter strips at GY)
   const tree = (tx: number, tz: number, s = 1) => {
-    b.cyl(m.trunk, 0.17 * s, 0.25 * s, 2.7 * s, tx, GY + 1.35 * s, tz, { group: G, solid: false });
+    b.cyl(m.trunk, 0.17 * s, 0.25 * s, 2.7 * s, tx, GY + 1.35 * s, tz, { group: FALLBACK_TREE, solid: false });
     b.solid(tx, GY, tz, 0.44 * s, 2.6 * s, 0.44 * s, "tree");
     const offs: [number, number, number, number][] = [
       [0, 3.2, 0, 1.5],
@@ -208,7 +223,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       const sg = new THREE.IcosahedronGeometry(r * s, 1);
       sg.scale(1, 0.86, 1);
       sg.translate(tx + ox * s, GY + oy * s, tz + oz * s);
-      b.place(sg, m.greenPaint, new THREE.Matrix4(), G, true);
+      b.place(sg, m.greenPaint, new THREE.Matrix4(), FALLBACK_TREE, true);
       sg.dispose();
     }
     b.ao(tx, GY, tz, 3.8 * s, 3.8 * s);
@@ -393,7 +408,13 @@ export function buildCity(mats: MaterialLib): CitySystem {
     p.screen(sm, w * 0.75, 0.9, 0, 4.5, 0.56);
   });
 
-  b.finalize(group);
+  // The simple shapes stay hidden unless the realistic models fail to load.
+  const fallbackCars: THREE.Object3D[] = [];
+  const fallbackTrees: THREE.Object3D[] = [];
+  for (const mesh of b.finalize(group)) {
+    if (mesh.userData.batch === FALLBACK_CAR) fallbackCars.push(mesh);
+    else if (mesh.userData.batch === FALLBACK_TREE) fallbackTrees.push(mesh);
+  }
 
   // Moving cars on South Main Road (left-hand traffic)
   const moving: { group: THREE.Group; dir: number; x: number; speed: number }[] = [];
@@ -402,6 +423,12 @@ export function buildCity(mats: MaterialLib): CitySystem {
     [18, 1, 29.5, 0xf1f3f5, true],
     [44, -1, 36.5, 0x2d5ea8, false],
     [-16, -1, 36.5, 0xeab308, false],
+  ];
+  const movingModels: [CarModel, number][] = [
+    ["sedan", 0xd8dadd],
+    ["suv", 0xffffff],
+    ["hatch", 0x2a5fa3],
+    ["compact", 0xc9382f],
   ];
   movingSpecs.forEach(([x0, dir, laneZ, col, suv]) => {
     const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -452,6 +479,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       merged.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
       const mesh = new THREE.Mesh(merged, mat);
       mesh.castShadow = true;
+      fallbackCars.push(mesh);
       cg.add(mesh);
     }
     cg.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
@@ -459,6 +487,37 @@ export function buildCity(mats: MaterialLib): CitySystem {
     group.add(cg);
     moving.push({ group: cg, dir, x: x0, speed: 8 });
   });
+
+  const street = new StreetModels();
+  group.add(street.group);
+  for (const o of [...fallbackCars, ...fallbackTrees]) o.visible = false;
+  const loaded = { cars: false, trees: false };
+  let loadingModels: Promise<boolean> | null = null;
+  const loadModels = (): Promise<boolean> => {
+    if (loadingModels) return loadingModels;
+    const attempt = async (what: "cars" | "trees", simple: THREE.Object3D[], run: () => Promise<void>) => {
+      if (loaded[what]) return;
+      try {
+        await run();
+        loaded[what] = true;
+      } catch (error) {
+        console.warn(`Street models unavailable: ${what}`, error);
+      }
+      for (const o of simple) o.visible = !loaded[what];
+    };
+    const cars: CarSpot[] = [
+      ...parked.map(([x, z, rotY], i) => ({ model: parkedModels[i][0], tint: parkedModels[i][1], x, z, rotY })),
+      ...moving.map((c, i) => ({ model: movingModels[i][0], tint: movingModels[i][1], parent: c.group })),
+    ];
+    loadingModels = Promise.all([
+      attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
+      attempt("trees", fallbackTrees, () => street.loadTrees(treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), GY)),
+    ]).then(() => {
+      loadingModels = null;
+      return loaded.cars && loaded.trees;
+    });
+    return loadingModels;
+  };
 
   let cycleTime = 13; // start with pedestrian crossing active so visitors see it
   let pedGo = true;
@@ -492,17 +551,23 @@ export function buildCity(mats: MaterialLib): CitySystem {
         }
         c.speed += (target - c.speed) * Math.min(1, dt * 4);
         c.x += c.dir * c.speed * dt;
+        street.roll(c.group, c.speed * dt);
         if (c.x > 66) c.x = -66;
         if (c.x < -66) c.x = 66;
         c.group.position.x = c.x;
       });
+      street.update(t);
       for (let i = 0; i < flags.length; i++) {
         flags[i].rotation.y = Math.sin(t * 2.1 + i * 1.3) * 0.2;
       }
     },
     pedestrianGo: () => pedGo,
     signalPhase: () => phase,
+    loadModels,
+    setLeafShadows: (on: boolean) => street.setLeafShadows(on),
+    dispose: () => street.dispose(),
     nightState: (day: boolean) => {
+      street.setDay(day);
       for (const lm of lampBulbs) lm.emissiveIntensity = day ? 0 : 2.2;
       for (let i = 0; i < 6; i++) {
         const fm = m[`facade${i}`] as THREE.MeshStandardMaterial;
