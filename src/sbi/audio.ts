@@ -1,0 +1,161 @@
+export class BranchAudio {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  enabled = false;
+  private ambienceStarted = false;
+
+  ensure(): void {
+    if (!this.ctx) {
+      try {
+        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0;
+        this.master.connect(this.ctx.destination);
+      } catch {
+        this.ctx = null;
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") void this.ctx.resume();
+  }
+
+  toggle(): boolean {
+    this.ensure();
+    this.enabled = !this.enabled;
+    if (this.master && this.ctx) {
+      this.master.gain.linearRampToValueAtTime(this.enabled ? 0.5 : 0, this.ctx.currentTime + 0.25);
+    }
+    if (this.enabled) this.startAmbience();
+    else this.stopSpeech();
+    return this.enabled;
+  }
+
+  private startAmbience(): void {
+    if (!this.ctx || !this.master || this.ambienceStarted) return;
+    this.ambienceStarted = true;
+    const ctx = this.ctx;
+    const len = ctx.sampleRate * 4;
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      last = (last + 0.02 * w) / 1.02;
+      d[i] = last * 3.1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 280;
+    const g = ctx.createGain();
+    g.gain.value = 0.05;
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.master);
+    src.start();
+
+    const src2 = ctx.createBufferSource();
+    src2.buffer = buf;
+    src2.loop = true;
+    src2.playbackRate.value = 0.75;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 480;
+    bp.Q.value = 1.2;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.01;
+    src2.connect(bp);
+    bp.connect(g2);
+    g2.connect(this.master);
+    src2.start();
+  }
+
+  beep(freq = 880, dur = 0.1, vol = 0.12, type: OscillatorType = "sine"): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g);
+    g.connect(this.master);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  click(): void {
+    this.beep(1350, 0.04, 0.05, "triangle");
+  }
+
+  tokenBeep(): void {
+    this.beep(988, 0.12, 0.14);
+    setTimeout(() => this.beep(1318, 0.2, 0.14), 130);
+  }
+
+  doorChime(): void {
+    this.beep(1175, 0.08, 0.09);
+    setTimeout(() => this.beep(1568, 0.12, 0.09), 90);
+  }
+
+  liftDing(): void {
+    this.beep(1046.5, 0.35, 0.14);
+    setTimeout(() => this.beep(783.99, 0.45, 0.14), 220);
+  }
+
+  footstep(run: boolean): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.06);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = run ? 900 : 650;
+    const g = this.ctx.createGain();
+    g.gain.value = run ? 0.12 : 0.075;
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start(t);
+  }
+
+  stopSpeech(): void {
+    try {
+      window.speechSynthesis?.cancel();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  speak(text: string): number {
+    const dur = Math.min(13, 2.6 + text.length * 0.048);
+    if (!this.enabled) return dur;
+    try {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.05;
+        u.pitch = 1.06;
+        u.volume = 0.92;
+        window.speechSynthesis.speak(u);
+      }
+    } catch {
+      /* speech unavailable — lip sync still animates via duration */
+    }
+    return dur;
+  }
+
+  announce(text: string): void {
+    if (!this.enabled) return;
+    this.beep(660, 0.14, 0.1);
+    setTimeout(() => this.beep(660, 0.14, 0.1), 240);
+    setTimeout(() => this.speak(text), 600);
+  }
+}

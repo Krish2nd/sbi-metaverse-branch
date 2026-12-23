@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #04122e;
+  font-family: "Segoe UI", Inter, Arial, Helvetica, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+canvas {
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::-webkit-scrollbar {
+  width: 5px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+}
+
+/* Portrait phones: tighter top bar spacing */
+@media (orientation: portrait) and (max-width: 640px) {
+  .hud-mode-label {
+    font-size: 10px;
+    padding: 4px 6px;
+  }
+  .hud-brand-sub {
+    display: none;
+  }
+}
+
+/* Landscape phones (short height): keep panels compact and side-aligned */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hud-panel {
+    max-height: calc(100vh - 115px) !important;
+    width: 280px !important;
+  }
+  .hud-bottom-tip {
+    display: none;
+  }
+  .hud-brand-sub {
+    display: none;
+  }
+}

@@ -1,0 +1,429 @@
+import * as THREE from "three";
+import type { World } from "./world";
+import type { Avatar, AvatarLibrary, AnimState } from "./avatar";
+import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
+import { GY } from "./city";
+import type { CitySystem } from "./city";
+
+/** Beyond this range a character stops being drawn at all. */
+const CHAR_CULL = 26;
+/** Beyond this range a character stops casting shadows. */
+const CHAR_SHADOW = 13;
+
+interface NPC {
+  avatar: Avatar;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  body: PhysicsBody;
+  yaw: number;
+  baseYaw: number;
+  role: "staff" | "sitter" | "customer" | "pedestrian" | "guard";
+  baseState: AnimState;
+  route: THREE.Vector3[];
+  timer: number;
+  speed: number;
+  line: [[number, number], [number, number]] | null;
+  lineIdx: number;
+  crossPhase: number; // 0=walk along footpath, 1=wait at curb, 2=crossing on zebra
+  crossFromZ: number;
+  crossToZ: number;
+  footTargetX: number;
+  saluteUntil: number;
+  saluteCooldown: number;
+  headYaw: number;
+  animationTime: number;
+  pushX: number;
+  pushZ: number;
+  groundY: number;
+  blocked: number;
+  destination: THREE.Vector3;
+  shadowCasting: boolean;
+}
+
+export class NPCManager {
+  group = new THREE.Group();
+  npcs: NPC[] = [];
+  private indoorTargets: THREE.Vector3[] = [];
+  private doorTriggers: THREE.Vector3[] = [];
+
+  constructor(world: World, people: AvatarLibrary) {
+    const addNPC = (
+      female: boolean,
+      x: number,
+      y: number,
+      z: number,
+      rotY: number,
+      role: NPC["role"],
+      state: AnimState,
+      seed: number,
+      manager = false
+    ): NPC => {
+      const avatar = people.create({
+        role: manager ? "manager" : role === "staff" ? "staff" : role === "guard" ? "security" : "customer",
+        female,
+        pose: state,
+        seat: role === "staff" ? "desk" : role === "sitter" ? "bench" : undefined,
+      }, seed);
+      avatar.group.position.set(x, y, z);
+      avatar.group.rotation.y = rotY;
+      this.group.add(avatar.group);
+      const pos = new THREE.Vector3(x, y, z);
+      const vel = new THREE.Vector3();
+      const npc: NPC = {
+        avatar,
+        pos,
+        vel,
+        body: { pos, vel, radius: 0.26, height: 1.7, grounded: true },
+        yaw: rotY,
+        baseYaw: rotY,
+        role,
+        baseState: state,
+        route: [],
+        timer: (seed % 7) * 1.2 + 1,
+        speed: 1.25 + (seed % 5) * 0.12,
+        line: null,
+        lineIdx: 0,
+        crossPhase: 1,
+        crossFromZ: 24.5,
+        crossToZ: 41.5,
+        footTargetX: 4,
+        saluteUntil: 0,
+        saluteCooldown: 2,
+        headYaw: 0,
+        animationTime: (seed % 13) / 240,
+        pushX: 0,
+        pushZ: 0,
+        groundY: y,
+        blocked: 0,
+        destination: new THREE.Vector3(x, y, z),
+        shadowCasting: true,
+      };
+      this.npcs.push(npc);
+      if (role !== "staff" && role !== "sitter") this.doorTriggers.push(pos);
+      return npc;
+    };
+
+    // 1) Staff from exact chair posts in world
+    world.staffPosts.forEach((sp, i) => {
+      addNPC(
+        sp.female ?? i % 2 === 0,
+        sp.x,
+        sp.y,
+        sp.z,
+        sp.rotY,
+        "staff",
+        sp.state === "type" ? "type" : "sit",
+        i,
+        sp.style === "manager"
+      );
+    });
+
+    // 2) Security guards (inside lobby near security arch and outside porch)
+    addNPC(true, 2.3, 0, 6.8, 0, "guard", "idle", 30);
+    addNPC(false, -4.6, 0, 13.3, Math.PI / 2, "guard", "idle", 31);
+
+    // 3) Seated customers on lounge benches (sit pose with feet on floor, buttocks on 0.45m cushion)
+    const seats = [world.loungeSeats[0], world.loungeSeats[4], world.loungeSeats[8], world.loungeSeats[11]].filter(Boolean);
+    seats.forEach((s, i) => {
+      const nx = s.x + (Math.abs(s.rotY - Math.PI / 2) < 0.1 ? 0.04 : 0);
+      addNPC(i % 2 === 0, nx, 0, s.z, s.rotY, "sitter", "sit", 50 + i);
+    });
+
+    // 4) Roaming indoor customers on Ground Floor (A* routes avoiding furniture)
+    this.indoorTargets = [
+      new THREE.Vector3(3.8, 0, 8.8),
+      new THREE.Vector3(-3.2, 0, 2.4),
+      new THREE.Vector3(14.6, 0, -5.1),
+      new THREE.Vector3(17.4, 0, 4.85),
+      new THREE.Vector3(-5.8, 0, 6.5),
+      new THREE.Vector3(14.8, 0, 9.8),
+      new THREE.Vector3(-12.6, 0, -6.8),
+      new THREE.Vector3(10.6, 0, -6.4),
+    ];
+    for (let i = 0; i < 5; i++) {
+      const s = this.indoorTargets[i];
+      const n = addNPC(i % 2 === 1, s.x + 0.8, 0, s.z + 0.5, 0, "customer", "idle", 70 + i);
+      n.timer = 2 + i * 2.4;
+    }
+
+    // 5) Pedestrians strolling on straight clear sidewalk segments (outdoors, ground at GY)
+    const pedLines: [number, number, number, number][] = [
+      [-19, 25.2, -4, 25.2],
+      [6, 25.2, 21, 25.2],
+      [21.9, -9, 21.9, 13.5],
+      [-22.0, -8.5, -22.0, 8.5],
+      [-10, -18.0, 10, -18.0],
+      [36, -20, 36, 20],
+    ];
+    pedLines.forEach(([x1, z1, x2, z2], i) => {
+      const n = addNPC(i % 2 === 1, x1, GY, z1, Math.atan2(x2 - x1, z2 - z1), "pedestrian", "walk", 100 + i);
+      n.line = [
+        [x1, z1],
+        [x2, z2],
+      ];
+    });
+
+    // 6) Zebra-crossing pedestrians who WAIT on the kerb until pedestrian signal turns green
+    for (let i = 0; i < 4; i++) {
+      const goingNorth = i % 2 === 0;
+      const startZ = goingNorth ? 41.6 - i : 24.6 + i * 0.8;
+      // Side-by-side lane offsets: two people sharing one zebra line otherwise
+      // walk into each other from behind, since they cross the same strip.
+      const laneX = -1.8 + i * 1.2;
+      const n = addNPC(i % 2 === 1, laneX, GY, startZ, goingNorth ? Math.PI : 0, "pedestrian", "idle", 130 + i);
+      n.crossFromZ = goingNorth ? 41.5 : 24.6;
+      n.crossToZ = goingNorth ? 24.6 : 41.5;
+      n.crossPhase = 1;
+      n.timer = i * 1.5;
+      n.footTargetX = goingNorth ? 6 + i * 2 : -6 - i * 2;
+    }
+  }
+
+  get triggers(): THREE.Vector3[] {
+    return this.doorTriggers;
+  }
+
+  update(dt: number, t: number, playerPos: THREE.Vector3, world: World, city: CitySystem, viewer = playerPos): void {
+    for (let i = 0; i < this.npcs.length; i++) {
+      const n = this.npcs[i];
+      const prevX = n.pos.x, prevZ = n.pos.z;
+      let state: AnimState = n.baseState;
+      n.timer -= dt;
+      n.headYaw *= 0.94;
+
+      if (n.role === "staff") {
+        const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
+        if (d < 3.6 && Math.abs(n.pos.y - playerPos.y) < 2.0) {
+          state = "sit";
+          const want = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
+          let diff = want - n.baseYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          n.headYaw = Math.max(-0.75, Math.min(0.75, diff));
+        }
+      } else if (n.role === "sitter") {
+        state = "sit";
+      } else if (n.role === "guard") {
+        state = "idle";
+        const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
+        if (d < 3.0 && Math.abs(n.pos.y - playerPos.y) < 2 && n.saluteCooldown <= 0) {
+          n.saluteUntil = t + 1.8;
+          n.saluteCooldown = 10;
+        }
+        n.saluteCooldown -= dt;
+        if (t < n.saluteUntil) state = "wave";
+      } else if (n.role === "customer") {
+        if (n.route.length > 0) {
+          const target = n.route[0];
+          const dx = target.x - n.pos.x,
+            dz = target.z - n.pos.z,
+            d = Math.hypot(dx, dz);
+          if (d < 0.45) {
+            n.route.shift();
+            n.blocked = 0;
+          } else {
+            const stepX = (dx / d) * n.speed * dt,
+              stepZ = (dz / d) * n.speed * dt;
+            const bx = n.pos.x,
+              bz = n.pos.z;
+            moveBody(world.spatial, n.body, stepX, stepZ, n.groundY, { stepHeight: 0.25, snapDown: 0.35 });
+            resolveVertical(world.spatial, n.body, dt, n.groundY, { stepHeight: 0.25, snapDown: 0.35 });
+            const gained = Math.hypot(n.pos.x - bx, n.pos.z - bz);
+            if (gained > Math.max(1e-4, n.speed * dt * 0.25)) {
+              state = "walk";
+              n.yaw = Math.atan2(dx, dz);
+              n.blocked = 0;
+            } else {
+              // Blocked: re-route around the obstruction instead of discarding
+              // the waypoint and cutting the corner through furniture.
+              n.blocked += dt;
+              if (n.blocked > 0.45) {
+                n.blocked = 0;
+                n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, n.destination);
+                if (n.route.length === 0) n.route = [];
+              }
+            }
+          }
+        } else if (n.timer <= 0) {
+          // Choose the least crowded goal so the crowd spreads across the hall
+          // instead of everyone converging on the same kiosk.
+          let dest = this.indoorTargets[0];
+          let best = Infinity;
+          for (const c of this.indoorTargets) {
+            const gap = Math.hypot(c.x - n.pos.x, c.z - n.pos.z);
+            if (gap < 2.5) continue;
+            let crowd = 0;
+            for (const o of this.npcs) {
+              if (o === n || o.role !== "customer") continue;
+              if (Math.hypot(o.pos.x - c.x, o.pos.z - c.z) < 1.6) crowd++;
+            }
+            const score = gap * 0.08 + crowd * 3.5;
+            if (score < best) {
+              best = score;
+              dest = c;
+            }
+          }
+          n.destination = dest;
+          n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, dest);
+          n.timer = 6 + Math.random() * 7;
+        }
+      } else if (n.role === "pedestrian") {
+        if (n.line) {
+          const end = n.line[n.lineIdx];
+          const dx = end[0] - n.pos.x,
+            dz = end[1] - n.pos.z,
+            d = Math.hypot(dx, dz);
+          if (d < 0.5) {
+            n.lineIdx = n.lineIdx === 0 ? 1 : 0;
+          } else {
+            const sx = (dx / d) * n.speed * dt,
+              sz = (dz / d) * n.speed * dt;
+            moveBody(world.spatial, n.body, sx, sz, n.groundY, { stepHeight: 0.2, snapDown: 0.3 });
+            n.pos.y = n.groundY;
+            n.yaw = Math.atan2(dx, dz);
+            state = "walk";
+          }
+        } else {
+          // Crosswalk user: 1 = waiting/walking to curb, 2 = crossing on zebra
+          if (n.crossPhase === 1) {
+            const dx = Math.sign(n.crossFromZ) * 0 + (n.crossFromZ > 30 ? 0.8 : -0.8) - n.pos.x;
+            const dz = n.crossFromZ - n.pos.z;
+            const d = Math.hypot(dx, dz);
+            if (d > 0.35) {
+              n.pos.x += (dx / d) * n.speed * dt;
+              n.pos.z += (dz / d) * n.speed * dt;
+              n.pos.y = GY;
+              n.yaw = Math.atan2(dx, dz);
+              state = "walk";
+            } else {
+              // at curb: face across road and wait for green pedestrian signal
+              const dirZ = Math.sign(n.crossToZ - n.pos.z);
+              n.yaw = Math.atan2(0, dirZ);
+              state = "idle";
+              if (city.pedestrianGo() && n.timer <= 0) {
+                n.crossPhase = 2;
+              }
+            }
+          } else {
+            const dirZ = Math.sign(n.crossToZ - n.pos.z);
+            n.pos.z += dirZ * n.speed * 2.3 * dt;
+            n.pos.y = GY;
+            n.yaw = Math.atan2(0, dirZ);
+            state = "walk";
+            if (Math.abs(n.pos.z - n.crossToZ) < 0.5) {
+              // swap direction for next crossing after walking off kerb slightly
+              const tmp = n.crossFromZ;
+              n.crossFromZ = n.crossToZ;
+              n.crossToZ = tmp;
+              n.crossPhase = 1;
+              n.timer = 7 + Math.random() * 14; // linger on footpath before wanting to cross again
+            }
+          }
+        }
+      }
+
+      n.avatar.group.position.copy(n.pos);
+      const rotation = n.yaw - n.avatar.group.rotation.y;
+      n.avatar.group.rotation.y += Math.atan2(Math.sin(rotation), Math.cos(rotation)) * (1 - Math.exp(-dt * 10));
+
+      // Level of detail: a skinned character costs real GPU time even when it
+      // covers a few pixels, and there are dozens of them spread across the
+      // campus. Hide what is far away, drop shadow casting beyond the near
+      // range, and slow the pose refresh with distance.
+      const distSq = n.pos.distanceToSquared(viewer);
+      const dist = Math.sqrt(distSq);
+      n.avatar.group.visible = dist < CHAR_CULL;
+      const castShadows = dist < CHAR_SHADOW;
+      if (n.avatar.group.visible) {
+        const poseInterval = distSq < 225 ? 0 : distSq < 1225 ? 1 / 20 : 1 / 10;
+        n.animationTime += dt;
+        if (n.animationTime >= poseInterval) {
+          const pace = dt > 0 ? Math.hypot(n.pos.x - prevX, n.pos.z - prevZ) / dt : 0;
+          n.avatar.update(state === "walk" && pace < 0.1 ? "idle" : state, t, n.animationTime, n.headYaw, pace);
+          n.animationTime = 0;
+        }
+        if (n.shadowCasting !== castShadows) {
+          n.shadowCasting = castShadows;
+          for (const mesh of n.avatar.meshes) mesh.castShadow = castShadows;
+        }
+      }
+    }
+
+    this.separate(dt, world);
+  }
+
+  /**
+   * Local avoidance. Nothing here stops a character from moving; it nudges
+   * overlaps apart so bodies never interpenetrate, and makes walkers step
+   * around the visitor and the guide instead of walking straight through them.
+   * Seated staff and customers are pushed only by direct overlap, so queues
+   * and crowds still flow.
+   */
+  private separate(dt: number, world: World): void {
+    const R = 0.72; // shoulder-to-shoulder clearance between two bodies
+    const R2 = R * R;
+    const mobile: NPC[] = [];
+    for (const n of this.npcs) {
+      n.pushX = 0;
+      n.pushZ = 0;
+      if (n.role !== "staff" && n.role !== "sitter") mobile.push(n);
+    }
+    // Body-to-body: split the overlap between the pair.
+    for (let i = 0; i < this.npcs.length; i++) {
+      const a = this.npcs[i];
+      for (let j = i + 1; j < this.npcs.length; j++) {
+        const b = this.npcs[j];
+        if (Math.abs(a.pos.y - b.pos.y) > 1.6) continue;
+        const dx = a.pos.x - b.pos.x;
+        const dz = a.pos.z - b.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= R2 || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2);
+        const w = (R - d) / d * 0.5;
+        const px = dx * w;
+        const pz = dz * w;
+        if (a.role !== "staff" && a.role !== "sitter") { a.pushX += px; a.pushZ += pz; }
+        if (b.role !== "staff" && b.role !== "sitter") { b.pushX -= px; b.pushZ -= pz; }
+      }
+    }
+    // Keep clear of the visitor and the guide.
+    for (const n of mobile) {
+      for (const other of this.obstacles) {
+        const dx = n.pos.x - other.x;
+        const dz = n.pos.z - other.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= R2 || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2);
+        const w = (R - d) / d;
+        n.pushX += dx * w;
+        n.pushZ += dz * w;
+      }
+    }
+    // Relaxation passes: the first moves most of the overlap, later ones settle
+    // pairs that were pushed into each other's path.
+    for (let pass = 0; pass < 3; pass++) {
+      for (const n of mobile) {
+        if (n.pushX === 0 && n.pushZ === 0) continue;
+        moveBody(world.spatial, n.body, n.pushX * dt * 14, n.pushZ * dt * 14, n.groundY, {
+          stepHeight: 0.22,
+          snapDown: 0.3,
+        });
+        resolveVertical(world.spatial, n.body, dt, n.groundY, { stepHeight: 0.22, snapDown: 0.3 });
+        if (pass < 2) {
+          n.pushX *= 0.3;
+          n.pushZ *= 0.3;
+        } else {
+          n.pushX = 0;
+          n.pushZ = 0;
+        }
+      }
+    }
+  }
+
+  /** Characters the crowd must not walk through. Updated each frame. */
+  setObstacles(points: THREE.Vector3[]): void {
+    this.obstacles = points;
+  }
+
+  private obstacles: THREE.Vector3[] = [];
+}
