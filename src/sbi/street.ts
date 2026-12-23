@@ -45,6 +45,10 @@ export class StreetModels {
   private readonly flip = new THREE.Matrix4().makeRotationY(Math.PI);
   private leafShadows = true;
   private day = true;
+  /** Trees and cars, with the share of sky light each one keeps at night. */
+  private readonly skylit = new Map<THREE.MeshStandardMaterial, number>();
+  private env: THREE.Texture | null = null;
+  private sky = 1;
   private disposed = false;
 
   private async open(file: string): Promise<THREE.Group> {
@@ -61,7 +65,7 @@ export class StreetModels {
       const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       if (!mat || seen.has(mat)) return;
       seen.add(mat);
-      mat.envMapIntensity = mat.name === "glass" ? 1.5 : 1.05;
+      this.light(mat, 0.3);
       if (mat.name === "optics") {
         // Lamps read their own colour at night, so headlights glow white and tail lights red.
         mat.emissiveMap = mat.map;
@@ -158,6 +162,7 @@ export class StreetModels {
           prepared.add(mat);
           this.foliageMaterial(mat, groundY);
         }
+        this.light(mat, 0.08);
         const inst = new THREE.InstancedMesh(part.geometry, mat, list.length);
         list.forEach((s, i) => {
           turn.setFromAxisAngle(up, (s.x * 1.7 + s.z * 2.3) % (Math.PI * 2));
@@ -175,7 +180,6 @@ export class StreetModels {
 
   /** Crown-shaped normals are baked in, so back faces must not flip them; leaves also sway slightly. */
   private foliageMaterial(mat: THREE.MeshStandardMaterial, groundY: number): void {
-    mat.envMapIntensity = 0.55;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uWind = this.wind;
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -207,6 +211,23 @@ export class StreetModels {
     this.applyDay();
   }
 
+  /** Sky light on trees and cars: 1 at noon, 0 at night. */
+  setSkyLight(env: THREE.Texture | null, sky: number): void {
+    this.env = env;
+    this.sky = sky;
+    for (const [mat, floor] of this.skylit) this.light(mat, floor);
+  }
+
+  private light(mat: THREE.MeshStandardMaterial, floor: number): void {
+    this.skylit.set(mat, floor);
+    // Three only honours the strength when the material holds the light map itself.
+    if (this.env && mat.envMap !== this.env) {
+      mat.envMap = this.env;
+      mat.needsUpdate = true;
+    }
+    mat.envMapIntensity = floor + (1 - floor) * this.sky;
+  }
+
   private applyDay(): void {
     for (const m of this.optics) m.emissiveIntensity = this.day ? 0 : 1.6;
   }
@@ -218,6 +239,7 @@ export class StreetModels {
   dispose(): void {
     this.disposed = true;
     this.wheels.clear();
+    this.skylit.clear();
     this.foliage.length = 0;
   }
 }

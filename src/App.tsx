@@ -358,7 +358,7 @@ export default function App() {
         haze.density = look.fogDensity;
         renderer.setClearColor(look.haze);
         renderer.shadowMap.needsUpdate = true;
-        reflection.capture(renderer, scene);
+        void reflection.show(time);
       };
       scene.environment = envRT.texture;
       applySky("day", false);
@@ -1499,7 +1499,7 @@ export default function App() {
                 <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
                 <RoundButton icon="grid" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
               </div>
-              <div className="hud-status pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2">
+              <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${desk && landscape ? "hidden" : "flex"}`}>
                 {tourUi.running && (
                   <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
                     <Icon name="flag" className="h-5 w-5 shrink-0 text-amber-300" />
@@ -2114,7 +2114,7 @@ export default function App() {
       {desk && started && !immersive && <BankDesk desk={desk} branch={bankBranch} onClose={() => setDesk(null)} />}
       {/* The open chat already shows the same words. */}
       {access.captions && caption && started && !immersive && !chatOpen && (
-        <p className={`caption ${desk ? "beside-desk" : ""}`} aria-hidden="true">
+        <p className={`caption ${desk || (compact && sheetOpen) ? "beside-desk" : ""}`} aria-hidden="true">
           {caption}
         </p>
       )}

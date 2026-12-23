@@ -1330,6 +1330,7 @@ export function buildWorld(events: BranchEvents): World {
     // Three ignores a material's own strength while it borrows the scene's light map, so the
     // outdoor surfaces hold the map themselves and can go dark at night.
     const env = (root.parent as THREE.Scene | null)?.environment;
+    city.setSkyLight(env ?? null, time === "night" ? 0 : time === "sunset" ? 0.45 : rain ? 0.7 : 1);
     if (env)
       for (const name of OUTDOOR) {
         const mat = mats.mats[name] as THREE.MeshStandardMaterial | undefined;

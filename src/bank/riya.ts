@@ -26,7 +26,7 @@ interface Intent {
  */
 const INTENTS: Intent[] = [
   {
-    test: /fraud|scam|cheat|phish|cyber|unauthori[sz]ed|thagi|dhokha|धोखा|धोखाधड़ी|ठगी|फ्रॉड|फसवणूक|फसवले|फसवलं/i,
+    test: /(\b(otp|pin)\b|ओटीपी|पिन).*(\bcalls?\b|caller|asked|asking|someone|shared|kisi|maang|mang|magit|कॉल|फ़ोन|फोन|किसी|माँग|मांग|मागि|मागत|मागतो|कोणी|कुणी)|(\bcalls?\b|caller|someone|kisi|koni|कॉल|फ़ोन|फोन|किसी|कोणी|कुणी).*(\b(otp|pin)\b|ओटीपी|पिन)|fraud|scam|cheat|phish|cyber|unauthori[sz]ed|thagi|dhokha|धोखा|धोखाधड़ी|ठगी|फ्रॉड|फसवणूक|फसवले|फसवलं/i,
     say: [
       "Report it straight away. Call the SBI contact centre on 1800 1234 or 1800 2100 so the account can be secured, then call the national cybercrime helpline on 1930 or report it at cybercrime.gov.in. Bank staff never ask for your PIN, OTP or password.",
       "तुरंत शिकायत करें। पहले SBI संपर्क केंद्र 1800 1234 या 1800 2100 पर कॉल करें ताकि खाता सुरक्षित हो सके। फिर राष्ट्रीय साइबर अपराध हेल्पलाइन 1930 पर कॉल करें या cybercrime.gov.in पर शिकायत दर्ज करें। बैंक कर्मचारी कभी PIN, OTP या पासवर्ड नहीं पूछते।",
@@ -94,6 +94,15 @@ const INTENTS: Intent[] = [
     hotspotId: "passbook",
     desk: "kiosk",
     english: true,
+  },
+  {
+    test: /cheque|धनादेश|चेक(?!\s*कर)/i,
+    say: [
+      "",
+      "चेक जमा करने के लिए 24×7 ATM लॉबी में चेक ड्रॉप बॉक्स है। चेक क्रॉस करें और पीछे अपना खाता नंबर और मोबाइल नंबर लिखें। नई चेकबुक के लिए सेल्फ-सर्विस कियोस्क या ग्राहक सेवा डेस्क पर जाएँ।",
+      "चेक भरण्यासाठी 24×7 ATM लॉबीत चेक ड्रॉप बॉक्स आहे. चेक क्रॉस करा आणि मागे तुमचा खाते क्रमांक आणि मोबाइल क्रमांक लिहा. नवीन चेकबुकसाठी सेल्फ-सर्व्हिस कियोस्क किंवा ग्राहक सेवा डेस्कवर जा.",
+    ],
+    hotspotId: "cheque",
   },
   {
     test: /open.*account|new account|account.*open|khata|khaata|khate|खाता|खाते|अकाउंट/i,
@@ -210,6 +219,10 @@ const INTENTS: Intent[] = [
   {
     test: /tour|घुमा|टूर|सैर|फिरव|दाखव/i,
     say: ["", "ज़रूर! मेनू से 'Guided tour' शुरू करें। मैं आपको दोनों मंज़िलें दिखाऊँगी।", "नक्की! मेनूमधून 'Guided tour' सुरू करा. मी तुम्हाला दोन्ही मजले दाखवेन."],
+  },
+  {
+    test: /dhanyavaa?d|shukriya|धन्यवाद|शुक्रिया|थैंक|आभार/i,
+    say: ["", "आपका स्वागत है! और कुछ जानना हो तो पूछिए।", "आपले स्वागत आहे! आणखी काही हवे असल्यास विचारा."],
   },
   {
     test: /hello|namaste|namaskar|\bhi\b|नमस्ते|नमस्कार|हैलो|हॅलो/i,

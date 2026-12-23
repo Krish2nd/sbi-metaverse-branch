@@ -662,9 +662,23 @@ void main(){
       });
       return mesh;
     };
-    const near = ([x, z]: [number, number, number]) => Math.hypot(x, z) < 135;
-    const nearTrees = plant(trees.filter(near), tree(2, 7));
-    const farTrees = plant(trees.filter((t) => !near(t)), tree(1, 4));
+    // Simpler trees further out, and one block per direction so those behind the visitor are skipped.
+    const wedges: THREE.InstancedMesh[] = [];
+    for (const [from, to, detail, lobes] of [[0, 135, 2, 7], [135, 260, 1, 4], [260, Infinity, 0, 4]]) {
+      const geo = tree(detail, lobes);
+      for (let w = 0; w < 6; w++) {
+        const list = trees.filter(([x, z]) => {
+          const d = Math.hypot(x, z);
+          return d >= from && d < to && Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * 5.999) === w;
+        });
+        if (list.length) wedges.push(plant(list, geo));
+      }
+    }
+    for (const mesh of wedges) {
+      mesh.name = "distant trees";
+      this.group.add(mesh);
+      this.own.push(mesh);
+    }
 
     // Railing along the promenade
     const rail: THREE.Matrix4[] = [];
@@ -681,7 +695,7 @@ void main(){
     const railMesh = new THREE.InstancedMesh(this.keep(new THREE.BoxGeometry(1, 1, 1)), this.keep(new THREE.MeshLambertMaterial({ color: 0xdfe5ea })), rail.length);
     rail.forEach((k, i) => railMesh.setMatrixAt(i, k));
 
-    for (const [mesh, name] of [[palmMesh, "palms"], [nearTrees, "street trees"], [farTrees, "far trees"], [railMesh, "railing"]] as const) {
+    for (const [mesh, name] of [[palmMesh, "palms"], [railMesh, "railing"]] as const) {
       mesh.name = name;
       mesh.frustumCulled = false;
       this.group.add(mesh);

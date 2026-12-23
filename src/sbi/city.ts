@@ -16,6 +16,7 @@ export interface CitySystem {
   /** Realistic cars and trees. Simple built-in shapes stand in when they cannot be loaded. */
   loadModels: () => Promise<boolean>;
   setLeafShadows: (on: boolean) => void;
+  setSkyLight(env: THREE.Texture | null, sky: number): void;
   dispose: () => void;
 }
 
@@ -661,6 +662,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     loadModels,
     setLeafShadows: (on: boolean) => street.setLeafShadows(on),
     dispose: () => street.dispose(),
+    setSkyLight: (env: THREE.Texture | null, sky: number) => street.setSkyLight(env, sky),
     nightState: (day: boolean) => {
       street.setDay(day);
       for (const g of shopGlow) g.emissiveIntensity = day ? 0.3 : 1.15;

@@ -6,6 +6,21 @@ to a static host, including `models/people/`. The walkthrough and its character
 assets load over HTTP(S); WebXR headset mode requires a secure context (HTTPS
 or localhost) and a compatible headset/browser.
 
+## What you can do
+
+- Walk a two-storey branch by day, at sunset, at night or in the rain, with a sea and
+  city view that runs down to a curved horizon.
+- Practise banking with pretend money: withdraw at a counter or ATM, deposit cash, open
+  an account, update a passbook and work out a loan EMI.
+- Play three safety missions and earn a practice certificate.
+- Ask Riya in English, Hindi or Marathi. Her answers are matched on the device; there is
+  no server and nothing typed leaves the browser. Voice input uses the browser's own
+  speech service.
+- Turn on larger text, captions or simple mode in Help.
+
+Practice code is in `src/bank/`, scenery in `src/sbi/horizon.ts`, indoor light in
+`src/sbi/rooms.ts`.
+
 ## Character Assets
 
 The guide, player, staff, security and visitors use licensed, rigged Microsoft
