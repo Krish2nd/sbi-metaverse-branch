@@ -20,41 +20,6 @@ export interface HelpScreenActions {
   onPage: () => void;
 }
 
-/** Common bank questions that the guide's branch directory does not cover. */
-const FAQ: { test: RegExp; text: string; hotspotId?: string }[] = [
-  {
-    test: /fraud|scam|cheat|phish|unauthori[sz]ed|cyber/,
-    text: "Report it straight away. Call the SBI contact centre on 1800 1234 or 1800 2100 so the account can be secured, then call the national cybercrime helpline on 1930 or report it at cybercrime.gov.in. Bank staff never ask for your PIN, OTP or password.",
-    hotspotId: "cservice",
-  },
-  {
-    test: /(lost|lose|stolen|block|missing|replace).*card|card.*(lost|stolen|block|missing|replace)/,
-    text: "Block the card first. Call the SBI contact centre on 1800 1234 or 1800 2100, open round the clock, or block it in YONO or net banking. Then ask for a replacement card at the Customer Service desk.",
-    hotspotId: "cservice",
-  },
-  {
-    test: /\bkyc\b|aadhaar|change.*address|address.*change|update.*(mobile|address|phone)/,
-    text: "To update your KYC, bring your PAN and one identity document with your current address, such as Aadhaar, passport, voter ID or driving licence. The Customer Service desk checks them and updates your record.",
-    hotspotId: "cservice",
-  },
-  {
-    test: /\bpin\b|\botp\b/,
-    text: "You can set a new debit card PIN at an ATM with an OTP sent to your registered mobile number. Keep both to yourself. Bank staff never ask for a PIN or OTP.",
-    hotspotId: "atm1",
-  },
-  {
-    test: /statement|transaction history/,
-    text: "Print a mini statement at an ATM, or use a Self-Service Kiosk on the east wall. For every entry in one place, update your passbook at the kiosk next to them. YONO and net banking also show your statement.",
-    hotspotId: "kiosk1",
-  },
-];
-
-export const faqAnswer = (question: string): ScreenAnswer | null => {
-  const s = question.toLowerCase();
-  const hit = FAQ.find((f) => f.test.test(s));
-  return hit ? { text: hit.text, hotspotId: hit.hotspotId } : null;
-};
-
 interface Topic {
   label: string;
   icon: IconName;

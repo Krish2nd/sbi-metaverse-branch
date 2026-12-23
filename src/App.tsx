@@ -16,7 +16,10 @@ import AssetPanel from "./components/AssetPanel";
 import InstallApp from "./components/InstallApp";
 import Icon from "./components/Icon";
 import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia } from "./components/MobileHud";
-import { faqAnswer } from "./sbi/helpscreen";
+import BankDesk, { deskAt, DESKS } from "./bank";
+import { accessStore, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
+import { deskFor, riya, type Desk } from "./bank/riya";
+import { LangPicker, type Branch } from "./bank/ui";
 import type { IconName } from "./sbi/icons";
 import {
   addMessage,
@@ -36,6 +39,16 @@ import { GY } from "./sbi/city";
 import type { SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot } from "./sbi/types";
+
+/** Quick questions under the chat. */
+const CHIPS: Line[] = [
+  ["ATM", "ATM कहाँ है?", "ATM कुठे आहे?"],
+  ["Account opening", "खाता कैसे खोलें?", "खाते कसे उघडायचे?"],
+  ["EMI for 20 lakh for 15 years", "20 लाख के लोन की 15 साल की EMI?", "20 लाख कर्जाचा 15 वर्षांचा EMI?"],
+  ["I lost my card", "मेरा कार्ड खो गया", "माझे कार्ड हरवले"],
+  ["Lockers", "लॉकर", "लॉकर"],
+  ["Washrooms", "शौचालय कहाँ है?", "स्वच्छतागृह कुठे आहे?"],
+];
 
 type Mode = "fp" | "tp" | "cinematic" | "orbit";
 
@@ -87,6 +100,7 @@ interface GameRefs {
   doInteractAt: (ndcX: number, ndcY: number) => void;
   dockScreen: () => void;
   applySky: (time: SkyTime, rain: boolean) => void;
+  visit: (hotspotId: string) => void;
   vr: VRExperience;
   assets: AssetManager;
 }
@@ -121,7 +135,13 @@ export default function App() {
   const [myToken, setMyToken] = useState<number | null>(null);
   const [serving, setServing] = useState(11);
   const [queueAhead, setQueueAhead] = useState(0);
-  const [atmOpen, setAtmOpen] = useState(false);
+  const [desk, setDesk] = useState<Desk | null>(null);
+  const deskRef = useRef(desk);
+  deskRef.current = desk;
+  const { t: tr } = useLang();
+  const access = useSaved(accessStore);
+  const setAccess = (k: keyof Access) => accessStore.set((a) => ({ ...a, [k]: !a[k] }));
+  const [caption, setCaption] = useState("");
   const [hint, setHint] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [tourUi, setTourUi] = useState<{ running: boolean; title: string }>({ running: false, title: "" });
@@ -231,15 +251,16 @@ export default function App() {
       if (G.current !== g) return;
       const topic = contextOf(chatRef.current, threadId);
       g.guide.setContextTopic(topic);
-      const res = g.guide.answer(text, g.player.pos);
+      const own = riya(text, langStore.get());
+      const res = own ?? { ...g.guide.answer(text, g.player.pos), desk: deskFor(text), lang: "en" as const };
       const nextContext = g.guide.getContextTopic();
       setChat((prev) =>
-        applyContext(addMessage(prev, { from: "guide", text: res.text, actionHotspot: res.hotspotId }, threadId), threadId, nextContext)
+        applyContext(addMessage(prev, { from: "guide", text: res.text, actionHotspot: res.hotspotId, desk: res.desk }, threadId), threadId, nextContext)
       );
       // Restore the guide to the conversation actually on screen.
       const activeNow = chatRef.current.active;
       g.guide.setContextTopic(activeNow === threadId ? nextContext : contextOf(chatRef.current, activeNow));
-      g.guide.speakLine(res.text);
+      g.guide.speakLine(res.text, speechTag(res.lang));
     }, 350);
   };
 
@@ -424,6 +445,8 @@ export default function App() {
       const vrActive = () => !!vrInstance && (vrInstance.presenting || vrInstance.stereo);
 
       let dockScreen = () => {};
+      let visit: (id: string) => void = () => {};
+      let screenLang = langStore.get();
       const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3): boolean => {
         raycaster.set(origin, dir);
         raycaster.far = 5.5;
@@ -444,7 +467,7 @@ export default function App() {
             audio.click();
             setPanel(h);
             if (h.action === "token") world.issueToken();
-            else if (h.action === "atm" && !vrActive()) setAtmOpen(true);
+            else if (h.action === "atm" && !vrActive()) actionsRef.current.atm();
             if (vrActive()) {
               // DOM panels are invisible in the headset — the guide narrates instead
               const first = h.body.split(". ")[0];
@@ -534,6 +557,7 @@ export default function App() {
         doInteractAt: interactAtNdc,
         dockScreen: () => dockScreen(),
         applySky,
+        visit: (id) => visit(id),
         assets,
       };
       G.current = game;
@@ -685,12 +709,22 @@ export default function App() {
         // Space means jump. If a HUD button still has focus from an earlier
         // click, the browser would also "click" it again — suppress that so the
         // jump works and the panel does not toggle underneath the visitor.
-        if (e.code === "Space" && e.target instanceof HTMLElement && e.target.closest("button")) e.preventDefault();
+        if (e.code === "Space" && e.target instanceof HTMLElement && e.target.closest("button")) {
+          if (e.target.closest(".desk")) return; // keyboard users press these buttons with Space
+          e.preventDefault();
+        }
         keys.add(e.code);
         if (e.code === "KeyE") interactAtNdc(0, 0);
-        if (e.code === "Escape") setDocked(false);
+        if (e.code === "Escape") {
+          setDocked(false);
+          setDesk(null);
+        }
         if (e.code === "KeyN") actionsRef.current.day();
-        if (e.code === "KeyG") setChatOpen((v) => !v);
+        if (e.code === "KeyB") actionsRef.current.practice();
+        if (e.code === "KeyG") {
+          setDesk(null);
+          setChatOpen((v) => !v);
+        }
         // V cycles the placement handles (W/A/S/D and E are already movement),
         // Escape lets go of the selected model.
         if (e.code === "KeyV" && G.current?.assets.selected) {
@@ -791,10 +825,33 @@ export default function App() {
         setChatOpen(false);
         setDocked(true);
       };
+      visit = (id) => {
+        const h = world.hotspots.find((x) => x.id === id);
+        if (!h) return;
+        if (modeRef.current === "orbit" || modeRef.current === "cinematic") switchMode("fp");
+        if (document.pointerLockElement) document.exitPointerLock();
+        fromPos.copy(camera.position);
+        fromQuat.copy(camera.quaternion);
+        blend = 0;
+        lastMode = modeRef.current;
+        player.teleport(h.stand.x, h.floorY, h.stand.z, Math.atan2(h.stand.x - h.look.x, h.stand.z - h.look.z));
+        player.pitch = 0;
+        setDocked(false);
+      };
+      audio.onLine = (text, seconds) => {
+        window.clearTimeout(captionTimer);
+        setCaption(text);
+        captionTimer = window.setTimeout(() => setCaption(""), seconds * 1000 + 800);
+      };
+      let captionTimer = 0;
       world.helpScreen.actions = {
         answer: (question) => {
-          const own = faqAnswer(question);
-          if (own) return own;
+          const own = riya(question, langStore.get());
+          if (own) {
+            screenLang = own.lang;
+            return own;
+          }
+          screenLang = "en";
           // The screen keeps its own thread of thought, separate from the chat.
           const topic = guide.getContextTopic();
           guide.setContextTopic("");
@@ -815,7 +872,7 @@ export default function App() {
           else askInputRef.current?.focus();
         },
         onTap: () => audio.click(),
-        onAnswer: (text) => audio.speak(text),
+        onAnswer: (text) => audio.speak(text, speechTag(screenLang)),
         onPage: () => setScreenAnswer(world.helpScreen.current),
       };
 
@@ -950,6 +1007,7 @@ export default function App() {
         uiTimer += dt;
         if (uiTimer > 0.066 && !vr.active) {
           uiTimer = 0;
+          audio.setRainIndoors(Math.abs(camera.position.x) < 20 && camera.position.z > -14 && camera.position.z < 12);
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           raycaster.far = 4.2;
           const hits = raycaster.intersectObjects(world.interactables, false);
@@ -1206,7 +1264,7 @@ export default function App() {
     }
     try {
       const rec = new SRClass();
-      rec.lang = "en-IN";
+      rec.lang = speechTag(langStore.get());
       rec.interimResults = false;
       rec.continuous = false;
       setListening(true);
@@ -1308,13 +1366,65 @@ export default function App() {
   }));
   void liftBarData;
 
+  /** Opens a practice activity. From a list it also takes the visitor to the right place. */
+  const openDesk = (d: Desk, travel = false) => {
+    setPanel(null);
+    setMenuOpen(false);
+    setChatOpen(false);
+    setLiftOpen(false);
+    setAssetsOpen(false);
+    setHelpOpen(false);
+    setDocked(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+    const place = DESKS[d].place;
+    if (travel && place) G.current?.visit(place);
+    setDesk(d);
+  };
+  const bankBranch: Branch = {
+    serving,
+    takeToken: () => G.current?.world.issueToken() ?? 0,
+    callNow: () => G.current?.world.callToken(),
+    visit: (id) => G.current?.visit(id),
+    speak: (text) => void G.current?.audio.speak(text, speechTag(langStore.get())),
+    beep: (kind) => {
+      const a = G.current?.audio;
+      if (kind === "key") a?.click();
+      else if (kind === "ok") a?.doorChime();
+      else if (kind === "no") a?.beep(220, 0.22, 0.1, "triangle");
+      else {
+        a?.beep(740, 0.5, 0.09);
+        window.setTimeout(() => a?.beep(880, 0.5, 0.09), 550);
+      }
+    },
+    open: (d) => openDesk(d, true),
+  };
+
   actionsRef.current = {
     day: toggleDay,
     sound: toggleSound,
     lobby: goLobby,
     tour: startTourFromUi,
     exit: () => G.current?.vr.exitImmersive(),
+    atm: () => openDesk("atm"),
+    practice: () => (deskRef.current ? setDesk(null) : openDesk("hub")),
   };
+
+  // Keep the scene centred in the part of the window that the practice panel leaves free.
+  useEffect(() => {
+    const cam = G.current?.camera;
+    if (!cam) return;
+    if (!desk || immersive) return cam.clearViewOffset();
+    const fit = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      if (!compact) cam.setViewOffset(w, h, 221, 0, w, h);
+      else if (landscape) cam.setViewOffset(w, h, Math.min(440, w * 0.58) / 2, 0, w, h);
+      else cam.setViewOffset(w, h, 0, h * 0.36, w, h);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [desk, compact, landscape, immersive]);
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -1330,9 +1440,12 @@ export default function App() {
     setAssetsOpen(what === "models");
     setHelpOpen(what === "help");
     setPanel(null);
-    if (what) setDocked(false);
+    if (what) {
+      setDocked(false);
+      setDesk(null);
+    }
   };
-  const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel);
+  const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
   const restricted = hint.startsWith("🔒");
@@ -1356,7 +1469,7 @@ export default function App() {
   );
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-slate-950 text-white">
+    <div className={`relative h-dvh w-screen overflow-hidden bg-slate-950 text-white ${access.large ? "large-text" : ""}`}>
       <div
         ref={mountRef}
         className="absolute inset-0"
@@ -1409,7 +1522,7 @@ export default function App() {
             </>
           ) : (
             <>
-          {peopleStatus !== "ready" && !docked && (
+          {peopleStatus !== "ready" && !docked && !desk && (
             <div role="status" className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950/90 px-3 py-2 text-xs text-slate-100">
               {peopleStatus === "loading" ? "Loading branch characters..." : "Some characters could not load."}
               {peopleStatus === "partial" && <button className="font-semibold text-sky-300 underline" onClick={loadPeople}>Retry</button>}
@@ -1428,19 +1541,23 @@ export default function App() {
           </div>
 
           {/* Top-center status */}
-          <div className="pointer-events-none absolute left-1/2 top-2.5 z-20 flex -translate-x-1/2 flex-col items-center gap-1">{statusPills}</div>
+          <div className="pointer-events-none absolute left-2.5 top-16 z-20 flex max-w-[36vw] flex-col items-start gap-1">{statusPills}</div>
 
           {/* Top-right controls */}
           <div className="absolute right-2.5 top-2.5 z-20 flex max-w-[62vw] flex-wrap items-center justify-end gap-1">
+            <Pill active={!!desk} onClick={() => actionsRef.current.practice()} label="🎓 Practice" title="Practice banking: missions, counter, ATM, loans (key B)" />
             <Pill active={mode === "fp"} onClick={() => switchMode("fp")} label="🚶 POV" title="First-person POV (key 1)" />
+            {!access.simple && (<>
             <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" />
             <Pill active={mode === "cinematic"} onClick={() => switchMode("cinematic")} label="🎬 Cinema" title="Guided cinematic camera (key 3)" />
             <Pill active={mode === "orbit"} onClick={() => switchMode("orbit")} label="🛰 Orbit" title="Orbit exterior view (key 4)" />
+            </>)}
             <Pill active={sky !== "night"} onClick={toggleDay} label={sky === "day" ? "☀️" : sky === "sunset" ? "🌇" : "🌙"} title="Change the time: day, sunset, night (key N)" />
-            <Pill active={rain} onClick={() => setSkyTo(sky, !rain)} label="🌧" title={rain ? "Stop the rain" : "Make it rain"} />
+            {!access.simple && <Pill active={rain} onClick={() => setSkyTo(sky, !rain)} label="🌧" title={rain ? "Stop the rain" : "Make it rain"} />}
             <Pill active={sound} onClick={toggleSound} label={sound ? "🔊" : "🔇"} title="Ambient sound & voice" />
-            <Pill active={chatOpen} onClick={() => setChatOpen((v) => !v)} label="🤖 Guide" title="Chat with AI guide (key G)" />
+            <Pill active={chatOpen} onClick={() => { setDesk(null); setChatOpen((v) => !v); }} label="🤖 Guide" title="Chat with AI guide (key G)" />
             <Pill active={docked} onClick={() => (docked ? setDocked(false) : G.current?.dockScreen())} label="🖥 Help screen" title="Ask a question at the digital help screen" />
+            {!access.simple && (<>
             <Pill active={liftOpen} onClick={() => setLiftOpen((v) => !v)} label="🛗 Lift" title="Elevator control panel" />
             <Pill
               active={false}
@@ -1461,6 +1578,7 @@ export default function App() {
              
             />
             <Pill active={assetsOpen} onClick={() => setAssetsOpen((v) => !v)} label="📦 Assets" title="Place your own 3D models (.glb / .gltf) — move, rotate, scale, collide" />
+            </>)}
             <Pill active={helpOpen} onClick={() => setHelpOpen((v) => !v)} label="❓" title="Help, controls & graphics settings" />
           </div>
 
@@ -1485,7 +1603,7 @@ export default function App() {
             </>
           )}
 
-          {mode === "fp" && !docked && !sheetOpen && (
+          {mode === "fp" && !docked && !sheetOpen && !desk && (
             <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90 shadow-[0_0_4px_rgba(0,0,0,.6)]" />
           )}
 
@@ -1498,7 +1616,7 @@ export default function App() {
               </button>
             )
           ) : (
-            !docked && (
+            !docked && !desk && (
               <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
                 {hint && <div className="rounded-full border border-amber-300/50 bg-slate-950/85 px-3 py-1 text-[11px] font-bold text-amber-200 backdrop-blur">{hint}</div>}
                 {!isTouchDevice && (
@@ -1578,6 +1696,8 @@ export default function App() {
               onSky={(t) => setSkyTo(t, rain)}
               onRain={() => setSkyTo(sky, !rain)}
               onSound={toggleSound}
+              onPractice={() => openDesk("hub")}
+              simple={access.simple}
               onTour={() => {
                 openOnly(null);
                 startTourFromUi();
@@ -1632,14 +1752,14 @@ export default function App() {
                     onClick={() => {
                       G.current?.world.issueToken();
                     }}
-                    className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-300"
+                    className="rounded-lg bg-sky-400 px-2.5 py-1.5 text-[11px] font-bold text-sky-950 hover:bg-sky-300"
                   >
                     🎫 Get Token
                   </button>
                 )}
-                {panel.action === "atm" && (
-                  <button onClick={() => setAtmOpen(true)} className="rounded-lg bg-sky-400 px-2.5 py-1.5 text-[11px] font-bold text-sky-950 hover:bg-sky-300">
-                    💳 ATM Demo
+                {deskAt(panel.id) && (
+                  <button onClick={() => openDesk(deskAt(panel.id)!, true)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-300">
+                    {tr(...DESKS[deskAt(panel.id)!].button)}
                   </button>
                 )}
                 {panel.action === "lift" && (
@@ -1720,9 +1840,13 @@ export default function App() {
                 <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0a3d91] text-xs font-bold">R</div>
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold">Riya — SBI AI Guide</div>
-                  <div className="text-[10px] text-emerald-300">● context kept per conversation</div>
+                  <div className="text-[10px] text-emerald-300">● {tr("context kept per conversation", "हर बातचीत अलग रहती है", "प्रत्येक संभाषण वेगळे राहते")}</div>
                 </div>
-                <CloseButton onClick={() => setChatOpen(false)} label="Close chat" />
+                <span className="ml-auto" />
+                <LangPicker />
+                <span className="shrink-0">
+                  <CloseButton onClick={() => setChatOpen(false)} label="Close chat" />
+                </span>
               </div>
 
               {/* Conversation switcher: each thread keeps its own messages and guide topic. */}
@@ -1760,7 +1884,7 @@ export default function App() {
                   </button>
                 )}
               </div>
-              <div className="chat-extra flex items-center justify-between gap-2 border-b border-white/10 px-3 py-1 text-[10px]">
+              <div className={`chat-extra items-center justify-between gap-2 border-b border-white/10 px-3 py-1 text-[10px] ${chatThread.context ? "flex" : "hidden"}`}>
                 <span className="text-slate-400">Context</span>
                 <span
                   data-chat-context={chatThread.context}
@@ -1772,8 +1896,8 @@ export default function App() {
               </div>
 
               <div className="chat-extra flex flex-wrap gap-1 border-b border-white/10 px-2 py-1.5">
-                <button onClick={startTourFromUi} className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">🚩 Start Guided Tour</button>
-                <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20">Stop Tour</button>
+                <button onClick={startTourFromUi} className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">🚩 {tr("Start Guided Tour", "गाइड के साथ घूमें", "गाइडसोबत फिरा")}</button>
+                <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20">{tr("Stop Tour", "टूर रोकें", "टूर थांबवा")}</button>
               </div>
               <div ref={chatLogRef} className="chat-log flex-1 space-y-2 overflow-y-auto px-3 py-2">
                 {messages.map((m, i) => (
@@ -1789,14 +1913,19 @@ export default function App() {
                         }}
                         className="mt-1 rounded-lg bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/30"
                       >
-                        🤖 Walk me there →
+                        🤖 {tr("Walk me there", "मुझे वहाँ ले चलें", "मला तिथे घेऊन चला")} →
+                      </button>
+                    )}
+                    {m.desk && m.desk in DESKS && (
+                      <button onClick={() => openDesk(m.desk as Desk, true)} className="mt-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">
+                        {tr(...DESKS[m.desk as Desk].button)}
                       </button>
                     )}
                   </div>
                 ))}
               </div>
               <div className="chat-topics flex flex-wrap gap-1 px-2 pb-1.5">
-                {["ATM", "Account opening", "Home loans", "Lockers", "Washrooms", "Lift to 1F"].map((q) => (
+                {CHIPS.map((c) => say(langStore.get(), c)).map((q) => (
                   <button key={q} onClick={() => sendChat(q)} className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-200 hover:bg-sky-400/25">
                     {q}
                   </button>
@@ -1821,7 +1950,7 @@ export default function App() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") (e.target as HTMLInputElement).blur();
                   }}
-                  placeholder={SR_SUPPORTED ? "Type or tap 🎤 to speak…" : "Ask the guide anything…"}
+                  placeholder={tr(...((SR_SUPPORTED ? ["Type or tap 🎤 to speak…", "लिखें या 🎤 दबाकर बोलें…", "लिहा किंवा 🎤 दाबून बोला…"] : ["Ask the guide anything…", "गाइड से कुछ भी पूछें…", "गाइडला काहीही विचारा…"]) as Line))}
                   className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
                 />
                 {SR_SUPPORTED && (
@@ -1846,6 +1975,8 @@ export default function App() {
                 <li>🧍 <b>3rd person (2):</b> your avatar follows your view — drag mouse or touch to turn, scroll/pinch to zoom.</li>
                 <li>🎬 <b>Cinematic (3):</b> automated fly-through along walkable paths through the hall. 🛰 <b>Orbit (4):</b> free camera outside.</li>
                 <li>🖥 <b>Help screen:</b> walk up to the tall screen inside the hall and tap it, then touch a topic or type a question. Your guide can walk you to any place it shows.</li>
+                <li>🎓 <b>Practice banking (B):</b> visit a counter, use the ATM, work out a loan, open a sample account and play three safety missions. All of it uses pretend money kept on this device.</li>
+                <li>🌇 <b>Sky (N):</b> day, sunset and night, with rain on or off.</li>
                 <li>📱 <b>Touch:</b> left joystick moves while right thumb drags the view — both work at once. Two fingers pinch-zoom.</li>
                 <li>🛗 <b>Lifts:</b> take you between Ground (G) and First Floor (1); stairs on the west side work too.</li>
                 <li>🔒 <b>Restricted rooms:</b> Vault, Staff areas and Manager cabin require guided tour or escort permission.</li>
@@ -1868,6 +1999,22 @@ export default function App() {
                     }}
                   />
                 </label>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Language for Riya and practice</span>
+                  <LangPicker />
+                </div>
+                {(
+                  [
+                    ["large", "Larger text"],
+                    ["captions", "Captions for speech"],
+                    ["simple", "Simple mode: fewer buttons"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <label key={k} className="flex cursor-pointer items-center justify-between gap-2">
+                    <span>{label}</span>
+                    <input type="checkbox" checked={access[k]} onChange={() => setAccess(k)} className="h-5 w-5 accent-amber-400" />
+                  </label>
+                ))}
                 <div className="flex items-center justify-between gap-2">
                   <span>Graphics quality</span>
                   <select
@@ -1964,7 +2111,13 @@ export default function App() {
         />
       )}
 
-      {atmOpen && <AtmDemo onClose={() => setAtmOpen(false)} audio={G.current?.audio} />}
+      {desk && started && !immersive && <BankDesk desk={desk} branch={bankBranch} onClose={() => setDesk(null)} />}
+      {/* The open chat already shows the same words. */}
+      {access.captions && caption && started && !immersive && !chatOpen && (
+        <p className={`caption ${desk ? "beside-desk" : ""}`} aria-hidden="true">
+          {caption}
+        </p>
+      )}
 
       {!started && (
         <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gradient-to-br from-[#04122e] via-[#062a68] to-[#0f4bb3] p-4">
@@ -1985,7 +2138,7 @@ export default function App() {
                   ["walk", "Walk around"],
                   ["screen", "Ask the screen"],
                   ["flag", "Take the tour"],
-                  ["cash", "Try the ATM"],
+                  ["cash", "Practise banking"],
                 ] as [IconName, string][]
               ).map(([icon, label]) => (
                 <li key={label} className="flex flex-col items-center gap-1.5">
@@ -2005,11 +2158,11 @@ export default function App() {
                 "🛗 Working lifts & stairs",
                 "🤖 Guided 15-stop tour",
                 "🎫 Token queue & PA",
-                "💳 Virtual ATM demo",
+                "🎓 Practice banking",
                 "🖥 Digital help screen",
                 "🔒 Permission zones",
-                "🌗 Day & night lighting",
-                "🚦 City & traffic signals",
+                "🌇 Sunset, night & rain",
+                "🗣 हिन्दी • मराठी • English",
                 "🥽 WebXR headset VR",
                 "📱 360° stereo phone VR",
                 "📱 Multitouch mobile",
@@ -2078,54 +2231,3 @@ function Pill({ active, onClick, label, title }: { active: boolean; onClick: () 
 }
 
 const MODE_NAMES: Record<Mode, string> = { fp: "Walk", tp: "Avatar view", cinematic: "Cinema view", orbit: "Orbit view" };
-
-function AtmDemo({ onClose, audio }: { onClose: () => void; audio?: BranchAudio }) {
-  const [balance, setBalance] = useState(148500);
-  const [lines, setLines] = useState<string[]>(["SBI VIRTUAL ATM — SIMULATION", "Virtual Card: **** 4021", "Account: SBIN0000000 (Demo)"]);
-  const [busy, setBusy] = useState(false);
-
-  const act = (label: string, delta: number) => {
-    setBusy(true);
-    audio?.beep(1250, 0.05, 0.08);
-    setTimeout(() => {
-      if (delta < 0 && balance < -delta) {
-        setLines((l) => [...l.slice(-7), "Insufficient funds (demo)"]);
-      } else {
-        setBalance((b) => b + delta);
-        setLines((l) => [...l.slice(-7), label]);
-      }
-      setBusy(false);
-      audio?.beep(880, 0.1, 0.1);
-    }, 650);
-  };
-
-  return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-      <div className="w-[min(94vw,380px)] rounded-3xl border-4 border-slate-700 bg-gradient-to-b from-slate-200 to-slate-400 p-3 text-slate-900 shadow-2xl">
-        <div className="rounded-t-2xl bg-[#062a68] px-4 py-2.5 text-white">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <SbiLogo className="h-6 w-6" />
-              <span className="text-sm font-black">SBI ATM</span>
-            </div>
-            <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-black text-amber-950">DEMO MODE</span>
-          </div>
-        </div>
-        <div className="rounded-b-2xl bg-slate-900 p-3.5 font-mono text-emerald-300">
-          <div className="mb-2 min-h-[96px] whitespace-pre-wrap text-[11px] leading-relaxed">{lines.join("\n")}</div>
-          <div className="mb-3 rounded bg-black/60 p-2 text-xs font-bold text-white">
-            Balance: ₹ {balance.toLocaleString("en-IN")} {busy ? " • processing…" : ""}
-          </div>
-          <div className="grid grid-cols-3 gap-1.5 text-[11px] font-bold">
-            <button disabled={busy} onClick={() => act("WITHDRAW ₹500 OK", -500)} className="rounded bg-[#0a3d91] py-2 text-white hover:bg-blue-700 disabled:opacity-50">₹500</button>
-            <button disabled={busy} onClick={() => act("WITHDRAW ₹1000 OK", -1000)} className="rounded bg-[#0a3d91] py-2 text-white hover:bg-blue-700 disabled:opacity-50">₹1000</button>
-            <button disabled={busy} onClick={() => act("WITHDRAW ₹2000 OK", -2000)} className="rounded bg-[#0a3d91] py-2 text-white hover:bg-blue-700 disabled:opacity-50">₹2000</button>
-            <button disabled={busy} onClick={() => act("DEPOSIT ₹2000 OK", 2000)} className="rounded bg-emerald-700 py-2 text-white hover:bg-emerald-600 disabled:opacity-50">+₹2000</button>
-            <button disabled={busy} onClick={() => { setLines((l) => [...l.slice(-5), `BAL: ₹${balance}`, "STATEMENT PRINTED"]); audio?.click(); }} className="rounded bg-slate-600 py-2 text-white hover:bg-slate-500 disabled:opacity-50">Statement</button>
-            <button onClick={onClose} className="rounded bg-red-700 py-2 text-white hover:bg-red-600">Eject ✕</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}

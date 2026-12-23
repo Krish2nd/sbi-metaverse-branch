@@ -90,6 +90,8 @@ interface MenuProps {
   onSky: (t: SkyTime) => void;
   onRain: () => void;
   onSound: () => void;
+  simple: boolean;
+  onPractice: () => void;
   onTour: () => void;
   onScreen: () => void;
   onLift: () => void;
@@ -109,7 +111,16 @@ export function MobileMenu(p: MenuProps) {
         <CloseButton onClick={p.onClose} label="Close menu" />
       </div>
 
-      <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-black/30 p-1" role="group" aria-label="View">
+      <button onClick={p.onPractice} className="mb-3 flex w-full items-center gap-3 rounded-2xl bg-amber-400 p-3 text-left text-amber-950 active:bg-amber-300">
+        <Icon name="flag" className="h-7 w-7 shrink-0" />
+        <span className="flex-1">
+          <span className="block text-base font-bold leading-tight">Practice banking</span>
+          <span className="block text-sm leading-tight">Safety missions, ATM, counter, loans</span>
+        </span>
+        <Icon name="next" className="h-5 w-5" />
+      </button>
+
+      <div className={`mb-3 grid-cols-4 gap-1 rounded-2xl bg-black/30 p-1 ${p.simple ? "hidden" : "grid"}`} role="group" aria-label="View">
         {VIEWS.map((v) => (
           <button
             key={v.mode}
@@ -127,9 +138,11 @@ export function MobileMenu(p: MenuProps) {
         <Tile icon="flag" label="Guided tour" note="Both floors" onClick={p.onTour} />
         <Tile icon="screen" label="Help screen" note="Ask a question" onClick={p.onScreen} />
         <Tile icon="lift" label="Lifts" note="Call or ride" onClick={p.onLift} />
+        {!p.simple && (<>
         <Tile icon="cube" label="My models" note="Add a 3D file" onClick={p.onModels} />
         <Tile icon="phone360" label="Phone VR" note="Look around" onClick={p.onPhoneVr} />
         <Tile icon="headset" label="VR headset" note={p.headset ? "Ready" : "Not connected"} onClick={p.onHeadset} />
+        </>)}
       </div>
 
       <div className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06]">

@@ -117,9 +117,9 @@ export class Guide {
     this.speakLine(text);
   }
 
-  speakLine(text: string): void {
+  speakLine(text: string, lang?: string): void {
     this.lastLine = text;
-    const duration = this.audio?.speak(text) ?? 5;
+    const duration = this.audio?.speak(text, lang) ?? 5;
     const now = performance.now() / 1000;
     this.speakingUntil = now + duration;
     this.avatar.speak(text, now, duration);
@@ -583,7 +583,7 @@ export class Guide {
     }
 
     if (has("atm", "cash withdraw", "withdraw cash", "balance enquiry", "cardless")) {
-      text = "We have two ATMs in the 24×7 glass self-banking suite in the south-east corner of Ground Floor — reachable from the street 24×7 through its own glass door or from inside the hall. You can withdraw by card, cardless OTP, or UPI QR. Here it's simulated — click 'Open ATM Demo' when nearby to try!" + floorHint;
+      text = "We have two ATMs in the 24×7 glass self-banking suite in the south-east corner of Ground Floor — reachable from the street 24×7 through its own glass door or from inside the hall. You can withdraw by card, cardless OTP, or UPI QR. Here it uses a practice account, so you can try it safely." + floorHint;
       hotspotId = "atm1";
       topic = "ATM services";
     } else if (has("cdm", "cash deposit machine", "deposit cash", "deposit money", "cash deposit")) {

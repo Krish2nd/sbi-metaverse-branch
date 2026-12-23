@@ -87,6 +87,8 @@ export interface World {
   isDay: () => boolean;
   setInteriorLightsFull: (full: boolean) => void;
   issueToken: () => number;
+  /** Calls the visitor's token at once. */
+  callToken: () => void;
   grant: (area: string) => void;
   hasAccess: (area: string) => boolean;
   canOpen: (d: Door) => boolean;
@@ -1222,8 +1224,8 @@ export function buildWorld(events: BranchEvents): World {
     hs("teller" + (i + 1), tellerInfo[i][0].split(" ")[0], [15.2, 0, bayZArr[i]], [16.4, 1.6, bayZArr[i]], tellerInfo[i][0], tellerInfo[i][1], "info");
   }
   hs("yono", "YONO Desk", [10.6, 0, -6.8], [10.6, 1.3, -8.1], "YONO Digital Assistance Desk", "Officers help open a digital savings account on YONO, set up UPI and use cardless banking services.", "kiosk");
-  hs("atm1", "ATM 1", [18.0, 0, 9.0], [19.35, 1.5, 9.0], "ATM 1 (Interactive Demo)", "Click 'Open ATM Demo' to simulate withdrawals, deposits and balance enquiries — no card or PIN required.", "atm");
-  hs("atm2", "ATM 2", [18.0, 0, 10.8], [19.35, 1.5, 10.8], "ATM 2 (24×7)", "Second ATM in the 24×7 lobby — interactive demo available.", "atm");
+  hs("atm1", "ATM 1", [18.0, 0, 9.0], [19.35, 1.5, 9.0], "ATM 1 (Practice Machine)", "Withdraw cash, check the balance and print a mini statement with a practice card. No real card or PIN is used.", "atm");
+  hs("atm2", "ATM 2", [18.0, 0, 10.8], [19.35, 1.5, 10.8], "ATM 2 (24×7)", "Second practice ATM in the 24×7 lobby.", "atm");
   hs("cdm", "Cash Deposit Machine", [14.2, 0, 8.75], [12.99, 1.4, 8.75], "Cash Deposit Machine (CDM)", "24×7 cash deposits by card or account number with instant credit and printed receipt.", "cdm");
   hs("cheque", "Cheque Drop Box", [14.4, 0, 10.2], [13.9, 1.1, 11.52], "Cheque Deposit Box", "Drop crossed cheques payable to SBI accounts at any hour.", "kiosk");
   hs("kiosk1", "Digital Kiosk 1", [18.1, 0, 3.2], [19.53, 1.4, 3.2], "Self-Service Digital Kiosk 1", "Touchscreen self-service for balances, mini statements and service requests.", "kiosk");
@@ -1371,6 +1373,12 @@ export function buildWorld(events: BranchEvents): World {
     events.onToken(myToken, serving);
     return myToken;
   }
+  function callToken(): void {
+    if (myToken === null || serving >= myToken) return;
+    serving = myToken;
+    qTimer = 0;
+    events.onServing(serving);
+  }
   function canOpen(d: Door): boolean {
     if (d.requiredAccess) return access.has(d.requiredAccess);
     return !d.locked;
@@ -1464,6 +1472,7 @@ export function buildWorld(events: BranchEvents): World {
     isDay: () => day,
     setInteriorLightsFull,
     issueToken,
+    callToken,
     grant,
     hasAccess,
     canOpen,

@@ -12,6 +12,8 @@ export interface ChatMessage {
   from: "you" | "guide";
   text: string;
   actionHotspot?: string;
+  /** A practice activity that goes with the answer. */
+  desk?: string;
 }
 
 export interface ChatThread {
@@ -152,6 +154,7 @@ function parseThread(raw: unknown): ChatThread | null {
       from: m.from,
       text: m.text,
       ...(typeof m.actionHotspot === "string" ? { actionHotspot: m.actionHotspot } : {}),
+      ...(typeof m.desk === "string" ? { desk: m.desk } : {}),
     }));
   if (messages.length === 0) messages.push({ from: "guide", text: GREETING });
   return {

@@ -4,6 +4,7 @@ export class BranchAudio {
   enabled = false;
   private ambienceStarted = false;
   private rain: GainNode | null = null;
+  private indoors = false;
   private raining = false;
 
   ensure(): void {
@@ -84,17 +85,24 @@ export class BranchAudio {
     hp.type = "highpass";
     hp.frequency.value = 1400;
     this.rain = ctx.createGain();
-    this.rain.gain.value = this.raining ? 0.05 : 0;
+    this.rain.gain.value = this.raining ? (this.indoors ? 0.012 : 0.05) : 0;
     src3.connect(hp);
     hp.connect(this.rain);
     this.rain.connect(this.master);
     src3.start();
   }
 
-  /** Rain outside. Pass indoors so the roof muffles it. */
-  setRain(on: boolean, indoors = false): void {
+  /** Rain outside. */
+  setRain(on: boolean): void {
     this.raining = on;
-    if (this.rain && this.ctx) this.rain.gain.setTargetAtTime(on ? (indoors ? 0.012 : 0.05) : 0, this.ctx.currentTime, 0.5);
+    if (this.rain && this.ctx) this.rain.gain.setTargetAtTime(on ? (this.indoors ? 0.012 : 0.05) : 0, this.ctx.currentTime, 0.5);
+  }
+
+  /** Rain is muffled once the visitor is under the roof. */
+  setRainIndoors(indoors: boolean): void {
+    if (indoors === this.indoors) return;
+    this.indoors = indoors;
+    this.setRain(this.raining);
   }
 
   beep(freq = 880, dur = 0.1, vol = 0.12, type: OscillatorType = "sine"): void {
@@ -159,14 +167,25 @@ export class BranchAudio {
     }
   }
 
-  speak(text: string): number {
+  /** Told about every spoken line, so it can be shown as a caption even with sound off. */
+  onLine: ((text: string, seconds: number) => void) | null = null;
+
+  speak(text: string, lang = "en-IN"): number {
     const dur = Math.min(13, 2.6 + text.length * 0.048);
+    this.onLine?.(text, dur);
     if (!this.enabled) return dur;
     try {
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.rate = 1.05;
+        const voices = window.speechSynthesis.getVoices();
+        const pick = (tag: string) => voices.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(tag));
+        // Few devices have a Marathi voice. Hindi shares the script and reads it well enough.
+        const base = lang.slice(0, 2);
+        const voice = pick(lang.toLowerCase()) ?? pick(base) ?? (base === "mr" ? pick("hi") : undefined);
+        u.lang = voice?.lang ?? lang;
+        if (voice) u.voice = voice;
+        u.rate = base === "en" ? 1.05 : 0.95;
         u.pitch = 1.06;
         u.volume = 0.92;
         window.speechSynthesis.speak(u);

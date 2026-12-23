@@ -332,6 +332,27 @@ export function buildCity(mats: MaterialLib): CitySystem {
     group.add(bulb);
   }
 
+  // Pools of lamplight on the ground: one draw call, and no real lights to pay for
+  const poolMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    toneMapped: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    uniforms: { uOn: { value: 0 } },
+    vertexShader: "varying vec2 vU; void main(){ vU = uv*2.0-1.0; gl_Position = projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0); }",
+    fragmentShader: "varying vec2 vU; uniform float uOn; void main(){ float d = max(0.0,1.0-length(vU)); gl_FragColor = vec4(vec3(1.0,0.76,0.42)*d*d*uOn,1.0); }",
+  });
+  const poolGeo = new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2);
+  const pools = new THREE.InstancedMesh(poolGeo, poolMat, lamps.length);
+  lamps.forEach(([lx, lz, r], i) => pools.setMatrixAt(i, new THREE.Matrix4().setPosition(lx + Math.sin(r) * 1.4, GY + 0.025, lz + Math.cos(r) * 1.4)));
+  pools.name = "lamp pools";
+  pools.frustumCulled = false;
+  pools.visible = false;
+  extraMats.push(poolMat);
+  group.add(pools);
+
   // Traffic signals at crosswalk corners
   const sigBody = new THREE.MeshStandardMaterial({ color: 0x1b1e24, roughness: 0.5 });
   const onRed = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
@@ -643,6 +664,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
     nightState: (day: boolean) => {
       street.setDay(day);
       for (const g of shopGlow) g.emissiveIntensity = day ? 0.3 : 1.15;
+      pools.visible = !day;
+      poolMat.uniforms.uOn.value = 0.42;
       for (const lm of lampBulbs) lm.emissiveIntensity = day ? 0 : 2.2;
       for (let i = 0; i < 6; i++) {
         const fm = m[`facade${i}`] as THREE.MeshStandardMaterial;
