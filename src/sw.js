@@ -1,0 +1,65 @@
+// Service worker template. vite.config.ts fills in the two placeholders and
+// writes dist/sw.js: VERSION is a hash of the files below, so changing a model
+// or icon replaces the cache.
+const VERSION = "__VERSION__";
+const FILES = __FILES__;
+
+// Other apps can share this origin on GitHub Pages, so only touch our own caches.
+const PREFIX = "sbi-metaverse-";
+const CACHE = PREFIX + VERSION;
+const BASE = new URL(self.registration.scope);
+const PAGE = BASE.href;
+const cacheable = new Set(FILES.map((file) => new URL(file, BASE).href));
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.add(PAGE);
+    // Best effort: a file that fails here is cached the next time it is used.
+    await Promise.allSettled(FILES.map((file) => cache.add(new URL(file, BASE).href)));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE).map((key) => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+async function save(key, response) {
+  if (response.status !== 200) return;
+  const copy = response.clone();
+  await (await caches.open(CACHE)).put(key, copy).catch(() => undefined);
+}
+
+// Network first, so a new release shows up on the next online launch.
+async function page(event) {
+  try {
+    const response = await fetch(event.request);
+    event.waitUntil(save(PAGE, response.clone()));
+    return response;
+  } catch (error) {
+    const cached = await (await caches.open(CACHE)).match(PAGE);
+    if (cached) return cached;
+    throw error;
+  }
+}
+
+async function file(event) {
+  const cached = await (await caches.open(CACHE)).match(event.request.url);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  event.waitUntil(save(event.request.url, response.clone()));
+  return response;
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET" || request.headers.has("range")) return;
+  const url = new URL(request.url);
+  if (request.mode === "navigate" && url.origin + url.pathname === PAGE) event.respondWith(page(event));
+  else if (cacheable.has(request.url)) event.respondWith(file(event));
+});

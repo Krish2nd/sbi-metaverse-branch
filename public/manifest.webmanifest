@@ -1,0 +1,17 @@
+{
+  "name": "SBI Metaverse Branch (Unofficial Demo)",
+  "short_name": "SBI Metaverse",
+  "description": "Walk through an interactive 3D bank branch. Unofficial demo, not affiliated with State Bank of India.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#04122e",
+  "theme_color": "#04122e",
+  "categories": ["education", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

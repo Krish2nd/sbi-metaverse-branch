@@ -23,3 +23,9 @@ scale and skeleton names when exporting the GLB.
 
 `.github/workflows/pages.yml` builds and publishes the app on every push to `main`.
 Unofficial demo: not affiliated with or endorsed by State Bank of India.
+
+## Install on a phone
+
+The site is an installable web app. Android (Chrome): tap **Install app** on the start
+screen. iPhone (Safari): **Share → Add to Home Screen**. After the first full load it
+also opens offline. `vite.config.ts` builds `dist/sw.js` from `src/sw.js`.

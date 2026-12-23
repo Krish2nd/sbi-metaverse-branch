@@ -13,6 +13,7 @@ import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/asse
 import { moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
 import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
+import InstallApp from "./components/InstallApp";
 import {
   addMessage,
   addThread,
@@ -1712,6 +1713,7 @@ export default function App() {
             >
               {bootError ? "Unable to load 3D" : booting ? "Preparing campus…" : "🏦 Enter the Branch"}
             </button>
+            <InstallApp />
             {bootError && <p className="mt-2 text-xs text-red-300">{bootError}</p>}
             {!booting && !bootError && peopleStatus === "loading" && <p role="status" className="mt-2 text-xs text-sky-200">Loading branch characters...</p>}
             <p className="mt-2.5 text-[10px] text-sky-200/80">
