@@ -1,3 +1,4 @@
+import { Horizon, type HorizonLook, type SkyTime } from "./horizon";
 import { HelpScreen } from "./helpscreen";
 import * as THREE from "three";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
@@ -80,7 +81,9 @@ export interface World {
   serving: number;
   lastToken: number;
   myToken: number | null;
-  setTimeOfDay: (day: boolean) => void;
+  horizon: Horizon;
+  /** Sets the sky, sun and lamps. Returns the haze the scene fog should use. */
+  setSky: (time: SkyTime, rain: boolean) => HorizonLook;
   isDay: () => boolean;
   setInteriorLightsFull: (full: boolean) => void;
   issueToken: () => number;
@@ -432,19 +435,9 @@ export function buildWorld(events: BranchEvents): World {
   porchLight.position.set(0, 4.8, 14.3);
   root.add(porchLight);
 
-  const starsGeo = new THREE.BufferGeometry();
-  const sArr = new Float32Array(600 * 3);
-  for (let i = 0; i < 600; i++) {
-    const a = i * 0.618 * Math.PI * 2;
-    const el = 0.2 + (((i * 37) % 100) / 100) * 1.15;
-    sArr[i * 3] = Math.cos(a) * Math.cos(el) * 230;
-    sArr[i * 3 + 1] = Math.sin(el) * 230;
-    sArr[i * 3 + 2] = Math.sin(a) * Math.cos(el) * 230;
-  }
-  starsGeo.setAttribute("position", new THREE.BufferAttribute(sArr, 3));
-  const stars = new THREE.Points(starsGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.4, sizeAttenuation: false, fog: false }));
-  stars.visible = false;
-  root.add(stars);
+  // ---------------- Sky, sea and skyline ----------------
+  const horizon = new Horizon(GY, (mats.mats.grass as THREE.MeshStandardMaterial).map);
+  root.add(horizon.group);
 
   // ---------------- City ----------------
   const city = buildCity(mats);
@@ -1306,35 +1299,53 @@ export function buildWorld(events: BranchEvents): World {
 
   // ---------------- Day/Night & ambient lighting ----------------
   let fullLightsOn = true;
-  function setTimeOfDay(d: boolean) {
-    day = d;
-    if (d) {
-      sun.intensity = 2.8;
-      sun.color.setHex(0xfff0d8);
-      sun.position.set(42, 55, 36);
-      hemi.intensity = 1.25;
-      hemi.color.setHex(0xd7e8ff);
-      stars.visible = false;
-      for (const s of nightSpots) s.intensity = 0;
-      porchLight.intensity = 0;
-      city.nightState(true);
-      intLights.forEach((l, i) => (l.intensity = fullLightsOn ? dayIntens[i] : i % 3 === 0 ? dayIntens[i] : 0));
-    } else {
-      sun.intensity = 0.42;
-      sun.color.setHex(0x8fb3ff);
-      sun.position.set(-32, 44, -24);
-      hemi.intensity = 0.28;
-      hemi.color.setHex(0x5f7ec2);
-      stars.visible = true;
-      for (const s of nightSpots) s.intensity = 620;
-      porchLight.intensity = 45;
-      city.nightState(false);
-      intLights.forEach((l, i) => (l.intensity = fullLightsOn ? nightIntens[i] : i % 2 === 0 ? nightIntens[i] : 0));
+  const INTERIOR = 0.72;
+  const OUTDOOR = ["asphalt", "paver", "grass", "hedge", "curb", "concrete", "facade0", "facade1", "facade2", "facade3", "facade4", "facade5"];
+  let sky: SkyTime = "day";
+  let raining = false;
+  function setSky(time: SkyTime, rain: boolean): HorizonLook {
+    sky = time;
+    raining = rain;
+    day = time !== "night";
+    const look = horizon.set(time, rain);
+    sun.position.copy(look.sun).multiplyScalar(78 / look.sun.length());
+    const lamps = time !== "day" || rain;
+    const [sunI, sunC, hemiI, hemiC] =
+      time === "day" ? [2.7, 0xfff0d8, 0.95, 0xd7e8ff] : time === "sunset" ? [2.5, 0xff9d57, 0.62, 0xd9a9b4] : [0.42, 0x8fb3ff, 0.26, 0x5f7ec2];
+    sun.intensity = rain ? sunI * 0.22 : sunI;
+    sun.color.setHex(sunC);
+    hemi.intensity = rain && time !== "night" ? 0.95 : hemiI;
+    hemi.color.setHex(rain ? 0xb9c4cc : hemiC);
+    for (const s of nightSpots) s.intensity = time === "night" ? 620 : time === "sunset" ? 260 : 0;
+    porchLight.intensity = time === "night" ? 45 : lamps ? 22 : 0;
+    city.nightState(!lamps);
+    // Wet paving is darker and picks up reflections.
+    for (const [name, dry] of [["asphalt", 0.94], ["paver", 0.85]] as const) {
+      const mat = mats.mats[name] as THREE.MeshStandardMaterial;
+      mat.roughness = rain ? 0.3 : dry;
+      mat.color.setScalar(rain ? 0.62 : 1);
     }
+    // Three ignores a material's own strength while it borrows the scene's light map, so the
+    // outdoor surfaces hold the map themselves and can go dark at night.
+    const env = (root.parent as THREE.Scene | null)?.environment;
+    if (env)
+      for (const name of OUTDOOR) {
+        const mat = mats.mats[name] as THREE.MeshStandardMaterial | undefined;
+        if (!mat) continue;
+        if (mat.envMap !== env) {
+          mat.envMap = env;
+          mat.needsUpdate = true;
+        }
+        mat.envMapIntensity = time === "night" ? 0.13 : time === "sunset" ? 0.42 : rain ? 0.62 : 0.8;
+      }
+    const levels = time === "night" ? nightIntens : dayIntens;
+    const step = time === "night" ? 2 : 3;
+    intLights.forEach((l, i) => (l.intensity = fullLightsOn || i % step === 0 ? levels[i] * INTERIOR : 0));
+    return look;
   }
   function setInteriorLightsFull(full: boolean) {
     fullLightsOn = full;
-    setTimeOfDay(day);
+    setSky(sky, raining);
   }
 
   // ---------------- Queue & interactive updates ----------------
@@ -1448,7 +1459,8 @@ export function buildWorld(events: BranchEvents): World {
     get myToken() {
       return myToken;
     },
-    setTimeOfDay,
+    horizon,
+    setSky,
     isDay: () => day,
     setInteriorLightsFull,
     issueToken,

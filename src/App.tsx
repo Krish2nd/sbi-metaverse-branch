@@ -33,6 +33,8 @@ import {
 } from "./sbi/chat";
 import { AvatarLibrary } from "./sbi/avatar";
 import { GY } from "./sbi/city";
+import type { SkyTime } from "./sbi/horizon";
+import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot } from "./sbi/types";
 
 type Mode = "fp" | "tp" | "cinematic" | "orbit";
@@ -84,6 +86,7 @@ interface GameRefs {
   bubbleEl: HTMLDivElement | null;
   doInteractAt: (ndcX: number, ndcY: number) => void;
   dockScreen: () => void;
+  applySky: (time: SkyTime, rain: boolean) => void;
   vr: VRExperience;
   assets: AssetManager;
 }
@@ -100,7 +103,8 @@ export default function App() {
 
   const [started, setStarted] = useState(false);
   const [mode, setModeState] = useState<Mode>("fp");
-  const [day, setDay] = useState(true);
+  const [sky, setSky] = useState<SkyTime>("day");
+  const [rain, setRain] = useState(false);
   const [sound, setSound] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -263,13 +267,13 @@ export default function App() {
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.28;
+      renderer.toneMappingExposure = 1.12;
       mount.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x9fd0f5);
-      scene.fog = new THREE.Fog(0x9fd0f5, 85, 250);
-      const camera = new THREE.PerspectiveCamera(68, mount.clientWidth / mount.clientHeight, 0.06, 600);
+      const haze = new THREE.FogExp2(0xcfe0ec, 0.0004);
+      scene.fog = haze;
+      const camera = new THREE.PerspectiveCamera(68, mount.clientWidth / mount.clientHeight, 0.06, 14000);
       camera.rotation.order = "YXZ";
 
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -319,13 +323,24 @@ export default function App() {
         },
         onNotice: (t) => showToast(t),
       };
+      shadeRooms();
       world = buildWorld(events);
 
       world.root.traverse((o) => {
         if (o instanceof THREE.Mesh && o.material && !Array.isArray(o.material) && o.material.transparent) o.castShadow = false;
       });
       scene.add(world.root);
+      const reflection = new HallReflection(world.mats.mats.floorTile as THREE.MeshStandardMaterial, pmrem);
+      const applySky = (time: SkyTime, rain: boolean) => {
+        const look = world.setSky(time, rain);
+        haze.color.copy(look.haze);
+        haze.density = look.fogDensity;
+        renderer.setClearColor(look.haze);
+        renderer.shadowMap.needsUpdate = true;
+        reflection.capture(renderer, scene);
+      };
       scene.environment = envRT.texture;
+      applySky("day", false);
       world.root.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
@@ -518,6 +533,7 @@ export default function App() {
         bubbleEl,
         doInteractAt: interactAtNdc,
         dockScreen: () => dockScreen(),
+        applySky,
         assets,
       };
       G.current = game;
@@ -528,6 +544,7 @@ export default function App() {
         get assets() { return assets; },
         get npcs() { return npcs; },
         get player() { return player; },
+        applySky,
         get guide() { return guide; },
         get physics() { return { moveBody, resolveVertical, raycastColliders }; },
         // Debug/introspection surface for the automated UI tests.
@@ -672,6 +689,7 @@ export default function App() {
         keys.add(e.code);
         if (e.code === "KeyE") interactAtNdc(0, 0);
         if (e.code === "Escape") setDocked(false);
+        if (e.code === "KeyN") actionsRef.current.day();
         if (e.code === "KeyG") setChatOpen((v) => !v);
         // V cycles the placement handles (W/A/S/D and E are already movement),
         // Escape lets go of the selected model.
@@ -1036,6 +1054,7 @@ export default function App() {
           }
         }
 
+        world.horizon.update(t, camera.position);
         if (!vr.render(mount.clientWidth, mount.clientHeight)) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
@@ -1087,6 +1106,8 @@ export default function App() {
           void m.userData;
         });
         world.city.dispose();
+        world.horizon.dispose();
+        reflection.dispose();
         world.helpScreen.dispose();
         world.mats.dispose();
         disposePropCaches();
@@ -1143,17 +1164,16 @@ export default function App() {
     }, 700);
   };
 
-  const toggleDay = () => {
+  const setSkyTo = (time: SkyTime, rainy: boolean) => {
     const g = G.current;
     if (!g) return;
-    const nd = !day;
-    setDay(nd);
-    g.world.setTimeOfDay(nd);
-    g.vr.refreshMenu({ day: nd ? "☀️  DAY  → NIGHT" : "🌙  NIGHT → DAY" });
-    const col = new THREE.Color(nd ? 0x9fd0f5 : 0x070d1e);
-    g.scene.background = col;
-    if (g.scene.fog) (g.scene.fog as THREE.Fog).color.copy(col);
+    setSky(time);
+    setRain(rainy);
+    g.applySky(time, rainy);
+    g.audio.setRain(rainy);
+    g.vr.refreshMenu({ day: time === "day" ? "☀️  DAY  → SUNSET" : time === "sunset" ? "🌇  SUNSET → NIGHT" : "🌙  NIGHT → DAY" });
   };
+  const toggleDay = () => setSkyTo(sky === "day" ? "sunset" : sky === "sunset" ? "night" : "day", rain);
 
   const toggleSound = () => {
     const g = G.current;
@@ -1402,8 +1422,8 @@ export default function App() {
               <div className="text-xs font-black tracking-wide">SBI METAVERSE BRANCH</div>
               <div className="text-[9px] font-medium text-sky-200">State Bank of India • Two-Storey Digital Flagship</div>
             </div>
-            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${day ? "bg-amber-300 text-amber-900" : "bg-indigo-300 text-indigo-950"}`}>
-              {day ? "DAY" : "NIGHT"}
+            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${sky === "day" ? "bg-amber-300 text-amber-900" : sky === "sunset" ? "bg-orange-400 text-orange-950" : "bg-indigo-300 text-indigo-950"}`}>
+              {sky.toUpperCase()}
             </span>
           </div>
 
@@ -1416,7 +1436,8 @@ export default function App() {
             <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" />
             <Pill active={mode === "cinematic"} onClick={() => switchMode("cinematic")} label="🎬 Cinema" title="Guided cinematic camera (key 3)" />
             <Pill active={mode === "orbit"} onClick={() => switchMode("orbit")} label="🛰 Orbit" title="Orbit exterior view (key 4)" />
-            <Pill active={day} onClick={toggleDay} label={day ? "☀️" : "🌙"} title="Day / Night lighting" />
+            <Pill active={sky !== "night"} onClick={toggleDay} label={sky === "day" ? "☀️" : sky === "sunset" ? "🌇" : "🌙"} title="Change the time: day, sunset, night (key N)" />
+            <Pill active={rain} onClick={() => setSkyTo(sky, !rain)} label="🌧" title={rain ? "Stop the rain" : "Make it rain"} />
             <Pill active={sound} onClick={toggleSound} label={sound ? "🔊" : "🔇"} title="Ambient sound & voice" />
             <Pill active={chatOpen} onClick={() => setChatOpen((v) => !v)} label="🤖 Guide" title="Chat with AI guide (key G)" />
             <Pill active={docked} onClick={() => (docked ? setDocked(false) : G.current?.dockScreen())} label="🖥 Help screen" title="Ask a question at the digital help screen" />
@@ -1546,14 +1567,16 @@ export default function App() {
           {compact && menuOpen && (
             <MobileMenu
               mode={mode}
-              day={day}
+              sky={sky}
+              rain={rain}
               sound={sound}
               headset={!!vrAvail}
               onMode={(m) => {
                 switchMode(m);
                 openOnly(null);
               }}
-              onDay={toggleDay}
+              onSky={(t) => setSkyTo(t, rain)}
+              onRain={() => setSkyTo(sky, !rain)}
               onSound={toggleSound}
               onTour={() => {
                 openOnly(null);

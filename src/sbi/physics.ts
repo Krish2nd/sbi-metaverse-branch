@@ -198,7 +198,7 @@ export function moveBody(
   }
 
   // Keep within campus world bounds
-  b.pos.x = Math.max(-58, Math.min(58, b.pos.x));
+  b.pos.x = Math.max(-86, Math.min(58, b.pos.x));
   b.pos.z = Math.max(-42, Math.min(78, b.pos.z));
   void baseGround;
 }

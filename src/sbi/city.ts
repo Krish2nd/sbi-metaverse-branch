@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { Placer, placeCollider } from "./props";
+import { drop } from "./horizon";
 import { StreetModels, type CarModel, type CarSpot } from "./street";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 
@@ -23,11 +24,14 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const b = new GeometryBatcher(mats.aoMat);
   const m = mats.mats;
   const G = "EXT";
+  /** Cars join and leave the road this far out, where they are too small to notice. */
+  const LOOP = 380;
   const FALLBACK_CAR = "EXT-CAR";
   const FALLBACK_TREE = "EXT-TREE";
   const flags: THREE.Mesh[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
   const extraMats: THREE.Material[] = [];
+  const shopGlow: THREE.MeshStandardMaterial[] = [];
 
   const typeM = (x: unknown): THREE.Material => x as THREE.Material;
   const M = typeM;
@@ -39,8 +43,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     b.box(mat, w, 0.12, d, (r.x0 + r.x1) / 2, GY - 0.06, (r.z0 + r.z1) / 2, { group: G, shadow: false });
   };
 
-  // Global grass landscape base (top at GY - 0.04 so it never z-fights with paving)
-  b.box(m.grass, 320, 0.1, 320, 0, GY - 0.09, 10, { group: G, shadow: false });
+  // The ground under and beyond the campus, the sea and the skyline belong to Horizon.
 
   // Ring road network (disjoint rectangles at GY)
   const roads: Rect[] = [
@@ -55,8 +58,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const farWalks: Rect[] = [
     { x0: -64, z0: 40, x1: 64, z1: 44 },
     { x0: -64, z0: -40, x1: 64, z1: -36 },
-    { x0: -54, z0: -40, x1: -50, z1: 40 },
-    { x0: 50, z0: -40, x1: 54, z1: 40 },
+    { x0: -54, z0: -24, x1: -50, z1: 26 },
+    { x0: 50, z0: -24, x1: 54, z1: 26 },
   ];
   for (const r of farWalks) emitRect(r, m.paver);
 
@@ -380,29 +383,91 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const blds: [number, number, number, number, number, number][] = [
     [-44, -55, 20, 18, 34, 0], [-19, -56, 22, 20, 46, 1], [8, -55, 22, 18, 28, 2], [35, -56, 20, 20, 40, 3],
     [-42, 59, 22, 22, 32, 2], [-14, 61, 24, 22, 48, 4], [14, 59, 22, 20, 36, 5], [42, 61, 20, 22, 44, 1],
-    [-70, -10, 20, 22, 38, 3], [-70, 18, 20, 18, 26, 0],
-    [70, -8, 20, 22, 42, 4], [70, 20, 20, 18, 30, 5],
+    [72, -8, 20, 20, 42, 4], [72, 12, 20, 14, 30, 5],
   ];
   for (const [cx, cz, w, d, h, fi] of blds) {
     b.box(m[`facade${fi % 6}`], w, h + 0.4, d, cx, GY + h / 2, cz, { group: G, shadow: true });
     b.box(m.concrete, w + 0.5, 0.6, d + 0.5, cx, GY + h + 0.5, cz, { group: G });
     b.box(m.concrete, w * 0.26, 3.0, d * 0.26, cx - w * 0.2, GY + h + 2.3, cz - d * 0.15, { group: G });
     b.cyl(m.plasticLight, 1.1, 1.1, 2.1, cx + w * 0.22, GY + h + 1.85, cz + d * 0.2, { group: G });
+    // Depth on the faces towards the campus: floor bands, corner piers, balconies and a parapet
+    const faceX = Math.abs(cx) > 60;
+    const s = faceX ? -Math.sign(cx) : -Math.sign(cz);
+    const wide = faceX ? d : w;
+    const at = (along: number, y: number, out: number, len: number, high: number, deep: number, mat: THREE.Material) =>
+      faceX
+        ? b.box(mat, deep, high, len, cx + s * (w / 2 + out), GY + y, cz + along, { group: G })
+        : b.box(mat, len, high, deep, cx + along, GY + y, cz + s * (d / 2 + out), { group: G });
+    for (const e of [-1, 1]) at(e * (wide / 2 - 0.6), h / 2, 0.12, 1.2, h, 0.5, m.concrete);
+    for (let y = 6; y < h - 1; y += 3) at(0, y, 0.1, wide - 2.4, 0.22, 0.42, m.concrete);
+    if (fi % 2 === 0) {
+      for (let y = 9; y < h - 3; y += 3) {
+        for (const e of [-0.27, 0.27]) {
+          at(e * wide, y, 0.62, 3.4, 0.14, 1.3, m.concrete);
+          at(e * wide, y + 0.55, 1.22, 3.4, 0.95, 0.06, m.glassDark);
+        }
+      }
+    } else {
+      for (let k = -2; k <= 2; k++) at((k * (wide - 4)) / 5, h / 2 + 2.5, 0.16, 0.35, h - 5, 0.55, m.concrete);
+    }
   }
   // Ground-floor shopfronts & glowing retail fascia signs
   const shops: [string, string][] = [
     ["24H PHARMACY", "#15803d"], ["CITY CAFE", "#9a3412"], ["BOOK STORE", "#1d4ed8"], ["FRESH MART", "#0f766e"],
     ["MOBILES", "#4338ca"], ["FOOD COURT", "#b91c1c"], ["FASHION HUB", "#6d28d9"], ["SWEETS & BAKERY", "#a16207"],
-    ["HARDWARE", "#334155"], ["OPTICALS", "#0369a1"], ["STUDIO", "#7e22ce"], ["ICE CREAM", "#db2777"],
   ];
+  // Lit shop interiors behind the glass: shelves of goods with ceiling lights
+  const shopWindow = [0, 1].map((k) => {
+    const [c, cx2] = makeCanvas(1024, 256);
+    const g = cx2.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, "#fff3d8");
+    g.addColorStop(0.16, "#cdbb9c");
+    g.addColorStop(1, "#5b5247");
+    cx2.fillStyle = g;
+    cx2.fillRect(0, 0, 1024, 256);
+    let n = 17 + k * 40;
+    const rnd = () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646;
+    for (let row = 0; row < 3; row++) {
+      const y = 92 + row * 54;
+      for (let x = 14; x < 1010; ) {
+        const gw = 5 + rnd() * 9;
+        const gh = 12 + rnd() * 24;
+        cx2.fillStyle = `hsl(${rnd() * 360} ${14 + rnd() * 26}% ${26 + rnd() * 34}%)`;
+        if (rnd() > 0.12) cx2.fillRect(x, y - gh, gw, gh);
+        x += gw + 3;
+      }
+      cx2.fillStyle = "#3d352b";
+      cx2.fillRect(0, y, 1024, 6);
+    }
+    // Glass darkens towards the street
+    const shade = cx2.createLinearGradient(0, 0, 0, 256);
+    shade.addColorStop(0, "rgba(16,26,36,0.18)");
+    shade.addColorStop(1, "rgba(16,26,36,0.62)");
+    cx2.fillStyle = shade;
+    cx2.fillRect(0, 0, 1024, 256);
+    cx2.fillStyle = "#23262b";
+    for (let x = 0; x <= 1024; x += 256) cx2.fillRect(x - 5, 0, 10, 256);
+    cx2.fillStyle = "rgba(190,215,235,0.16)";
+    cx2.beginPath();
+    cx2.moveTo(120, 0); cx2.lineTo(330, 0); cx2.lineTo(200, 256); cx2.lineTo(-10, 256);
+    cx2.moveTo(700, 0); cx2.lineTo(780, 0); cx2.lineTo(650, 256); cx2.lineTo(570, 256);
+    cx2.fill();
+    const map = toTex(c);
+    map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+    const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.3, roughness: 0.16, metalness: 0.1, envMapIntensity: 0.9 });
+    extraMats.push(mat);
+    shopGlow.push(mat);
+    return mat;
+  });
   shops.forEach(([name, col], i) => {
     const spec = blds[i % blds.length];
+    if (Math.abs(spec[0]) > 60) return;
     const [cx, cz, w, d] = [spec[0], spec[1], spec[2], spec[3]];
     const frontZ = cz < 0 ? cz + d / 2 + 0.4 : cz - d / 2 - 0.4;
     const rot = cz < 0 ? 0 : Math.PI;
     const p = new Placer({ b, mats }, cx, GY, frontZ, rot, G);
     p.box(m.plasticDark, w * 0.88, 4.1, 0.5, 0, 2.05, 0.25);
-    p.box(m.glassDark, w * 0.84, 3.2, 0.06, 0, 1.65, 0.53);
+    p.screen(shopWindow[i % 2], w * 0.84, 3.2, 0, 1.65, 0.53);
     const sm = mats.sign(name, undefined, { bg: col, logo: false, fs: 0.85 });
     p.box(m.plasticDark, w * 0.78, 1.0, 0.1, 0, 4.5, 0.5);
     p.screen(sm, w * 0.75, 0.9, 0, 4.5, 0.56);
@@ -423,12 +488,20 @@ export function buildCity(mats: MaterialLib): CitySystem {
     [18, 1, 29.5, 0xf1f3f5, true],
     [44, -1, 36.5, 0x2d5ea8, false],
     [-16, -1, 36.5, 0xeab308, false],
+    [-170, 1, 29.5, 0xd8dadd, false],
+    [210, -1, 36.5, 0x7a1f1f, false],
+    [150, 1, 29.5, 0x8a8f94, false],
+    [-230, -1, 36.5, 0x1f4d3a, true],
   ];
   const movingModels: [CarModel, number][] = [
     ["sedan", 0xd8dadd],
     ["suv", 0xffffff],
     ["hatch", 0x2a5fa3],
     ["compact", 0xc9382f],
+    ["wagon", 0x54606b],
+    ["sedan", 0x7a1f1f],
+    ["van", 0xe4e6e8],
+    ["hatch", 0x2f5f4c],
   ];
   movingSpecs.forEach(([x0, dir, laneZ, col, suv]) => {
     const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -539,7 +612,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
         s.pr.material = pedGo ? offRed : onRed;
       }
       moving.forEach((c, idx) => {
-        const maxSpeed = 8.5 + idx * 0.5;
+        // Town speed past the bank, faster on the open road and the bridge
+        const maxSpeed = (Math.abs(c.x) > 90 ? 15 : 8.5) + (idx % 4) * 0.5;
         const stopX = c.dir === 1 ? -4.8 : 4.8;
         const dLine = (stopX - c.x) * c.dir;
         let target = maxSpeed;
@@ -552,9 +626,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
         c.speed += (target - c.speed) * Math.min(1, dt * 4);
         c.x += c.dir * c.speed * dt;
         street.roll(c.group, c.speed * dt);
-        if (c.x > 66) c.x = -66;
-        if (c.x < -66) c.x = 66;
-        c.group.position.x = c.x;
+        if (c.x > LOOP) c.x = -LOOP;
+        if (c.x < -LOOP) c.x = LOOP;
+        c.group.position.set(c.x, GY - drop(c.x, c.group.position.z), c.group.position.z);
       });
       street.update(t);
       for (let i = 0; i < flags.length; i++) {
@@ -568,6 +642,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     dispose: () => street.dispose(),
     nightState: (day: boolean) => {
       street.setDay(day);
+      for (const g of shopGlow) g.emissiveIntensity = day ? 0.3 : 1.15;
       for (const lm of lampBulbs) lm.emissiveIntensity = day ? 0 : 2.2;
       for (let i = 0; i < 6; i++) {
         const fm = m[`facade${i}`] as THREE.MeshStandardMaterial;

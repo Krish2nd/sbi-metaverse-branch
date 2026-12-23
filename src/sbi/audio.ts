@@ -3,6 +3,8 @@ export class BranchAudio {
   private master: GainNode | null = null;
   enabled = false;
   private ambienceStarted = false;
+  private rain: GainNode | null = null;
+  private raining = false;
 
   ensure(): void {
     if (!this.ctx) {
@@ -70,6 +72,29 @@ export class BranchAudio {
     bp.connect(g2);
     g2.connect(this.master);
     src2.start();
+
+    // Rain: the same length of plain white noise, with the low end removed
+    const white = ctx.createBuffer(1, len, ctx.sampleRate);
+    const wd = white.getChannelData(0);
+    for (let i = 0; i < len; i++) wd[i] = Math.random() * 2 - 1;
+    const src3 = ctx.createBufferSource();
+    src3.buffer = white;
+    src3.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 1400;
+    this.rain = ctx.createGain();
+    this.rain.gain.value = this.raining ? 0.05 : 0;
+    src3.connect(hp);
+    hp.connect(this.rain);
+    this.rain.connect(this.master);
+    src3.start();
+  }
+
+  /** Rain outside. Pass indoors so the roof muffles it. */
+  setRain(on: boolean, indoors = false): void {
+    this.raining = on;
+    if (this.rain && this.ctx) this.rain.gain.setTargetAtTime(on ? (indoors ? 0.012 : 0.05) : 0, this.ctx.currentTime, 0.5);
   }
 
   beep(freq = 880, dur = 0.1, vol = 0.12, type: OscillatorType = "sine"): void {

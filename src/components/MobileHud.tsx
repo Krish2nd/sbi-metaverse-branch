@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { SkyTime } from "../sbi/horizon";
 import type { IconName } from "../sbi/icons";
 import Icon from "./Icon";
 
@@ -73,13 +74,21 @@ const VIEWS: { mode: ViewMode; label: string; icon: IconName }[] = [
   { mode: "orbit", label: "Orbit", icon: "globe" },
 ];
 
+const TIMES: { time: SkyTime; label: string; icon: IconName }[] = [
+  { time: "day", label: "Day", icon: "sun" },
+  { time: "sunset", label: "Sunset", icon: "sunset" },
+  { time: "night", label: "Night", icon: "moon" },
+];
+
 interface MenuProps {
   mode: ViewMode;
-  day: boolean;
+  sky: SkyTime;
+  rain: boolean;
   sound: boolean;
   headset: boolean;
   onMode: (m: ViewMode) => void;
-  onDay: () => void;
+  onSky: (t: SkyTime) => void;
+  onRain: () => void;
   onSound: () => void;
   onTour: () => void;
   onScreen: () => void;
@@ -124,7 +133,20 @@ export function MobileMenu(p: MenuProps) {
       </div>
 
       <div className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.06]">
-        <Switch icon={p.day ? "sun" : "moon"} label="Daylight" on={p.day} onClick={p.onDay} />
+        <div className="grid grid-cols-3 gap-1 p-1.5" role="group" aria-label="Time of day">
+          {TIMES.map((t) => (
+            <button
+              key={t.time}
+              aria-pressed={p.sky === t.time}
+              onClick={() => p.onSky(t.time)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold transition ${p.sky === t.time ? "bg-amber-400 text-amber-950" : "text-slate-200 active:bg-white/10"}`}
+            >
+              <Icon name={t.icon} className="h-[18px] w-[18px]" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <Switch icon="rain" label="Rain" on={p.rain} onClick={p.onRain} />
         <Switch icon={p.sound ? "sound" : "mute"} label="Sound and voice" on={p.sound} onClick={p.onSound} />
         <button onClick={p.onHelp} className="flex w-full items-center gap-3 px-3.5 py-3 text-left active:bg-white/10">
           <Icon name="sliders" className="h-5 w-5 text-sky-200" />
