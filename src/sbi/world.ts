@@ -40,6 +40,9 @@ import {
   EAST,
   WEST,
 } from "./props";
+import { buildEntrance } from "./entrance";
+import { buildUpstairs, SEA_WINDOW, type Place } from "./upstairs";
+import type { Obstacle } from "./traffic";
 import type { Job } from "../bank/staff";
 import type { BranchEvents, Collider, Door, Hotspot, Seat, TourStop } from "./types";
 
@@ -58,7 +61,7 @@ export interface StaffPost {
   y: number;
   z: number;
   rotY: number;
-  state: "sit" | "type" | "idle";
+  state: "sit" | "type" | "idle" | "stand";
   style: "guide" | "suit" | "formal" | "security" | "manager";
   female?: boolean;
   waveOnApproach?: boolean;
@@ -67,7 +70,7 @@ export interface StaffPost {
 }
 
 /** Something the visitor can take or use. */
-export type Thing = "water" | "leaflets" | "forms";
+export type Thing = "water" | "coffee" | "leaflets" | "forms";
 
 export interface World {
   root: THREE.Group;
@@ -88,6 +91,8 @@ export interface World {
   nav: NavSystem;
   staffPosts: StaffPost[];
   loungeSeats: { x: number; z: number; rotY: number }[];
+  /** People who only sit there. */
+  sitters: Place[];
   baseGround: number;
   serving: number;
   lastToken: number;
@@ -99,6 +104,8 @@ export interface World {
   isDay: () => boolean;
   setInteriorLightsFull: (full: boolean) => void;
   issueToken: () => number;
+  /** A token for another customer. */
+  takeTicket: () => number;
   restore: (s: { serving: number; token: number | null; access: string[] }) => void;
   /** The areas the visitor may enter. */
   access: string[];
@@ -108,7 +115,8 @@ export interface World {
   hasAccess: (area: string) => boolean;
   canOpen: (d: Door) => boolean;
   tryDoor: (d: Door) => boolean;
-  update: (dt: number, t: number, triggers: THREE.Vector3[]) => void;
+  /** `others` are cars that nobody in the city drives: the visitor's, and models they added. */
+  update: (dt: number, t: number, triggers: THREE.Vector3[], others?: Obstacle[]) => void;
 }
 
 interface Gap {
@@ -419,12 +427,12 @@ export function buildWorld(events: BranchEvents): World {
 
   const intLights: THREE.PointLight[] = [];
   const addInt = (x: number, y: number, z: number, intensity: number) => {
-    const l = new THREE.PointLight(0xffe9c8, intensity, 25, 1.7);
+    const l = new THREE.PointLight(0xffe2b8, intensity, 25, 1.7);
     l.position.set(x, y, z);
     root.add(l);
     intLights.push(l);
   };
-  const dayIntens = [72, 46, 46, 40, 40, 30, 36, 28, 60, 52, 36, 30];
+  const dayIntens = [38, 30, 30, 24, 24, 22, 26, 20, 50, 44, 32, 27];
   const nightIntens = [90, 58, 58, 52, 52, 38, 46, 34, 76, 64, 46, 38];
   addInt(0, 4.2, 4.5, 28);
   addInt(-11, 4.1, -1, 18);
@@ -514,7 +522,15 @@ export function buildWorld(events: BranchEvents): World {
   wallRunX(-14.0, -20.2, 20.2, 0, gfTop, 0.4, [], m.wall, "GF");
   wallRunX(-14.0, -20.2, 20.2, 5.1, 8.95, 0.4, [], m.wall, "FF");
   wallRunZ(-20.0, BZ0, BZ1, 0, gfTop, 0.4, [{ at: -5.7, w: 1.2, h: 2.2 }], m.wall, "GF");
-  wallRunZ(-20.0, BZ0, BZ1, 5.1, 8.95, 0.4, [], m.wall, "FF");
+  {
+    // The premium lounge looks out to sea
+    const { z0, z1, y0, y1 } = SEA_WINDOW;
+    wallRunZ(-20.0, BZ0, BZ1, 5.1, 8.95, 0.4, [{ at: (z0 + z1) / 2, w: z1 - z0, h: y1 - 5.1 }], m.wall, "FF");
+    boxSolid(m.wall, -20.2, -19.8, 5.1, y0, z0, z1, "FF", "window sill");
+    b.box(m.marble, 0.5, 0.04, z1 - z0, -19.98, y0 + 0.02, (z0 + z1) / 2, { group: "FF" });
+    boxSolid(m.glass, -20.03, -19.99, y0, y1, z0, z1, "FF", "sea window", false);
+    for (let i = 0; i <= 3; i++) b.box(m.steelDark, 0.14, y1 - y0, 0.06, -20.0, (y0 + y1) / 2, z0 + ((z1 - z0) * i) / 3, { group: "FF" });
+  }
   wallRunZ(20.0, BZ0, BZ1, 0, gfTop, 0.4, [{ at: -11.2, w: 1.2, h: 2.2 }], m.wall, "GF");
   wallRunZ(20.0, BZ0, BZ1, 5.1, 8.95, 0.4, [], m.wall, "FF");
 
@@ -836,8 +852,15 @@ export function buildWorld(events: BranchEvents): World {
   {
     b.box(m.wood, 1.0, 1.04, 10.8, 16.9, 0.52, -3.1, { group: "GF" });
     b.box(m.granite, 1.2, 0.06, 10.86, 16.9, 1.07, -3.1, { group: "GF" });
-    b.box(m.sbiBlue, 0.025, 0.88, 10.8, 16.385, 0.5, -3.1, { group: "GF" });
-    b.box(m.sbiGold, 0.025, 0.04, 10.8, 16.37, 0.94, -3.1, { group: "GF" });
+    for (let i = 0; i < 72; i++) b.box(m.woodDark, 0.02, 0.84, 0.05, 16.392, 0.56, -8.42 + i * 0.15, { group: "GF", shadow: false });
+    b.box(m.steel, 0.05, 0.12, 10.8, 16.385, 0.06, -3.1, { group: "GF" });
+    b.box(m.goldGlow, 0.02, 0.018, 10.8, 16.375, 1.015, -3.1, { group: "GF", shadow: false });
+    // The tellers sit a step up, so that customers can see them work. The shelf is where they write, stamp and count.
+    const STEP = 0.2;
+    b.box(m.woodDark, 1.35, STEP, 10.8, 18.08, STEP / 2, -3.1, { group: "GF" });
+    b.box(m.sbiGold, 0.02, 0.02, 10.8, 18.76, STEP - 0.01, -3.1, { group: "GF", shadow: false });
+    b.solid(18.08, 0, -3.1, 1.35, STEP, 10.8, "teller step");
+    b.box(m.woodLight, 0.34, 0.04, 10.8, 17.55, 0.74 + STEP, -3.1, { group: "GF" });
     b.solid(16.9, 0, -3.1, 1.2, 1.12, 10.8, "teller counter");
     const bayZ = [-7.3, -5.1, -2.9, -0.7, 1.3];
     const labels = [
@@ -859,8 +882,8 @@ export function buildWorld(events: BranchEvents): World {
       pm.cyl(m.plasticDark, 0.1, 0.12, 0.02, 0, 0.01, -0.04);
       b.box(m.plasticDark, 0.36, 0.025, 0.13, 17.08, 1.11, z - 0.45, { group: "GF" });
       b.box(m.steel, 0.34, 0.24, 0.3, 16.95, 1.22, z + 0.58, { group: "GF" });
-      taskChair(env, 18.05, 0, i === 4 ? z - 0.62 : z, WEST, "GF");
-      staffPosts.push({ x: 18.05, y: 0, z: i === 4 ? z - 0.62 : z, rotY: WEST, state: "sit", style: "formal", female: i % 2 === 0, job: `teller${i + 1}` as Job });
+      taskChair(env, 18.05, STEP, i === 4 ? z - 0.62 : z, WEST, "GF");
+      staffPosts.push({ x: 18.05, y: STEP, z: i === 4 ? z - 0.62 : z, rotY: WEST, state: "sit", style: "formal", female: i % 2 === 0, job: `teller${i + 1}` as Job });
       hangingSign(env, 1.95, 0.44, mats.sign(labels[i][0], labels[i][1], { logo: false, fs: 0.75 }), 16.2, 3.25, z, WEST, 4.85, "GF");
     }
     b.solid(16.4, 1.12, -3.05, 0.12, 1.56, 10.8, "counter glass");
@@ -901,8 +924,8 @@ export function buildWorld(events: BranchEvents): World {
   staffPosts.push({ x: -7.2, y: 0, z: 10.02, rotY: NORTH, state: "idle", style: "formal", female: true, waveOnApproach: true, job: "reception" });
   hangingSign(env, 3.2, 0.56, mats.sign("MAY I HELP YOU", "Reception • Guidance • Enquiry", { logo: true, fs: 0.8 }), -7.2, 3.3, 9.2, SOUTH, 4.85, "GF");
 
-  tokenMachine(env, 3.8, 0, 10.6, SOUTH, "GF");
-  selfKiosk(env, -3.8, 0, 10.6, SOUTH, "GF");
+  tokenMachine(env, 3.8, 0, 10.6, NORTH, "GF");
+  selfKiosk(env, -3.8, 0, 10.6, NORTH, "GF");
   // Digital help screen: inside the hall, turned towards visitors coming in
   const helpScreen = new HelpScreen(env, 5.4, 4.3, -0.4);
   root.add(helpScreen.mesh);
@@ -935,7 +958,8 @@ export function buildWorld(events: BranchEvents): World {
     interactables.push(proxy);
   };
   thing("water", -14.28, 0, -7.4, 0.66, 1.65, 0.9);
-  thing("water", -19.45, 5.1, 3.6, 0.66, 1.65, 0.9);
+  thing("water", -16.3, 5.1, 6.32, 0.9, 1.65, 0.66);
+  thing("coffee", -13.5, 5.1, 0.78, 2.9, 1.5, 0.8);
   for (const z of [8.2, 9.2]) thing("leaflets", -19.5, 0, z, 0.6, 1.65, 0.86);
   thing("leaflets", 6.2, 0, 10.6, 0.86, 1.65, 0.6);
 
@@ -1131,16 +1155,6 @@ export function buildWorld(events: BranchEvents): World {
   mirrorOnWall(-9.2, 6.65, 10.4, -1, 0, "FF");
   flushSign(2.4, 0.42, mats.sign("ACCESSIBLE (1F)", undefined, { logo: false, fs: 0.75 }), -10.9, 7.7, 6.6, 0, -1, "FF");
 
-  // Conference Room (door X = -9.6)
-  b.box(m.wood, 4.2, 0.07, 1.3, -9.6, 5.1 + 0.75, -11.25, { group: "FF" });
-  for (const lx of [-11.4, -7.8])
-    for (const lz of [-11.65, -10.85]) b.box(m.steelDark, 0.07, 0.72, 0.07, lx, 5.1 + 0.36, lz, { group: "FF" });
-  b.solid(-9.6, 5.1, -11.25, 4.2, 0.78, 1.3, "conference table");
-  for (const cx of [-10.9, -9.6, -8.3]) taskChair(env, cx, 5.1, -12.65, SOUTH, "FF");
-  for (const cx of [-10.9, -8.3]) taskChair(env, cx, 5.1, -9.85, NORTH, "FF");
-  cabinetCredenza(env, -9.6, 5.1, -13.56, SOUTH, "FF", 2.6, 1.0);
-  flushSign(3.0, 1.5, m.screenGlow, -9.6, 7.2, -13.8, 0, 1, "FF", m.plasticDark);
-
   // RM cabins
   for (const cx of [-2.7, 1.7, 6.1]) {
     execDesk(env, cx, 5.1, -12.1, SOUTH, "FF", 1.9);
@@ -1187,15 +1201,10 @@ export function buildWorld(events: BranchEvents): World {
   printerMFP(env, 19.36, 5.1, -1.8, WEST, "FF");
   flushSign(2.6, 0.45, mats.sign("PRINT / SCAN / XEROX", undefined, { logo: false, fs: 0.72 }), 19.8, 6.9, -2.6, -1, 0, "FF");
 
-  // Wealth Lounge (FF South-East)
-  sofa(env, 6.8, 5.1, 10.95, NORTH, "FF");
-  sofa(env, 10.0, 5.1, 10.95, NORTH, "FF");
-  sofa(env, 8.4, 5.1, 8.65, SOUTH, "FF");
-  coffeeTable(env, 8.4, 5.1, 9.78, "FF");
-  flushSign(4.2, 0.8, mats.sign("WEALTH & PRIORITY LOUNGE", "Private client discussions", { logo: true, fs: 0.75 }), 8.4, 7.2, 11.8, 0, -1, "FF");
-  planter(env, 12.3, 5.1, 11.2, "FF");
-  waterCooler(env, -19.45, 5.1, 3.6, EAST, "FF");
-  for (const [ex, ez] of [[-5.4, -8.0], [16.0, -8.0], [-5.6, 11.4], [-15.4, 4.5]] as [number, number][]) {
+  const sitters: Place[] = [0, 4, 8, 11].map((i) => loungeSeats[i]).filter(Boolean).map((s) => ({ ...s, y: 0 }));
+  const welcome = buildEntrance(env, mats, root);
+  const turnPages = buildUpstairs({ env, mats, staffPosts, sitters }, root);
+  for (const [ex, ez] of [[-5.4, -8.0], [16.0, -8.0], [-5.6, 11.4], [-12.72, 6.4]] as [number, number][]) {
     placeSafe(ex, 5.1, ez, 0.36, 0.34, 0.8, (nx, nz) => fireExtinguisher(env, nx, 5.1, nz, SOUTH, "FF"));
   }
   flushSign(2.0, 1.1, mats.sign("1F GUIDE", "Lifts & Stairs  |  Cabins", { logo: true, fs: 0.68 }), -12.75, 7.1, 6.6, 0, -1, "FF");
@@ -1209,12 +1218,13 @@ export function buildWorld(events: BranchEvents): World {
   const spatial = new SpatialHash(4);
   spatial.build(colliders);
   for (const c of city.traffic) spatial.addPlaced(c);
+  for (const c of city.parked) spatial.addPlaced(c.body);
 
   // Chairs, sofas and benches the visitor can sit on
   seats.push(...city.seats);
   const seatBox = new THREE.BoxGeometry(0.56, 0.62, 0.6);
   const unseen = new THREE.MeshBasicMaterial({ visible: false });
-  const busy = [...staffPosts.map((s) => [s.x, s.y, s.z]), ...[0, 4, 8, 11].map((i) => loungeSeats[i]).filter(Boolean).map((s) => [s.x, 0, s.z])];
+  const busy = [...staffPosts.map((s) => [s.x, s.y, s.z]), ...sitters.map((s) => [s.x, s.y, s.z])];
   for (const s of seats) {
     s.taken = busy.some(([x, y, z]) => Math.hypot(s.pos.x - x, s.pos.z - z) < 0.45 && Math.abs(s.pos.y - y) < 1);
     const proxy = new THREE.Mesh(seatBox, unseen);
@@ -1310,7 +1320,7 @@ export function buildWorld(events: BranchEvents): World {
   hs("exit_gf", "Emergency Exit", [-16.5, 0, 10.2], [-16.5, 1.5, 11.8], "Emergency Fire Exit (South-West)", "Unlocked push-handle emergency door with illuminated EXIT signage leading straight to the forecourt.");
 
   hs("lifts_ff", "Lifts (1F)", [-15.6, 5.1, -1.8], [-17.5, 6.6, -2.1], "Passenger Lifts (1F)", "Take the lift down to Ground Floor banking hall and teller counters.", "lift");
-  hs("conf", "Conference Hall", [-9.6, 5.1, -6.8], [-9.6, 6.2, -9.5], "Conference & Training Hall (1F)", "Video-conference equipped room for financial literacy seminars, MSME workshops and training.");
+  hs("conf", "Conference Hall", [-9.6, 5.1, -9.9], [-7.4, 6.5, -12.6], "Conference & Training Hall", "Sanjay teaches safe banking here. The class is open to everyone.", "info");
   hs("rm1", "RM 1 Cabin", [-2.7, 5.1, -6.8], [-2.7, 6.2, -10], "Relationship Manager — Wealth", "Wealth management, high-value FDs, demat, mutual funds and priority banking.");
   hs("rm2", "RM 2 Cabin", [1.7, 5.1, -6.8], [1.7, 6.2, -10], "Relationship Manager — NRI", "NRE/NRO accounts, remittances and NRI banking services.");
   hs("rm3", "Loan RM Cabin", [6.1, 5.1, -6.8], [6.1, 6.2, -10], "Home Loan Advisory Cabin", "Private mortgage and home loan discussions.");
@@ -1318,9 +1328,12 @@ export function buildWorld(events: BranchEvents): World {
   hs("credit", "Credit Office", [10.2, 5.1, -0.6], [10.2, 6.2, -4.6], "Credit & Loan Processing Unit (1F)", "Open-plan office processing home loans, MSME credit and appraisals.");
   hs("ff_print", "1F Print Zone", [17.5, 5.1, -2.6], [19.36, 6.1, -2.6], "Office Printer / Scanner Zone (1F)", "Multifunction printers for loan files, statements and office documentation.");
   hs("ff_staff", "Staff Office (1F)", [18.9, 5.1, -6.9], [18.9, 6.3, -9], "Staff Operations Office (Restricted)", "Back-office operations — restricted access granted on guided tours.", "info", "staff");
-  hs("wealth", "Wealth Lounge (1F)", [8.4, 5.1, 6.2], [8.4, 6.2, 10.5], "Wealth & Priority Lounge (1F)", "Quiet private client lounge overlooking the atrium.");
+  hs("premium", "Premium Lounge", [-9.6, 5.1, 2.9], [-12.2, 6.2, 2.5], "Premium Lounge", "Sofas, coffee and a wide window to the sea. Ritu, the relationship manager, helps you plan what you are saving for.", "info");
+  hs("coffee", "Coffee", [-13.4, 5.1, 2.2], [-13.4, 6.2, 0.95], "Coffee Machine", "Take a cup of coffee and choose a sofa by the window.");
+  hs("forex", "Foreign Exchange", [8.4, 5.1, 7.3], [8.4, 6.2, 9.8], "Foreign Exchange Desk", "Travel cards, money to and from other countries, and what an exchange rate really costs.", "info");
+  hs("tablets", "Practice Table", [16.6, 5.1, 6.9], [16.6, 6.1, 8.6], "Practice Table", "Tablets to try the practice bank in peace: counters, cards, WhatsApp and the fake call game.", "info");
   hs("wc_ff_a", "Accessible WC (1F)", [-10.9, 5.1, 4.9], [-10.9, 6.2, 6.7], "Accessible Washroom (1F)", "Wheelchair accessible washroom near the first-floor lifts.");
-  hs("ff_wash", "Washrooms (1F)", [-15.5, 5.1, 4.9], [-15.5, 6.2, 6.7], "Washrooms (First Floor)", "Men's, women's and accessible washrooms on Floor 1.");
+  hs("ff_wash", "Washrooms (1F)", [-15.6, 5.1, 5.85], [-15.6, 6.2, 6.9], "Washrooms (First Floor)", "Men's, women's and accessible washrooms on Floor 1.");
 
   // Snap stands to collision-free points & build NavSystem
   const tmpHash = new SpatialHash(4);
@@ -1346,21 +1359,22 @@ export function buildWorld(events: BranchEvents): World {
     const p = findOpen(new THREE.Vector3(pos[0], pos[1], pos[2]));
     tourStops.push({ id, title, pos: p, look: new THREE.Vector3(look[0], look[1], look[2]), text, grant });
   };
-  ts("welcome", "Welcome to SBI Flagship", [0, GY, 20.6], [0, 5, 12], "Namaste! Welcome to the State Bank of India flagship metaverse campus. Note the raised granite plinth, columned portico, accessible 1:12 ramp in the center and steps beside it — let's head inside!");
-  ts("lobby", "Entrance Lobby & Reception", [0, 0, 9.6], [-6, 1.5, 9.2], "This is our double-height atrium lobby. Security screening is at the arch ahead, reception is on the left, and the token machine is near the entrance.");
-  ts("tokens", "Token & Queue System", [2.8, 0, 8.4], [3.8, 1.4, 10.6], "Take a token before approaching teller counters. I've issued a demo token for you — watch the Now Serving boards and listen for PA announcements!");
-  ts("lounge", "Waiting & Priority Lounges", [-4.5, 0, 1.8], [-10, 1, 1], "Relax in the waiting lounge facing the counters, or use the Priority Lounge sofas beside the lifts if you're a senior citizen or Divyangjan visitor.");
-  ts("tellers", "Teller Counters", [14.0, 0, -2.9], [16.4, 1.5, -3.0], "Five teller windows behind laminated security glass: withdrawal, cash deposit, non-cash, enquiry, and counter five — the priority window with a lowered counter.");
-  ts("service", "Service Desks & YONO", [10.6, 0, 0.4], [12.6, 1.4, -3.4], "Account opening, loan desk, customer service and insurance & investment pods — plus the YONO Digital Assistance desk by the north wall.");
-  ts("atm", "24×7 ATM & CDM Lobby", [15.4, 0, 10.0], [19.35, 1.5, 9.6], "The 24×7 self-banking lobby has two ATMs, a Cash Deposit Machine and a cheque drop box, reachable 24×7 via its own street entrance. Click an ATM to try the demo.");
-  ts("vault", "Vault & Safe Deposit Lockers", [0, 0, -9.75], [0, 1.2, -12.5], "Step inside the strong room — permission granted for this guided visit! Lockers line the walls with an inspection table in the center.", "vault");
-  ts("wash", "Washrooms & Safety", [-10.4, 0, -7.3], [-13, 1.4, -8.6], "Men's, women's and accessible washrooms are on this floor, and matching washrooms upstairs near the lifts. Fire extinguishers and emergency exits are clearly signed.");
-  ts("lifts_ride", "Ride the Lift to Floor 1", [-16.3, 0, -3.4], [-17.5, 1.4, -3.4], "Now let's ride the elevator to Floor 1! I'll walk to Lift 1 — step inside with me when the doors open, and I'll bring you along if you fall behind.");
-  ts("conf", "Conference Hall (1F)", [-9.6, 5.1, -7.2], [-9.6, 6.4, -11.5], "Welcome to the First Floor! This is our glass-partitioned conference hall with video conferencing for seminars and financial literacy camps.");
-  ts("rm", "Relationship Manager Cabins", [1.7, 5.1, -7.2], [1.7, 6.4, -12], "Private Relationship Manager cabins for wealth, NRI services and home loan advisory.");
-  ts("mgr", "Branch Manager Cabin", [12.0, 5.1, -7.4], [12.0, 6.4, -12], "The Branch Manager's cabin — appointment-only. I've unlocked it for you during this tour.", "manager");
-  ts("credit", "Credit & Loan Processing", [10.2, 5.1, -0.4], [10.2, 6.4, -4.6], "Our first-floor credit and loan processing unit, with workstations and print/scan facilities.");
-  ts("atrium", "Atrium & Wrap-Up", [0, 5.1, 0.4], [0, 2.0, 5], "And this is our double-height atrium beneath the glass skylight. Thank you for visiting SBI — you can keep exploring freely or ride a lift downstairs. Jai Hind!");
+  ts("welcome", "Welcome to SBI Flagship", [0, GY, 20.6], [0, 5, 12], "Namaste, and welcome to the branch. The ramp in the middle is gentle enough for a wheelchair, and there are steps on both sides. Let us go in.");
+  ts("lobby", "Entrance Lobby & Reception", [0, 0, 9.6], [-6, 1.5, 9.2], "This is the entrance hall. You pass the security arch, the reception desk is on your left, and the token machine is close to the door.");
+  ts("tokens", "Token & Queue System", [2.8, 0, 8.4], [3.8, 1.4, 10.6], "Take a token before you go to a counter. I have taken one for you, so watch the screens and listen for your number.");
+  ts("lounge", "Waiting & Priority Lounges", [-4.5, 0, 1.8], [-10, 1, 1], "You can wait on these benches. Senior citizens and people who need more comfort may use the sofas beside the lifts.");
+  ts("tellers", "Teller Counters", [14.0, 0, -2.9], [16.4, 1.5, -3.0], "Here are five counters. One pays out cash, two takes deposits, three is for transfers and drafts, four answers questions, and five is lower, for people who sit.");
+  ts("service", "Service Desks & YONO", [10.6, 0, 0.4], [12.6, 1.4, -3.4], "These desks open accounts, explain loans, help with cards and talk about insurance. The YONO desk by the wall sets up your phone.");
+  ts("atm", "24×7 ATM & CDM Lobby", [15.4, 0, 10.0], [19.35, 1.5, 9.6], "This room is open day and night. It has two cash machines, a deposit machine and a box for cheques. Try one, it uses pretend money.");
+  ts("vault", "Vault & Safe Deposit Lockers", [0, 0, -9.75], [0, 1.2, -12.5], "This is the strong room, and I have permission to show it to you. The small doors on the walls are lockers. Two keys are needed to open one.", "vault");
+  ts("wash", "Washrooms & Safety", [-10.4, 0, -7.3], [-13, 1.4, -8.6], "The washrooms are here, and there are more upstairs. The green signs show the way out in an emergency.");
+  ts("lifts_ride", "Ride the Lift to Floor 1", [-16.3, 0, -3.4], [-17.5, 1.4, -3.4], "Now we take the lift to the first floor. Step in with me when the doors open.");
+  ts("conf", "Conference Hall (1F)", [-9.6, 5.1, -7.2], [-9.6, 6.4, -11.5], "Welcome to the First Floor! This is the conference hall, where Sanjay teaches a class on safe banking. You can walk in at any time.");
+  ts("premium", "Premium Lounge", [-9.4, 5.1, 3.0], [-17, 6.4, 3.0], "This is our premium lounge. Take a coffee, sit by the window and look at the sea. Ritu helps you plan for a home, a wedding or your later years.");
+  ts("rm", "Relationship Manager Cabins", [1.7, 5.1, -7.2], [1.7, 6.4, -12], "Behind these glass walls sit the relationship managers. They help with savings plans, families abroad and home loans.");
+  ts("mgr", "Branch Manager Cabin", [12.0, 5.1, -7.4], [12.0, 6.4, -12], "This is the branch manager's room. People usually need an appointment, but today it is open for you.", "manager");
+  ts("credit", "Credit & Loan Processing", [10.2, 5.1, -0.4], [10.2, 6.4, -4.6], "This is where loan papers are checked. Behind it are the foreign exchange desk and a table with tablets, where you can try the practice bank in peace.");
+  ts("atrium", "Atrium & Wrap-Up", [0, 5.1, 0.4], [0, 2.0, 5], "From here you look down into the hall, with the glass roof above. Thank you for visiting. Look around as long as you like.");
 
   const nav = new NavSystem(colliders);
 
@@ -1376,6 +1390,7 @@ export function buildWorld(events: BranchEvents): World {
     day = time !== "night";
     const look = horizon.set(time, rain);
     sun.position.copy(look.sun).multiplyScalar(78 / look.sun.length());
+    sunStep = -1;
     const lamps = time !== "day" || rain;
     const [sunI, sunC, hemiI, hemiC] =
       time === "day" ? [2.7, 0xfff0d8, 0.95, 0xd7e8ff] : time === "sunset" ? [2.5, 0xff9d57, 0.62, 0xd9a9b4] : [0.42, 0x8fb3ff, 0.26, 0x5f7ec2];
@@ -1412,6 +1427,21 @@ export function buildWorld(events: BranchEvents): World {
     intLights.forEach((l, i) => (l.intensity = fullLightsOn || i % step === 0 ? levels[i] * INTERIOR : 0));
     return look;
   }
+  /** By day the sun goes over slowly, so its light travels across the hall. It starts where the clock says. */
+  const clock = new Date();
+  const hour = clock.getHours() + clock.getMinutes() / 60;
+  const dayPart = hour > 8 && hour < 17 ? (hour - 8) / 9 : 0.3;
+  let sunStep = -1;
+  function moveSun(t: number): void {
+    if (sky !== "day" || raining) return;
+    const step = Math.floor(t * 2);
+    if (step === sunStep) return;
+    sunStep = step;
+    const a = Math.cos(Math.acos(1 - 2 * dayPart) + (t / 1500) * Math.PI);
+    sun.position.set(a * 50, 60 - a * a * 14, 36);
+    horizon.sunAt(sun.position);
+    sun.position.multiplyScalar(78 / sun.position.length());
+  }
   function setInteriorLightsFull(full: boolean) {
     fullLightsOn = full;
     setSky(sky, raining);
@@ -1439,6 +1469,10 @@ export function buildWorld(events: BranchEvents): World {
     myToken = lastToken;
     events.onToken(myToken, serving);
     return myToken;
+  }
+  /** A token for someone else in the branch. */
+  function takeTicket(): number {
+    return ++lastToken;
   }
   /** Puts the queue and the permissions back as they were, without announcing them. */
   function restore(s: { serving: number; token: number | null; access: string[] }): void {
@@ -1477,7 +1511,7 @@ export function buildWorld(events: BranchEvents): World {
     return true;
   }
 
-  function update(dt: number, t: number, triggers: THREE.Vector3[]) {
+  function update(dt: number, t: number, triggers: THREE.Vector3[], others?: Obstacle[]) {
     for (const d of doors) {
       const allowed = canOpen(d);
       if (!allowed) d.target = 0;
@@ -1500,13 +1534,16 @@ export function buildWorld(events: BranchEvents): World {
       }
     }
     qTimer += dt;
-    if (qTimer > 13 && serving < lastToken) {
+    if (qTimer > 9 && serving < lastToken) {
       serving++;
       qTimer = 0;
       events.onServing(serving);
     }
     elevators.update(dt);
-    city.update(dt, t, triggers);
+    city.update(dt, t, triggers, others);
+    turnPages(t);
+    welcome(t, serving);
+    moveSun(t);
     boardTimer += dt;
     if (boardTimer > 0.12) {
       tickerOffset += boardTimer * 110;
@@ -1533,6 +1570,7 @@ export function buildWorld(events: BranchEvents): World {
     nav,
     staffPosts,
     loungeSeats,
+    sitters,
     baseGround: BASE_GROUND,
     get serving() {
       return serving;
@@ -1549,6 +1587,7 @@ export function buildWorld(events: BranchEvents): World {
     isDay: () => day,
     setInteriorLightsFull,
     issueToken,
+    takeTicket,
     restore,
     get access() {
       return [...access];

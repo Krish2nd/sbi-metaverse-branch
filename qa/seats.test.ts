@@ -22,7 +22,7 @@ export function run() {
   const still: InputState = { f: 0, b: 0, l: 0, r: 0, run: false, jump: false };
   const go: InputState = { ...still, f: 1 };
   const free = world.seats.filter((s) => !s.taken);
-  ok(free.length > 40 && world.seats.length - free.length === world.staffPosts.length + 4, `${free.length} free seats, ${world.seats.length - free.length} taken`);
+  ok(free.length > 40 && world.seats.length - free.length === world.staffPosts.filter((s) => s.state !== "stand").length + world.sitters.length, `${free.length} free seats, ${world.seats.length - free.length} taken`);
 
   let bad = 0, far = 0, wrongWay = 0;
   for (const s of free) {

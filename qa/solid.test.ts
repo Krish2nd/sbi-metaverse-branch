@@ -141,7 +141,7 @@ export function run() {
   const xs = world.city.traffic.map((c) => c.min.x);
   for (let i = 0; i < 60 * 40; i++) world.city.update(1 / 60, (t += 1 / 60), []);
   world.city.traffic.forEach((c, i) => Math.abs(c.min.x - xs[i]) > 5 && passed++);
-  ok(passed === world.city.traffic.length, `traffic moves on once the road is free (${passed} cars)`);
+  ok(passed === world.city.traffic.filter((c) => c.enabled).length, `traffic moves on once the road is free (${passed} cars)`);
 
   // Walk into the side of a stopped car
   const near = () => world.city.traffic.find((c) => Math.abs(c.min.x) < 40);

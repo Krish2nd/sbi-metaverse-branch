@@ -46,7 +46,7 @@ function tenMinutes() {
     if (t < 300) me.set(1, 0, 2);
     else me.set(-1.2, -0.45, 25.2);
     npcs.setObstacles([me]);
-    world.update(dt, t, [me]);
+    world.update(dt, t, [me, ...npcs.triggers]);
     npcs.update(dt, t, me, world, world.city);
     walkers.forEach((n, i) => {
       path[i] += Math.hypot(n.pos.x - last[i].x, n.pos.z - last[i].z);

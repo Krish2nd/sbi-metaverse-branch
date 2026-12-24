@@ -1,3 +1,4 @@
+import type { Voice } from "../sbi/voices";
 import type { ReactNode } from "react";
 import Icon from "../components/Icon";
 import type { IconName } from "../sbi/icons";
@@ -11,7 +12,7 @@ export interface Branch {
   callNow: () => void;
   /** Moves the visitor to a place, facing it. */
   visit: (hotspotId: string) => void;
-  speak: (text: string) => void;
+  speak: (text: string, voice?: Voice) => void;
   beep: (kind: "key" | "ok" | "no" | "ring") => void;
   open: (desk: Desk) => void;
 }

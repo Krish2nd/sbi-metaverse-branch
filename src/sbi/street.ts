@@ -29,6 +29,7 @@ interface Wheels {
   hubs: THREE.Vector3[];
   base: THREE.Matrix4;
   angle: number;
+  steer: number;
 }
 
 /**
@@ -105,12 +106,13 @@ export class StreetModels {
         mesh.castShadow = paint;
         mesh.receiveShadow = paint;
       });
+      body.name = "shell";
       car.add(body);
 
       const hubs = (wheel.userData.hubs as number[][]).map((h) => new THREE.Vector3(h[0], h[1], h[2]));
       const mesh = new THREE.InstancedMesh(wheel.geometry, wheel.material, hubs.length);
       wheel.updateMatrix();
-      const set: Wheels = { mesh, hubs, base: wheel.matrix.clone(), angle: 0 };
+      const set: Wheels = { mesh, hubs, base: wheel.matrix.clone(), angle: 0, steer: 0 };
       this.pose(set);
       mesh.computeBoundingSphere();
       car.add(mesh);
@@ -121,10 +123,31 @@ export class StreetModels {
     }
   }
 
+  private clear: THREE.MeshStandardMaterial | null = null;
+  private solidGlass: THREE.Material | null = null;
+  seeInside(car: THREE.Object3D, on: boolean): void {
+    car.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
+      if (!mesh.isMesh || mat?.name !== "glass") return;
+      this.solidGlass ??= mat;
+      if (!this.clear) {
+        this.clear = (this.solidGlass as THREE.MeshStandardMaterial).clone();
+        this.clear.transparent = true;
+        this.clear.opacity = 0.38;
+        this.clear.depthWrite = false;
+        this.light(this.clear, 0.3);
+      }
+      mesh.material = on ? this.clear : this.solidGlass;
+    });
+  }
+
   private pose(w: Wheels): void {
     for (let i = 0; i < w.hubs.length; i++) {
       const hub = w.hubs[i];
-      this.m4.makeTranslation(hub.x, hub.y, hub.z).multiply(this.spin.makeRotationX(w.angle));
+      this.m4.makeTranslation(hub.x, hub.y, hub.z);
+      if (hub.z > 0 && w.steer) this.m4.multiply(this.spin.makeRotationY(w.steer));
+      this.m4.multiply(this.spin.makeRotationX(w.angle));
       if (hub.x < 0) this.m4.multiply(this.flip);
       w.mesh.setMatrixAt(i, this.m4.multiply(w.base));
     }
@@ -132,9 +155,10 @@ export class StreetModels {
   }
 
   /** Rolls the wheels of a moving car by the distance it just covered. */
-  roll(car: THREE.Group, metres: number): void {
+  roll(car: THREE.Group, metres: number, steer?: number): void {
     const w = this.wheels.get(car);
-    if (!w || metres <= 0) return;
+    if (!w || (metres === 0 && (steer === undefined || Math.abs(steer - w.steer) < 0.01))) return;
+    if (steer !== undefined) w.steer += (steer - w.steer) * 0.3;
     w.angle = (w.angle + metres / w.hubs[0].y) % (Math.PI * 2);
     this.pose(w);
   }

@@ -16,7 +16,7 @@ interface Turn {
   desk?: Desk;
 }
 /** The place where a member of staff works. */
-export const placeOf = (job: Job): string => ({ cash: "staff_cash", ops: "ff_staff" } as Partial<Record<Job, string>>)[job] ?? job;
+export const placeOf = (job: Job): string => ({ cash: "staff_cash", ops: "ff_staff", trainer: "conf" } as Partial<Record<Job, string>>)[job] ?? job;
 
 /** A talk with one member of staff about their own work. */
 export default function TalkPanel({

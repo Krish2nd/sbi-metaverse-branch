@@ -6,7 +6,7 @@ import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
 
 /** What the arms do on top of the body: greet, talk with the hands, hold something, or drink. */
-export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | null;
+export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | "stamp" | "count" | null;
 export type AnimState = "idle" | "walk" | "run" | "sit" | "type" | "talk" | "point" | "wave";
 type Role = "guide" | "player" | "staff" | "manager" | "security" | "customer";
 type Gender = "female" | "male";
@@ -93,6 +93,8 @@ export class Avatar {
   /** The arm bones as the clip left them, put back before the next frame. */
   private readonly before = new Map<THREE.Object3D, THREE.Quaternion>();
   private moved = false;
+  /** What the hand does at a desk. */
+  private task: "stamp" | "count" | null = null;
   private holding = 0;
   private lift = 0;
   private wardrobe?: Wardrobe;
@@ -189,7 +191,8 @@ export class Avatar {
   private updateArms(rig: Rig, clips: ClipSet, animator: AvatarAnimator, dt: number): void {
     const arms = this.arms;
     this.moved = false;
-    const held = arms === "hold" || arms === "read" || arms === "drink";
+    const work = arms === "stamp" || arms === "count";
+    const held = arms === "hold" || arms === "read" || arms === "drink" || work;
     if (!arms && !this.holding && !this.layers?.wave?.weight && !this.layers?.talk?.weight) return;
     if (!this.layers) {
       const layer = (name: string, which: RegExp) => {
@@ -220,6 +223,15 @@ export class Avatar {
     const near = tmpB.set(face.x - 0.17, face.y - 0.47, face.z + 0.33);
     const mouth = tmpC.set(face.x - 0.05, face.y - 0.055, face.z + 0.225);
     near.lerp(mouth, this.lift);
+    if (work) this.task = arms;
+    if (this.task && this.lift < 0.05) {
+      const t = performance.now() / 1000 + this.seed;
+      // The stamp goes up, waits, and comes down hard. Notes go past one by one.
+      const k = t % 1.25;
+      if (this.task === "stamp") near.set(face.x - 0.16, face.y - (k < 0.5 ? 0.4 - 0.17 * Math.sin((k / 0.5) * Math.PI) : 0.4), face.z + 0.41);
+      else near.set(face.x - 0.05 + 0.03 * Math.abs(Math.sin(t * 6.5)), face.y - 0.2, face.z + 0.36);
+    }
+    if (!held && !this.holding) this.task = null;
     // From where the hand is in the walk to where it should be
     const now = g.worldToLocal(tmpD.setFromMatrixPosition(hand.matrixWorld));
     now.lerp(near, this.holding * this.holding * (3 - 2 * this.holding));

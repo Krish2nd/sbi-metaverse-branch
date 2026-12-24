@@ -11,6 +11,10 @@ const BASE = new URL(self.registration.scope);
 const PAGE = BASE.href;
 // The AI worker is large and optional, so it is kept only once it has been used.
 const AI_WORKER = new URL("ai/riya-worker.js", BASE).href;
+// Recorded lines are kept once they have been heard. A changed line has a new file name.
+const VOICES = PREFIX + "voices";
+const VOICE = new URL("voice/", BASE).href;
+const VOICE_LIST = VOICE + "list.json";
 const cacheable = new Set(FILES.map((file) => new URL(file, BASE).href));
 
 self.addEventListener("install", (event) => {
@@ -26,15 +30,15 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE).map((key) => caches.delete(key)));
+    await Promise.all(keys.filter((key) => key.startsWith(PREFIX) && key !== CACHE && key !== VOICES).map((key) => caches.delete(key)));
     await self.clients.claim();
   })());
 });
 
-async function save(key, response) {
+async function save(key, response, name = CACHE) {
   if (response.status !== 200) return;
   const copy = response.clone();
-  await (await caches.open(CACHE)).put(key, copy).catch(() => undefined);
+  await (await caches.open(name)).put(key, copy).catch(() => undefined);
 }
 
 // Network first, so a new release shows up on the next online launch.
@@ -63,6 +67,22 @@ async function worker(event) {
   }
 }
 
+async function voice(event) {
+  const { url } = event.request;
+  const kept = () => caches.open(VOICES).then((cache) => cache.match(url));
+  const cached = url === VOICE_LIST ? undefined : await kept();
+  if (cached) return cached;
+  try {
+    const response = await fetch(event.request);
+    event.waitUntil(save(url, response.clone(), VOICES));
+    return response;
+  } catch (error) {
+    const old = await kept();
+    if (old) return old;
+    throw error;
+  }
+}
+
 async function file(event) {
   const cached = await (await caches.open(CACHE)).match(event.request.url);
   if (cached) return cached;
@@ -77,5 +97,6 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.mode === "navigate" && url.origin + url.pathname === PAGE) event.respondWith(page(event));
   else if (request.url === AI_WORKER) event.respondWith(worker(event));
+  else if (request.url.startsWith(VOICE)) event.respondWith(voice(event));
   else if (cacheable.has(request.url)) event.respondWith(file(event));
 });

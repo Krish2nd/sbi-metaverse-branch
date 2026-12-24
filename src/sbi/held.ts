@@ -13,6 +13,9 @@ export class Held {
   onChange: () => void = () => {};
   private readonly group = new THREE.Group();
   private readonly cup = new THREE.Group();
+  /** The cup has coffee in it. */
+  coffee = false;
+  private readonly drinkColor: THREE.Color;
   private readonly water: THREE.Mesh;
   private readonly sheet: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial[]>;
   private readonly made: { dispose: () => void }[] = [];
@@ -38,6 +41,7 @@ export class Held {
     base.position.y = -0.043;
     this.cup.add(base);
     this.water = new THREE.Mesh(keep(new THREE.CircleGeometry(0.033, 24)), keep(new THREE.MeshStandardMaterial({ color: 0xa9cfe6, roughness: 0.08, transparent: true, opacity: 0.8 })));
+    this.drinkColor = (this.water.material as THREE.MeshStandardMaterial).color;
     this.water.rotation.x = -Math.PI / 2;
     this.cup.add(this.water);
 
@@ -51,7 +55,9 @@ export class Held {
   }
 
   /** `cover` draws the printed side of a leaflet or a slip. */
-  take(kind: HeldKind, cover?: (c: CanvasRenderingContext2D, w: number, h: number) => void): void {
+  take(kind: HeldKind, cover?: (c: CanvasRenderingContext2D, w: number, h: number) => void, coffee = false): void {
+    this.coffee = coffee;
+    this.drinkColor.setHex(coffee ? 0x4a2a16 : 0xa9cfe6);
     this.kind = kind;
     this.sips = kind === "cup" ? SIPS : 0;
     this.level = 1;

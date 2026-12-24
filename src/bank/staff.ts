@@ -6,7 +6,8 @@ import type { Line } from "./lang";
 export type Job =
   | "reception" | "teller1" | "teller2" | "teller3" | "teller4" | "teller5"
   | "acc_open" | "loan" | "cservice" | "insur" | "yono"
-  | "rm1" | "rm2" | "rm3" | "mgr" | "credit" | "cash" | "ops";
+  | "rm1" | "rm2" | "rm3" | "mgr" | "credit" | "cash" | "ops"
+  | "premium" | "forex" | "trainer";
 
 export interface Answer {
   /** Words in a typed question that lead to this answer. */
@@ -513,16 +514,91 @@ export const STAFF: Record<Job, Officer> = {
       ]),
     ],
   },
+  premium: {
+    name: ["Ritu", "ऋतु", "ऋतू"],
+    work: ["Relationship manager, premium lounge", "रिलेशनशिप मैनेजर, प्रीमियम लाउंज", "रिलेशनशिप मॅनेजर, प्रीमियम लाउंज"],
+    icon: "seat",
+    hello: ["Welcome to the lounge. Take a coffee, choose a sofa and enjoy the sea. What are you saving for?", "लाउंज में स्वागत है। कॉफ़ी लीजिए, आराम से बैठिए और समुद्र देखिए। आप किस चीज़ के लिए बचत कर रहे हैं?", "लाउंजमध्ये स्वागत आहे. कॉफी घ्या, आरामात बसा आणि समुद्र पाहा. तुम्ही कशासाठी बचत करत आहात?"],
+    desk: "plan",
+    answers: [
+      q(/emergency|sudden|job|आपात|अचानक|आणीबाणी/i, ["How much should I keep for an emergency?", "मुसीबत के लिए कितना पैसा रखें?", "अडचणीसाठी किती पैसे ठेवावे?"], [
+        "Keep what your home needs for three to six months where you can reach it in a day, such as a savings account or a short fixed deposit. Only then put money away for longer.",
+        "घर के तीन से छह महीने के खर्च जितना पैसा ऐसी जगह रखें जहाँ से एक दिन में मिल जाए, जैसे बचत खाता या छोटी अवधि की FD। उसके बाद ही लंबी अवधि के लिए पैसा लगाएँ।",
+        "घराच्या तीन ते सहा महिन्यांच्या खर्चाइतके पैसे एका दिवसात मिळतील अशा ठिकाणी ठेवा, जसे बचत खाते किंवा कमी मुदतीची FD. त्यानंतरच जास्त मुदतीसाठी पैसे ठेवा.",
+      ]),
+      q(/safe|insur|dicgc|fail|सुरक्षित|बीमा|विमा|बुड/i, ["Is my money in a bank safe?", "क्या बैंक में मेरा पैसा सुरक्षित है?", "बँकेत माझे पैसे सुरक्षित आहेत का?"], [
+        "Deposits in every bank here are insured up to ₹5 lakh for each person in each bank, with the interest counted in. Mutual funds and shares are not insured, even when you buy them through a bank.",
+        "हर बैंक में हर व्यक्ति की जमा राशि, ब्याज मिलाकर, ₹5 लाख तक बीमित है। म्यूचुअल फ़ंड और शेयर का बीमा नहीं होता, चाहे वे बैंक से ही ख़रीदे हों।",
+        "प्रत्येक बँकेत प्रत्येक व्यक्तीची ठेव, व्याजासह, ₹5 लाखांपर्यंत विमा संरक्षित आहे. म्युच्युअल फंड आणि शेअरना विमा नसतो, ते बँकेतून घेतले तरीही.",
+      ]),
+      q(/who|join|lounge|premium|wealth|कौन|लाउंज|कोण/i, ["Who may use this lounge?", "यह लाउंज किसके लिए है?", "हे लाउंज कोणासाठी आहे?"], [
+        "In this practice branch, everybody. In a real branch a lounge like this is usually for customers who keep larger savings, and the branch tells you what is needed. The advice about saving is the same for all.",
+        "इस अभ्यास शाखा में सबके लिए। असली शाखा में ऐसा लाउंज आम तौर पर बड़ी बचत रखने वाले ग्राहकों के लिए होता है और शर्तें शाखा बताती है। बचत की सलाह सबके लिए एक जैसी है।",
+        "या सराव शाखेत सर्वांसाठी. खऱ्या शाखेत असे लाउंज साधारणपणे मोठी बचत ठेवणाऱ्या ग्राहकांसाठी असते आणि अटी शाखा सांगते. बचतीचा सल्ला सर्वांसाठी सारखाच आहे.",
+      ]),
+    ],
+  },
+  forex: {
+    name: ["Imran", "इमरान", "इमरान"],
+    work: ["Foreign exchange", "विदेशी मुद्रा", "परकीय चलन"],
+    icon: "globe",
+    hello: ["Good day. Are you travelling, or sending money abroad?", "नमस्ते। आप यात्रा पर जा रहे हैं या विदेश पैसे भेजने हैं?", "नमस्कार. तुम्ही प्रवासाला जात आहात की परदेशात पैसे पाठवायचे आहेत?"],
+    desk: "forex",
+    answers: [
+      q(/card|cash|carry|travel|नकद|यात्रा|रोख|प्रवास/i, ["Card or cash for a trip abroad?", "विदेश यात्रा में कार्ड लें या नकद?", "परदेश प्रवासात कार्ड घ्यावे की रोख?"], [
+        "A prepaid travel card for most of it, because the rate is fixed when you load it and you can block it if it is lost. Take a little cash for the taxi and tips. You may carry up to 3,000 US dollars in notes for one trip.",
+        "ज़्यादातर पैसा प्रीपेड ट्रैवल कार्ड में रखें, क्योंकि दर कार्ड में पैसे डालते समय तय हो जाती है और खोने पर कार्ड ब्लॉक हो सकता है। टैक्सी जैसे खर्च के लिए थोड़ा नकद रखें। एक यात्रा में 3,000 अमेरिकी डॉलर तक के नोट ले जा सकते हैं।",
+        "बहुतेक पैसे प्रीपेड ट्रॅव्हल कार्डमध्ये ठेवा, कारण पैसे भरताना दर ठरतो आणि कार्ड हरवल्यास ब्लॉक करता येते. टॅक्सीसारख्या खर्चासाठी थोडी रोख ठेवा. एका प्रवासात 3,000 अमेरिकी डॉलरपर्यंतच्या नोटा नेता येतात.",
+      ]),
+      q(/limit|much|send|250|कितना|सीमा|भेज|किती|मर्यादा|पाठव/i, ["How much may I send abroad?", "विदेश कितना पैसा भेज सकते हैं?", "परदेशात किती पैसे पाठवता येतात?"], [
+        "A resident may send up to 250,000 US dollars in a financial year for things like study, travel, treatment or family. We need your PAN and the reason for the payment. Some tax may be collected on large amounts, and you can claim it in your tax return.",
+        "भारत में रहने वाला व्यक्ति पढ़ाई, यात्रा, इलाज या परिवार के लिए एक वित्त वर्ष में 2,50,000 अमेरिकी डॉलर तक भेज सकता है। PAN और भुगतान का कारण बताना होता है। बड़ी राशि पर कुछ टैक्स कट सकता है, जिसका हिसाब आयकर रिटर्न में मिल जाता है।",
+        "भारतात राहणारी व्यक्ती शिक्षण, प्रवास, उपचार किंवा कुटुंबासाठी एका आर्थिक वर्षात 2,50,000 अमेरिकी डॉलरपर्यंत पाठवू शकते. PAN आणि पैसे पाठवण्याचे कारण द्यावे लागते. मोठ्या रकमेवर काही कर घेतला जाऊ शकतो, जो आयकर विवरणपत्रात दाखवता येतो.",
+      ]),
+      q(/rate|why|differ|charge|दर|फ़र्क|फरक|शुल्क/i, ["Why is your rate not the one on the news?", "समाचार वाली दर और आपकी दर अलग क्यों है?", "बातम्यांतला दर आणि तुमचा दर वेगळा का?"], [
+        "The news shows the price between banks. A customer pays a little more when buying currency and gets a little less when selling it. That difference is our cost, so ask for both the rate and the fee before you agree.",
+        "समाचार में बैंकों के बीच का भाव दिखता है। ग्राहक मुद्रा ख़रीदते समय थोड़ा ज़्यादा देता है और बेचते समय थोड़ा कम पाता है। वही अंतर बैंक का खर्च है, इसलिए हाँ कहने से पहले दर और शुल्क दोनों पूछें।",
+        "बातम्यांत बँकांमधला भाव दिसतो. ग्राहक चलन घेताना थोडे जास्त देतो आणि विकताना थोडे कमी मिळवतो. तोच फरक बँकेचा खर्च असतो, म्हणून होकार देण्यापूर्वी दर आणि शुल्क दोन्ही विचारा.",
+      ]),
+    ],
+  },
+  trainer: {
+    name: ["Sanjay", "संजय", "संजय"],
+    work: ["Safe banking class", "सुरक्षित बैंकिंग की कक्षा", "सुरक्षित बँकिंगचा वर्ग"],
+    icon: "practice",
+    hello: ["Come in, the class is open to everyone. Today we talk about tricks on the phone.", "आइए, यह कक्षा सबके लिए खुली है। आज हम फ़ोन पर होने वाली ठगी की बात कर रहे हैं।", "या, हा वर्ग सर्वांसाठी खुला आहे. आज आपण फोनवरच्या फसवणुकीबद्दल बोलत आहोत."],
+    desk: "call",
+    answers: [
+      q(/arrest|police|cbi|court|video|गिरफ़्तार|पुलिस|अटक|पोलीस/i, ["A caller says I am under digital arrest.", "कॉल करने वाला कहता है कि मैं डिजिटल अरेस्ट में हूँ।", "फोन करणारा म्हणतो मी डिजिटल अरेस्टमध्ये आहे."], [
+        "There is no such thing. No police officer or judge arrests anyone over a video call or asks for money to close a case. Hang up, tell someone in your family, and call 1930.",
+        "ऐसा कुछ होता ही नहीं। कोई पुलिस अधिकारी या जज वीडियो कॉल पर गिरफ़्तार नहीं करता और केस बंद करने के लिए पैसे नहीं माँगता। कॉल काटें, घर में किसी को बताएँ और 1930 पर कॉल करें।",
+        "असे काहीच नसते. कोणताही पोलीस अधिकारी किंवा न्यायाधीश व्हिडिओ कॉलवर अटक करत नाही आणि केस बंद करण्यासाठी पैसे मागत नाही. फोन बंद करा, घरात कोणाला तरी सांगा आणि 1930 वर फोन करा.",
+      ]),
+      q(/already|paid|lost|cheat|1930|hour|ठग|गए|फसव|गेले/i, ["I have already sent the money. What now?", "मैं पैसे भेज चुका हूँ। अब क्या करूँ?", "मी पैसे पाठवले आहेत. आता काय करू?"], [
+        "Be quick. Call 1930 in the first hour, then your bank on 1800 1234, and write the complaint on cybercrime.gov.in. The sooner you report, the better the chance to stop the money on its way.",
+        "जल्दी करें। पहले घंटे में 1930 पर कॉल करें, फिर 1800 1234 पर बैंक को, और cybercrime.gov.in पर शिकायत लिखें। जितनी जल्दी बताएँगे, पैसा रास्ते में रुकने की उम्मीद उतनी ज़्यादा है।",
+        "लवकर करा. पहिल्या तासात 1930 वर फोन करा, मग 1800 1234 वर बँकेला, आणि cybercrime.gov.in वर तक्रार नोंदवा. जितक्या लवकर कळवाल, तितकी पैसे वाटेत थांबण्याची शक्यता जास्त.",
+      ]),
+      q(/pin|password|strong|remember|पासवर्ड|पिन|लक्षात/i, ["How do I choose a good PIN?", "अच्छा PIN कैसे चुनें?", "चांगला PIN कसा निवडावा?"], [
+        "Not your birthday, not 1234 and not the end of your phone number. Use a different one for the card and for UPI. Do not write it on the card or save it in the phone under the name of the bank.",
+        "जन्मदिन, 1234 या फ़ोन नंबर के आख़िरी अंक न रखें। कार्ड और UPI के लिए अलग-अलग PIN रखें। उसे कार्ड पर न लिखें और फ़ोन में बैंक के नाम से सेव न करें।",
+        "वाढदिवस, 1234 किंवा फोन नंबरचे शेवटचे अंक ठेवू नका. कार्ड आणि UPI साठी वेगळे PIN ठेवा. तो कार्डवर लिहू नका आणि फोनमध्ये बँकेच्या नावाने सेव्ह करू नका.",
+      ]),
+    ],
+  },
 };
 
 /** The officer's own answer to a typed question, or null when it is not their work. */
 export const answerOf = (job: Job, text: string): Answer | null => STAFF[job].answers.find((a) => a.key.test(text)) ?? null;
 
 /** Who sits at a place in the branch. */
-export const jobAt = (hotspotId: string): Job | undefined => (hotspotId in STAFF ? (hotspotId as Job) : ({ staff_cash: "cash", ff_staff: "ops" } as Record<string, Job>)[hotspotId]);
+export const jobAt = (hotspotId: string): Job | undefined => (hotspotId in STAFF ? (hotspotId as Job) : ({ staff_cash: "cash", ff_staff: "ops", conf: "trainer" } as Record<string, Job>)[hotspotId]);
 
 /** Whose work a question is about. The first match wins, so narrow subjects come first. */
 const SUBJECTS: readonly [RegExp, Job][] = [
+  [/forex|foreign (exchange|currency)|exchange rate|dollar|travel card|विदेशी मुद्रा|डॉलर|परकीय चलन/i, "forex"],
+  [/scam|fraud|digital arrest|fake call|ठगी|धोखा|फसवणूक/i, "trainer"],
+  [/saving goal|financial plan|emergency fund|बचत की योजना|बचतीची योजना/i, "premium"],
   [/\bnri\b|\bnre\b|\bnro\b|abroad|remittance|विदेश|परदेश|एनआरआई/i, "rm2"],
   [/locker|लॉकर|complain|शिकायत|तक्रार/i, "mgr"],
   [/home loan|mortgage|house loan|गृह ?(लोन|ऋण|कर्ज)|घर का लोन/i, "rm3"],

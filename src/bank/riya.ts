@@ -2,7 +2,7 @@ import { emi, practice, rupees } from "./account";
 import { detectLang, say, type Lang, type Line } from "./lang";
 
 /** Practice activities that an answer or a place in the branch can open. */
-export type Desk = "hub" | "teller" | "loan" | "account" | "atm" | "cdm" | "kiosk" | "withdraw" | "call" | "card" | "whatsapp";
+export type Desk = "hub" | "teller" | "loan" | "account" | "atm" | "cdm" | "kiosk" | "withdraw" | "call" | "card" | "whatsapp" | "plan" | "forex";
 
 export interface Reply {
   text: string;
@@ -27,7 +27,7 @@ interface Intent {
  * What visitors ask, matched in English, Hindi, Marathi and Hindi or Marathi typed in
  * Latin letters. The order matters: urgent and specific questions come first.
  */
-const INTENTS: Intent[] = [
+export const INTENTS: Intent[] = [
   {
     test: /(\b(otp|pin)\b|ओटीपी|पिन).*(\bcalls?\b|caller|asked|asking|someone|shared|kisi|maang|mang|magit|कॉल|फ़ोन|फोन|किसी|माँग|मांग|मागि|मागत|मागतो|कोणी|कुणी)|(\bcalls?\b|caller|someone|kisi|koni|कॉल|फ़ोन|फोन|किसी|कोणी|कुणी).*(\b(otp|pin)\b|ओटीपी|पिन)|fraud|scam|cheat|phish|cyber|unauthori[sz]ed|thagi|dhokha|धोखा|धोखाधड़ी|ठगी|फ्रॉड|फसवणूक|फसवले|फसवलं/i,
     say: [
@@ -49,6 +49,40 @@ const INTENTS: Intent[] = [
     ],
     hotspotId: "cservice",
     desk: "card",
+    english: true,
+    fixed: true,
+  },
+  {
+    test: /^(?!.*(loan|emi\b|insur|लोन|कर्ज|बीमा|विमा)).*(\b(drive|driving|cars?|gaa?di)\b|कार चला|गाड़ी|गाडी)/i,
+    say: [
+      "You can drive any car in the parking area on the left of the building. Walk up to a car and press the drive button, or the E key. Keep to the left side of the road and stop at the red light.",
+      "इमारत के बाईं ओर पार्किंग में खड़ी कोई भी गाड़ी आप चला सकते हैं। गाड़ी के पास जाकर ड्राइव बटन या E दबाएँ। सड़क पर बाईं ओर चलें और लाल बत्ती पर रुकें।",
+      "इमारतीच्या डाव्या बाजूला पार्किंगमधली कोणतीही गाडी तुम्ही चालवू शकता. गाडीजवळ जाऊन ड्राइव्ह बटण किंवा E दाबा. रस्त्यावर डाव्या बाजूने चला आणि लाल दिव्याला थांबा.",
+    ],
+    hotspotId: "parking",
+    english: true,
+    fixed: true,
+  },
+  {
+    test: /coffee|premium|sofa|sea view|कॉफ़ी|कॉफी|समुद्र|लाउंज/i,
+    say: [
+      "The premium lounge is upstairs, close to the lifts. Take a coffee, sit by the window and look at the sea. Ritu there helps you plan your savings.",
+      "प्रीमियम लाउंज ऊपर, लिफ़्ट के पास है। कॉफ़ी लीजिए, खिड़की के पास बैठिए और समुद्र देखिए। वहाँ ऋतु बचत की योजना बनाने में मदद करती हैं।",
+      "प्रीमियम लाउंज वरच्या मजल्यावर, लिफ्टजवळ आहे. कॉफी घ्या, खिडकीजवळ बसा आणि समुद्र पाहा. तिथे ऋतू बचतीची योजना करायला मदत करते.",
+    ],
+    hotspotId: "premium",
+    english: true,
+    fixed: true,
+  },
+  {
+    test: /forex|foreign (exchange|currency)|exchange rate|travel card|dollar|विदेशी मुद्रा|डॉलर|परकीय चलन/i,
+    say: [
+      "Imran at the foreign exchange desk upstairs explains travel cards and sending money abroad. You can also try the currency calculator there.",
+      "ऊपर विदेशी मुद्रा डेस्क पर इमरान ट्रैवल कार्ड और विदेश पैसे भेजने के बारे में बताते हैं। वहाँ मुद्रा कैलकुलेटर भी आज़मा सकते हैं।",
+      "वरच्या मजल्यावर परकीय चलन डेस्कवर इमरान ट्रॅव्हल कार्ड आणि परदेशात पैसे पाठवण्याबद्दल सांगतो. तिथे चलन कॅल्क्युलेटरही वापरून पाहता येतो.",
+    ],
+    hotspotId: "forex",
+    desk: "forex",
     english: true,
     fixed: true,
   },

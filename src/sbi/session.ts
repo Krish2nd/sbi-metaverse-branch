@@ -37,7 +37,7 @@ const KEEP = 7 * 24 * 60 * 60_000;
 
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && v >= lo && v <= hi;
 const one = <T extends string>(v: unknown, of: readonly T[]): v is T => of.includes(v as T);
-const DESKS: readonly Desk[] = ["hub", "teller", "loan", "account", "atm", "cdm", "kiosk", "withdraw", "call", "card", "whatsapp"];
+const DESKS: readonly Desk[] = ["hub", "teller", "loan", "account", "atm", "cdm", "kiosk", "withdraw", "call", "card", "whatsapp", "plan", "forex"];
 
 /** Stored data can be old or damaged, so every field is checked before it is used. */
 export function readSession(raw: string | null, now: number): Session | null {
@@ -45,7 +45,7 @@ export function readSession(raw: string | null, now: number): Session | null {
     const s = JSON.parse(raw ?? "null") as Session | null;
     if (!s || !num(s.at, now - KEEP, now + 60_000)) return null;
     const [x, y, z] = s.pos;
-    if (!num(x, -86, 58) || !num(y, -1, 9) || !num(z, -42, 78) || !num(s.yaw, -1e4, 1e4) || !num(s.pitch, -1.6, 1.6)) return null;
+    if (!num(x, -1500, 1500) || !num(y, -12, 9) || !num(z, -1500, 1500) || !num(s.yaw, -1e4, 1e4) || !num(s.pitch, -1.6, 1.6)) return null;
     if (!one(s.mode, ["fp", "tp", "cinematic", "orbit"]) || !one(s.sky, ["day", "sunset", "night"])) return null;
     if (!num(s.serving, 0, 9999) || !(s.token === null || num(s.token, 0, 9999)) || !num(s.seat, -1, 999) || !num(s.tour, -1, 99)) return null;
     return {

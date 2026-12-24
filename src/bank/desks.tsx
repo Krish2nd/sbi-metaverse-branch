@@ -210,7 +210,7 @@ const LOANS: { id: string; icon: IconName; name: [string, string, string]; amoun
   { id: "self", icon: "user", name: ["Personal", "व्यक्तिगत", "वैयक्तिक"], amount: 300000, rate: 12, years: 4, max: 2000000, maxYears: 6 },
 ];
 
-function Slide({ label, value, text, min, max, step, onChange }: { label: string; value: number; text: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
+export function Slide({ label, value, text, min, max, step, onChange }: { label: string; value: number; text: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
   return (
     <label className="block">
       <span className="flex items-baseline justify-between text-sm"><span className="text-ink-2">{label}</span><span className="text-base font-semibold tabular-nums">{text}</span></span>

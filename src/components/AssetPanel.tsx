@@ -16,6 +16,8 @@ interface Props {
   onScale: (scale: number) => void;
   onAnim: (id: string, index: number) => void;
   onCollide: (id: string) => void;
+  onDrive: (id: string) => void;
+  onTurnRound: (id: string) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
 }
@@ -38,6 +40,8 @@ export default function AssetPanel({
   onScale,
   onAnim,
   onCollide,
+  onDrive,
+  onTurnRound,
   onRemove,
   onClose,
 }: Props) {
@@ -155,6 +159,12 @@ export default function AssetPanel({
             </span>
             <input type="checkbox" className="switch" checked={current.collisions} onChange={() => onCollide(current.id)} />
           </label>
+
+          <div>
+            <button onClick={() => onDrive(current.id)} className="btn btn-go w-full"><Icon name="wheel" /> Drive it</button>
+            <p className="mt-2 text-ink-2">Works for cars and anything else you like. A model inside the branch is moved to the car park first.</p>
+            {current.driven && <button onClick={() => onTurnRound(current.id)} className={`${step} mt-2 w-full`}>It drives backwards: swap front and back</button>}
+          </div>
         </div>
       )}
 

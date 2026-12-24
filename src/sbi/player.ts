@@ -215,6 +215,20 @@ export class Player {
     this.avatar.update(moving ? (input.run && pace > 2.2 ? "run" : "walk") : freely ? "wave" : "idle", performance.now() / 1000, dt, 0, pace);
   }
 
+  /** In a car, which decides where they are. The driver sits on the right. */
+  ride(dt: number, at: { x: number; y: number; z: number; yaw: number; steer: number }): void {
+    this.seat = this.slide = null;
+    this.pos.set(at.x, at.y, at.z);
+    this.vel.set(0, 0, 0);
+    this.grounded = this.body.grounded = true;
+    this.smoothEyeY = at.y + 1.18;
+    const g = this.avatar.group;
+    g.position.set(at.x - Math.cos(at.yaw) * 0.36 - Math.sin(at.yaw) * 0.12, at.y - 0.2, at.z + Math.sin(at.yaw) * 0.36 - Math.cos(at.yaw) * 0.12);
+    g.rotation.y = at.yaw;
+    this.avatar.arms = null;
+    this.avatar.update("sit", performance.now() / 1000, dt, at.steer * 0.6, 0);
+  }
+
   /** Put somewhere else, more than a step away. */
   onJump: () => void = () => {};
 

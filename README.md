@@ -43,8 +43,15 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
   customer service, insurance and YONO, ATMs, cash deposit machine, kiosks, passbook
   printer, writing desk, leaflet stands, water cooler, lounges, washrooms, cash office and
   vault.
-- **First floor:** three relationship managers, the branch manager, operations, loan
-  processing, conference hall, wealth lounge and washrooms. Lifts and stairs lead up.
+- **First floor:** a premium lounge with a coffee machine and a window to the sea, a foreign
+  exchange desk, a practice table with tablets, an open class about safe banking, three
+  relationship managers, the branch manager, operations, loan processing and washrooms. Lifts
+  and stairs lead up.
+- **The entrance:** a guard who welcomes you, a wooden wall behind reception, a large welcome
+  screen and plants. Polished stone reflects the hall, and by day a patch of sunlight from the
+  roof window moves slowly across the floor.
+- **A working branch:** customers take a token, sit down, go to the counter when they are
+  called, and leave. Staff type, stamp papers and count notes.
 - **Private rooms** stay shut until Riya gives permission or the guided tour goes there.
 - **Digital help screen** in the hall that can be touched or typed on.
 - **Solid world:** walls, furniture, people, trees, railings and moving cars stop you.
@@ -77,6 +84,22 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 - You can tap a suggested question or type your own. If it belongs to another desk, they
   send you there and can walk you to it.
 - The answers are written in advance and work without a connection.
+
+### Cars and the city
+
+- **Drive:** walk up to a car in the car park left of the building and press `E`, or tap
+  **Drive this car**. A car you placed yourself under My models can be driven too. All views work at the
+  wheel. Keep left and stop at red: a note tells you when you did not.
+- **Other drivers** keep left, keep their distance, stop at red lights and let people cross.
+- **Now and then** an airplane passes high above.
+- **City map:** the second tab of the map shows the streets beyond the branch. Mark a place and
+  drive there, or go there at once.
+
+### Voices
+
+- Riya, the staff and the announcements speak with recorded, natural voices in the languages
+  they use. Free-form answers, such as those of an AI model, still use the device's own voice.
+- Announcements have a switch of their own in the menu.
 
 ### Map
 
@@ -145,7 +168,10 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 | Ask Riya | `G` | Speech bubble |
 | Practice banking | `B` | Menu |
 | Day, sunset, night | `N` | Menu |
-| Views: walk, avatar, film, from outside | `1` `2` `3` `4` | Menu |
+| Drive, steer, brake | `W` `S`, `A` `D`, `Space` | Left thumb, brake button |
+| Get into or out of a car | `E` | Tap the note, or the hand button |
+| Horn | `H` | Horn button |
+| View mode: avatar, POV, film, from outside | `1` `2` `3` `4` | Menu |
 | Close, stop walking | `Esc` | Close or Stop button |
 
 ## Privacy
@@ -175,7 +201,7 @@ built-in keys. The building, its materials and most scenery are made in code.
 | `src/together/` | Shared visits: messages, friends, panel |
 | `src/components/` | Phone controls, avatar panel, map, own models, install button |
 | `qa/` | Tests; see `qa/README.md` |
-| `tools/` | Scripts that made the portraits, the clothes mask and the distant trees |
+| `tools/` | Scripts that made the portraits, the clothes mask and the distant trees, and recorded the voices |
 
 Files worth knowing in `src/sbi/`:
 
@@ -186,6 +212,11 @@ Files worth knowing in `src/sbi/`:
 - `guide.ts` and `manners.ts` are Riya; `npcs.ts` is staff and visitors.
 - `horizon.ts` (sea, skyline, sky), `street.ts`, `city.ts`, `palms.ts` and `farTrees.ts` are
   outdoors; `rooms.ts`, `facade.ts` and `effects.ts` are light, outer walls and finish.
+- `entrance.ts` and `upstairs.ts` build the entrance and the first floor.
+- `roads.ts` knows the streets; `traffic.ts` drives the other cars, `drive.ts` the visitor's;
+  `planes.ts` and `cityplan.ts` are the airplanes and the city map.
+- `voices.ts` names the recorded lines. After changing a spoken text, record it with
+  `tools/voices.py`; until then the device's own voice reads it.
 - `chairs.ts` takes the visitor from one chair to another.
 - `lean.ts` lowers the load on weak devices; `quality.ts` applies the chosen graphics quality.
 
@@ -227,13 +258,15 @@ npm run preview   # look at the production build
    a chair, and natural trees all the way to the horizon.
 9. **WhatsApp banking:** practise the chat, then open the real one. Steadier people on the
    street, chairs that ask first, and a graphics quality that stays as chosen.
+10. **A living branch:** new entrance, light and first floor, customers who come and go, natural
+    voices, cars to drive, traffic with rules, and a map of the city.
 
 ## Known limits
 
 - Shared visits do not connect on some office and mobile networks.
 - The model that runs on your own computer needs a recent graphics card and a large download.
-- Voices and speech input depend on the browser; Marathi and Hindi voices are missing on some
-  devices.
+- Speech input, and the voice for free-form answers, depend on the browser; Marathi and Hindi
+  are missing on some devices.
 - Prepared answers follow public rules as known in December 2026. Always check with a branch.
 
 ## Credits
@@ -243,6 +276,8 @@ npm run preview   # look at the production build
 - **Cars:** "Generic passenger car pack" by Comrade1280 (CC BY 4.0), adapted.
 - **Trees:** made with EZ-Tree by Daniel Greenheck (MIT), bark from Poly Haven (CC0). The palms
   are our own, with an AI-generated leaf picture. See `public/models/street/CREDITS.txt`.
+- **Recorded voices:** Kokoro-82M (Apache 2.0) with kokoro-onnx (MIT). Riya's English lines
+  were made with an AI speech service.
 - **Typeface:** [Anek](https://github.com/EkType/Anek) by Ek Type (SIL Open Font License 1.1,
   `public/fonts/OFL.txt`). **Icons:** [Phosphor](https://phosphoricons.com) (MIT).
 - **Shared visits:** [Trystero](https://github.com/dmotz/trystero) (MIT). **AI on your

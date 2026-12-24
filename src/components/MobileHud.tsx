@@ -63,11 +63,12 @@ function Switch({ icon, label, on, onClick }: { icon: IconName; label: string; o
 
 export type ViewMode = "fp" | "tp" | "cinematic" | "orbit";
 
-export const VIEWS: { mode: ViewMode; label: string; icon: IconName }[] = [
-  { mode: "fp", label: "Walk", icon: "walk" },
-  { mode: "tp", label: "Avatar", icon: "user" },
-  { mode: "cinematic", label: "Cinema", icon: "film" },
-  { mode: "orbit", label: "Orbit", icon: "globe" },
+/** The ways to look at the world. The keys 1 to 4 follow this order. */
+export const VIEWS: { mode: ViewMode; label: string; icon: IconName; note: string }[] = [
+  { mode: "tp", label: "Avatar", icon: "user", note: "See yourself walk around" },
+  { mode: "fp", label: "POV", icon: "eye", note: "See through your own eyes" },
+  { mode: "cinematic", label: "Cinema", icon: "film", note: "The camera flies by itself" },
+  { mode: "orbit", label: "Orbit", icon: "globe", note: "Look at the branch from above" },
 ];
 
 const TIMES: { time: SkyTime; label: string; icon: IconName }[] = [
@@ -81,6 +82,9 @@ interface MenuProps {
   sky: SkyTime;
   rain: boolean;
   sound: boolean;
+  /** Announcements over the loudspeakers. */
+  calls: boolean;
+  onCalls: () => void;
   headset: boolean;
   onMode: (m: ViewMode) => void;
   onSky: (t: SkyTime) => void;
@@ -127,7 +131,11 @@ export function MobileMenu(p: MenuProps) {
             <Icon name="next" className="h-5 w-5" />
           </button>
           {!p.simple && (
-            <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="View">
+            <>
+            <h3 className="mb-1.5 flex items-baseline gap-2 text-[15px] font-semibold">
+              View mode <span className="text-sm font-normal text-ink-2">{VIEWS.find((v) => v.mode === p.mode)?.note}</span>
+            </h3>
+            <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="View mode">
               {VIEWS.map((v) => (
                 <button
                   key={v.mode}
@@ -140,6 +148,7 @@ export function MobileMenu(p: MenuProps) {
                 </button>
               ))}
             </div>
+            </>
           )}
         </>
       )}
@@ -180,6 +189,7 @@ export function MobileMenu(p: MenuProps) {
       <div className="-mx-2">
         <Switch icon="rain" label="Rain" on={p.rain} onClick={p.onRain} />
         <Switch icon={p.sound ? "sound" : "mute"} label="Sound and voice" on={p.sound} onClick={p.onSound} />
+        <Switch icon="speaker" label="Announcements" on={p.calls && p.sound} onClick={p.onCalls} />
         <Switch icon="walk" label="Riya walks with me" on={p.company} onClick={p.onCompany} />
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />

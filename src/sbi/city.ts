@@ -1,17 +1,26 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildGreenery } from "./greenery";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { addSeat, Placer, placeCollider } from "./props";
-import { drop } from "./horizon";
+import { GY, SIDE, SOUTH } from "./roads";
+import { Traffic, type Obstacle } from "./traffic";
+import { boxOf, type Vehicle } from "./drive";
 import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./street";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
 
-/** Half the length and half the width of a car. */
-const CAR_HALF = 2.35;
-const CAR_SIDE = 0.94;
+export { GY };
 
-export const GY = -0.45; // Exterior street / plaza level (interior GF finish is Y = 0)
+/** Name, half the length and half the width of each kind of car. */
+const KINDS: Record<CarModel, [name: string, half: number, side: number]> = {
+  compact: ["Small car", 1.63, 0.8],
+  hatch: ["Hatchback", 1.98, 0.87],
+  van: ["Van", 2.3, 0.93],
+  suv: ["SUV", 2.31, 1.03],
+  sedan: ["Sedan", 2.18, 0.97],
+  wagon: ["Estate car", 2.19, 0.97],
+};
 
 export interface CitySystem {
   group: THREE.Group;
@@ -21,8 +30,18 @@ export interface CitySystem {
   seats: Seat[];
   /** The moving cars. Their boxes travel with them. */
   traffic: Collider[];
-  /** `people` are the bodies drivers stop for, the visitor first. */
-  update: (dt: number, t: number, people: THREE.Vector3[]) => void;
+  /** The other people's cars. */
+  drivers: Traffic;
+  /** Cars in the car park, which the visitor can drive. */
+  parked: Vehicle[];
+  /** Makes the glass of one car clear, to see who drives it. */
+  seeInside: (car: THREE.Object3D, on: boolean) => void;
+  /** Turns the wheels of a car by the distance it moved, and the front ones to `steer`. */
+  roll: (car: THREE.Group, metres: number, steer?: number) => void;
+  /** Reads the lights: whether someone who drives from one point to the other passed a red one. */
+  ranRed: (x0: number, z0: number, x1: number, z1: number) => boolean;
+  /** `people` are the bodies drivers stop for, the visitor first. `others` are cars that stand or are driven by the visitor. */
+  update: (dt: number, t: number, people: THREE.Vector3[], others?: Obstacle[]) => void;
   hooks: { horn?: () => void };
   pedestrianGo: () => boolean;
   signalPhase: () => "VEH_GREEN" | "VEH_AMBER" | "PED_WALK";
@@ -41,9 +60,6 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const b = new GeometryBatcher(mats.aoMat);
   const m = mats.mats;
   const G = "EXT";
-  /** Cars join and leave the road this far out, where they are too small to notice. */
-  const LOOP = 380;
-  const FALLBACK_CAR = "EXT-CAR";
   const FALLBACK_TREE = "EXT-TREE";
   const flags: THREE.Mesh[] = [];
   const lampBulbs: THREE.MeshStandardMaterial[] = [];
@@ -94,6 +110,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   // West emergency exit at Z=-5.7 on X=-20 opens to walkway X in [-24,-20.2] (3.8m wide clear!). Parking x1 = -24 (clear!).
   const plazaRects = subtractRects(campusRect, [bldgFoot, parkingRect, ...gardens]);
   for (const r of plazaRects) emitRect(r, m.paver);
+  emitRect(parkingRect, m.asphalt);
 
   // Raised garden curbs & grass beds inside garden cutouts
   for (const gr of gardens) {
@@ -124,6 +141,14 @@ export function buildCity(mats: MaterialLib): CitySystem {
   // Stop lines
   b.box(paint, 0.35, 0.012, 6.2, -4.4, GY + 0.008, 29.4, { group: G, shadow: false });
   b.box(paint, 0.35, 0.012, 6.2, 4.4, GY + 0.008, 36.6, { group: G, shadow: false });
+  // At the two corners of the main road
+  for (const s of [-1, 1]) {
+    b.box(paint, 0.35, 0.012, 6.2, s * SIDE - 8, GY + 0.008, SOUTH - 3.6, { group: G, shadow: false });
+    b.box(paint, 0.35, 0.012, 6.2, s * SIDE + 8, GY + 0.008, SOUTH + 3.6, { group: G, shadow: false });
+    b.box(paint, 5.6, 0.012, 0.35, s * SIDE + 3, GY + 0.008, SOUTH - 8.5, { group: G, shadow: false });
+    // Dashes along the side roads
+    for (let z = -20; z <= 20; z += 6) b.box(paint, 0.14, 0.012, 2.8, s * SIDE, GY + 0.008, z, { group: G, shadow: false });
+  }
 
   // Parking bays & wheel stops
   for (let z = -10; z <= 10.01; z += 2.5) {
@@ -198,30 +223,60 @@ export function buildCity(mats: MaterialLib): CitySystem {
     [-26.4, 1.3, -Math.PI / 2, 0xe2aa23, true],
     [-26.4, 6.3, -Math.PI / 2, 0x2b2e34, false],
   ];
-  for (const [px, pz, rot, hex, suv] of parked) {
-    const base = new THREE.Matrix4().makeRotationY(rot).setPosition(px, GY, pz);
-    const local = new THREE.Matrix4();
-    const wp = new THREE.Matrix4();
-    const v = new THREE.Vector3();
-    const q = new THREE.Quaternion();
-    const eu = new THREE.Euler();
-    const one = new THREE.Vector3(1, 1, 1);
+  const fallbackCars: THREE.Object3D[] = [];
+  /** Soft shadow under a car, wherever it goes. */
+  const [shade, sx2] = makeCanvas(64, 128);
+  const sg2 = sx2.createRadialGradient(32, 32, 6, 32, 32, 32);
+  sg2.addColorStop(0, "rgba(0,0,0,.62)");
+  sg2.addColorStop(0.55, "rgba(0,0,0,.4)");
+  sg2.addColorStop(1, "rgba(0,0,0,0)");
+  sx2.scale(1, 2);
+  sx2.fillStyle = sg2;
+  sx2.fillRect(0, 0, 64, 64);
+  const shadeMat = new THREE.MeshBasicMaterial({ map: toTex(shade), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  extraMats.push(shadeMat);
+  const shadeGeo = new THREE.PlaneGeometry(2.7, 5.4).rotateX(-Math.PI / 2);
+  /** A car as a group of its own: the simple shapes, until the realistic model arrives. */
+  const makeCar = (hex: number, suv: boolean): THREE.Group => {
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
     emitCarLocal(
       (geo, mat, lx, ly, lz, rx = 0, ry = 0, rz = 0) => {
-        eu.set(rx, ry, rz);
-        q.setFromEuler(eu);
-        v.set(lx, ly, lz);
-        local.compose(v, q, one);
-        wp.multiplyMatrices(base, local);
-        b.place(geo, mat, wp, FALLBACK_CAR, true, false);
-        geo.dispose();
+        geo.rotateZ(rz).rotateX(rx).rotateY(ry).translate(lx, ly, lz);
+        const list = parts.get(mat);
+        if (list) list.push(geo);
+        else parts.set(mat, [geo]);
       },
       hex,
       suv
     );
-    b.solid(px, GY, pz, 4.65, 1.5, 1.9, "parked car");
-    b.ao(px, GY, pz, 5.4, 2.6);
-  }
+    const cg = new THREE.Group();
+    for (const [mat, geos] of parts) {
+      const mesh = new THREE.Mesh(mergeGeometries(geos)!, mat);
+      for (const g of geos) g.dispose();
+      mesh.castShadow = true;
+      fallbackCars.push(mesh);
+      cg.add(mesh);
+    }
+    const under = new THREE.Mesh(shadeGeo, shadeMat);
+    under.position.y = 0.02;
+    under.name = "shade";
+    cg.add(under);
+    group.add(cg);
+    return cg;
+  };
+  const parkedModel = parkedModels;
+  const parkedCars: Vehicle[] = parked.map(([x, z, rotY, hex, suv], i) => {
+    const cg = makeCar(hex, suv);
+    cg.position.set(x, GY, z);
+    cg.rotation.y = rotY;
+    const [name, half, side] = KINDS[parkedModel[i][0]];
+    const car: Vehicle = {
+      name, root: cg, half, side, turn: 0, lift: 0, paint: parkedModel[i][1], own: true,
+      body: { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, label: "parked car" },
+    };
+    boxOf(car, x, GY, z, rotY);
+    return car;
+  });
   // Parking blue sign
   b.cyl(m.steelDark, 0.05, 0.05, 2.6, -23.4, GY + 1.3, -10.6, { group: G, solid: true });
   b.solid(-23.4, GY + 1.2, -10.6, 0.1, 2.2, 1, "parking sign");
@@ -420,6 +475,34 @@ export function buildCity(mats: MaterialLib): CitySystem {
     sList.push({ r, a, g, pg, pr });
   }
 
+  // Lights at the two corners of the main road, on the left of whoever comes
+  const corners: { r: THREE.Mesh; a: THREE.Mesh; g: THREE.Mesh; side: boolean }[] = [];
+  const cSpots: [x: number, z: number, faces: number, side: boolean][] = [-1, 1].flatMap((s) => [
+    [s * SIDE - 7.2, SOUTH - 7.7, -Math.PI / 2, false],
+    [s * SIDE + 7.2, SOUTH + 7.7, Math.PI / 2, false],
+    [s * SIDE + 6.7, SOUTH - 8, Math.PI, true],
+  ]);
+  for (const [sx, sz, faces, side] of cSpots) {
+    const sg = new THREE.Group();
+    sg.position.set(sx, GY, sz);
+    sg.rotation.y = faces;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.095, 4.5, 10), m.steelDark);
+    pole.position.y = 2.25;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.44, 1.18, 0.26), sigBody);
+    head.position.set(0, 4.35, 0.1);
+    sg.add(pole, head);
+    const [r, a, g] = [4.73, 4.35, 3.97].map((y) => {
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.05, 12), offRed);
+      l.rotation.x = Math.PI / 2;
+      l.position.set(0, y, 0.25);
+      sg.add(l);
+      return l;
+    });
+    group.add(sg);
+    b.solid(sx, GY, sz, 0.22, 4.5, 0.22, "traffic signal");
+    corners.push({ r, a, g, side });
+  }
+
   // Commercial buildings surrounding the neighbourhood
   const blds: [number, number, number, number, number, number][] = [
     [-44, -55, 20, 18, 34, 0], [-19, -56, 22, 20, 46, 1], [8, -55, 22, 18, 28, 2], [35, -56, 20, 20, 40, 3],
@@ -518,99 +601,32 @@ export function buildCity(mats: MaterialLib): CitySystem {
   });
 
   // The simple shapes stay hidden unless the realistic models fail to load.
-  const fallbackCars: THREE.Object3D[] = [];
   const fallbackTrees: THREE.Object3D[] = [];
-  for (const mesh of b.finalize(group)) {
-    if (mesh.userData.batch === FALLBACK_CAR) fallbackCars.push(mesh);
-    else if (mesh.userData.batch === FALLBACK_TREE) fallbackTrees.push(mesh);
-  }
+  for (const mesh of b.finalize(group)) if (mesh.userData.batch === FALLBACK_TREE) fallbackTrees.push(mesh);
 
-  // Moving cars on South Main Road (left-hand traffic)
-  const moving: { group: THREE.Group; dir: number; x: number; speed: number; body: Collider; held: number }[] = [];
-  const placeBody = (c: (typeof moving)[number]): void => {
-    const z = c.group.position.z;
-    c.body.min.set(c.x - CAR_HALF, GY - 0.2, z - CAR_SIDE);
-    c.body.max.set(c.x + CAR_HALF, GY + 1.45, z + CAR_SIDE);
-  };
-  const movingSpecs: [number, number, number, number, boolean][] = [
-    [-42, 1, 29.5, 0xd63b2f, false],
-    [18, 1, 29.5, 0xf1f3f5, true],
-    [44, -1, 36.5, 0x2d5ea8, false],
-    [-16, -1, 36.5, 0xeab308, false],
-    [-170, 1, 29.5, 0xd8dadd, false],
-    [210, -1, 36.5, 0x7a1f1f, false],
-    [150, 1, 29.5, 0x8a8f94, false],
-    [-230, -1, 36.5, 0x1f4d3a, true],
+  let vehGo = false;
+  // Other people's cars. They all keep left.
+  const traffic = new Traffic(() => vehGo);
+  const drivers: [where: "east" | "west" | "inner" | "outer" | "town", at: number, model: CarModel, tint: number][] = [
+    ["east", 22, "suv", 0xffffff],
+    ["west", 60, "hatch", 0x2a5fa3],
+    ["east", -170, "wagon", 0x54606b],
+    ["west", 210, "sedan", 0x7a1f1f],
+    ["inner", 0.02, "sedan", 0xd8dadd],
+    ["inner", 0.5, "compact", 0xe0a52a],
+    ["outer", 0.08, "compact", 0xc9382f],
+    ["outer", 0.55, "hatch", 0x2f5f4c],
+    ["east", 150, "van", 0xe4e6e8],
+    ["west", -230, "suv", 0x3b4048],
+    ["town", 0, "sedan", 0x9fb3c8],
+    ["town", 0, "hatch", 0xb93a2c],
+    ["town", 0, "suv", 0x4c5a66],
+    ["town", 0, "van", 0xd8c9a0],
   ];
-  const movingModels: [CarModel, number][] = [
-    ["sedan", 0xd8dadd],
-    ["suv", 0xffffff],
-    ["hatch", 0x2a5fa3],
-    ["compact", 0xc9382f],
-    ["wagon", 0x54606b],
-    ["sedan", 0x7a1f1f],
-    ["van", 0xe4e6e8],
-    ["hatch", 0x2f5f4c],
-  ];
-  movingSpecs.forEach(([x0, dir, laneZ, col, suv]) => {
-    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    emitCarLocal(
-      (geo, mat, lx, ly, lz, rx = 0, ry = 0, rz = 0) => {
-        geo.rotateZ(rz || 0);
-        geo.rotateX(rx || 0);
-        geo.rotateY(ry || 0);
-        geo.translate(lx, ly, lz);
-        let arr = parts.get(mat);
-        if (!arr) {
-          arr = [];
-          parts.set(mat, arr);
-        }
-        arr.push(geo.index ? geo.toNonIndexed() : geo);
-      },
-      col,
-      suv
-    );
-    const cg = new THREE.Group();
-    for (const [mat, geos] of parts) {
-      let total = 0;
-      for (const g of geos) total += g.getAttribute("position").count;
-      const pos = new Float32Array(total * 3);
-      const norm = new Float32Array(total * 3);
-      const uv = new Float32Array(total * 2);
-      let o = 0;
-      for (const g of geos) {
-        const p = g.getAttribute("position");
-        const n = g.getAttribute("normal");
-        const u = g.getAttribute("uv");
-        for (let k = 0; k < p.count; k++) {
-          pos[(o + k) * 3] = p.getX(k);
-          pos[(o + k) * 3 + 1] = p.getY(k);
-          pos[(o + k) * 3 + 2] = p.getZ(k);
-          norm[(o + k) * 3] = n ? n.getX(k) : 0;
-          norm[(o + k) * 3 + 1] = n ? n.getY(k) : 1;
-          norm[(o + k) * 3 + 2] = n ? n.getZ(k) : 0;
-          uv[(o + k) * 2] = u ? u.getX(k) : 0;
-          uv[(o + k) * 2 + 1] = u ? u.getY(k) : 0;
-        }
-        o += p.count;
-        g.dispose();
-      }
-      const merged = new THREE.BufferGeometry();
-      merged.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      merged.setAttribute("normal", new THREE.BufferAttribute(norm, 3));
-      merged.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-      const mesh = new THREE.Mesh(merged, mat);
-      mesh.castShadow = true;
-      fallbackCars.push(mesh);
-      cg.add(mesh);
-    }
-    cg.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
-    cg.position.set(x0, GY, laneZ);
-    group.add(cg);
-    const body: Collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, label: "moving car" };
-    cg.userData.moving = true;
-    moving.push({ group: cg, dir, x: x0, speed: 8, body, held: 0 });
-    placeBody(moving[moving.length - 1]);
+  const cityCars = drivers.map(([where, at, model, tint], i) => {
+    const cg = makeCar(tint, model === "suv" || model === "van");
+    traffic.add(cg, where, at, (i % 4) * 0.5);
+    return { model, tint, parent: cg };
   });
 
   const street = new StreetModels();
@@ -631,8 +647,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
       for (const o of simple) o.visible = !loaded[what];
     };
     const cars: CarSpot[] = [
-      ...parked.map(([x, z, rotY], i) => ({ model: parkedModels[i][0], tint: parkedModels[i][1], x, z, rotY })),
-      ...moving.map((c, i) => ({ model: movingModels[i][0], tint: movingModels[i][1], parent: c.group })),
+      ...parkedCars.map((c) => ({ model: parkedModel[parkedCars.indexOf(c)][0], tint: c.paint, parent: c.root as THREE.Group })),
+      ...cityCars,
     ];
     loadingModels = Promise.all([
       attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
@@ -644,10 +660,19 @@ export function buildCity(mats: MaterialLib): CitySystem {
     return loadingModels;
   };
 
-  const hooks: { horn?: () => void } = {};
+  const roll = (car: THREE.Group, metres: number, steer?: number): void => street.roll(car, metres, steer);
+  /** Stop lines: where, along which axis, driving which way, and whether it is green. */
+  const lines: { x: number; z: number; wide: number; dx: number; dz: number; go: () => boolean }[] = [
+    { x: -4.4, z: SOUTH - 3.5, wide: 3.4, dx: 1, dz: 0, go: () => vehGo || phase === "VEH_AMBER" },
+    { x: 4.4, z: SOUTH + 3.5, wide: 3.4, dx: -1, dz: 0, go: () => vehGo || phase === "VEH_AMBER" },
+    ...[-1, 1].flatMap((s) => [
+      { x: s * SIDE - 8, z: SOUTH - 3.5, wide: 3.4, dx: 1, dz: 0, go: () => traffic.phase === "main" || traffic.phase === "amber" },
+      { x: s * SIDE + 8, z: SOUTH + 3.5, wide: 3.4, dx: -1, dz: 0, go: () => traffic.phase === "main" || traffic.phase === "amber" },
+      { x: s * SIDE + 3, z: SOUTH - 8.5, wide: 3, dx: 0, dz: 1, go: () => traffic.phase === "side" || traffic.phase === "amber2" },
+    ]),
+  ];
   let cycleTime = 13; // start with pedestrian crossing active so visitors see it
   let pedGo = true;
-  let vehGo = false;
   let phase: "VEH_GREEN" | "VEH_AMBER" | "PED_WALK" = "PED_WALK";
 
   return {
@@ -655,8 +680,18 @@ export function buildCity(mats: MaterialLib): CitySystem {
     setTufts: greenery.setTufts,
     colliders: b.colliders,
     seats,
-    traffic: moving.map((c) => c.body),
-    update: (dt: number, t: number, people: THREE.Vector3[]) => {
+    traffic: traffic.cars.map((c) => c.body),
+    drivers: traffic,
+    parked: parkedCars,
+    seeInside: (car, on) => street.seeInside(car, on),
+    roll,
+    ranRed: (x0, z0, x1, z1) =>
+      lines.some((l) => {
+        const a = (x0 - l.x) * l.dx + (z0 - l.z) * l.dz, b1 = (x1 - l.x) * l.dx + (z1 - l.z) * l.dz;
+        const off = l.dx ? Math.abs(z1 - l.z) : Math.abs(x1 - l.x);
+        return a <= 0 && b1 > 0 && off < l.wide && !l.go();
+      }),
+    update: (dt: number, t: number, people: THREE.Vector3[], others: Obstacle[] = []) => {
       greenery.update(t);
       cycleTime = (cycleTime + dt) % 28;
       pedGo = cycleTime >= 12.5 && cycleTime < 18.5;
@@ -669,49 +704,20 @@ export function buildCity(mats: MaterialLib): CitySystem {
         s.pg.material = pedGo ? onGreen : offGreen;
         s.pr.material = pedGo ? offRed : onRed;
       }
-      moving.forEach((c, idx) => {
-        // Town speed past the bank, faster on the open road and the bridge
-        const maxSpeed = (Math.abs(c.x) > 90 ? 15 : 8.5) + (idx % 4) * 0.5;
-        const stopX = c.dir === 1 ? -4.8 : 4.8;
-        const dLine = (stopX - c.x) * c.dir;
-        let target = maxSpeed;
-        if (!vehGo && dLine > 0 && dLine < 26) target = dLine < 0.9 ? 0 : Math.min(maxSpeed, dLine * 0.9);
-        for (let j = 0; j < moving.length; j++) {
-          if (j === idx || moving[j].dir !== c.dir) continue;
-          const gap = (moving[j].x - c.x) * c.dir;
-          if (gap > 0 && gap < 11) target = Math.min(target, Math.max(0, (gap - 6.6) * 2.4));
-        }
-        // Drivers brake for anyone in their lane, and never roll into them.
-        let clear = Infinity;
-        for (let k = 0; k < people.length; k++) {
-          const p = people[k];
-          if (p.y > GY + 1.2 || Math.abs(p.z - c.group.position.z) > CAR_SIDE + 0.36) continue;
-          const ahead = (p.x - c.x) * c.dir;
-          if (ahead < CAR_HALF - 0.1) continue; // beside or behind the car
-          const gap = Math.max(0, ahead - CAR_HALF - 0.35);
-          if (gap < clear) clear = gap;
-          if (k === 0 && gap < 1.6 && (c.held += dt) > 2.5) {
-            c.held = -7;
-            hooks.horn?.();
-          }
-        }
-        if (clear < 14) target = Math.min(target, clear < 0.9 ? 0 : (clear - 0.7) * 1.1);
-        else c.held = Math.min(0, c.held);
-        c.speed += (target - c.speed) * Math.min(1, dt * (clear < 14 ? 7 : 4));
-        if (c.speed * dt > clear - 0.1) c.speed = 0;
-        c.x += c.dir * c.speed * dt;
-        street.roll(c.group, c.speed * dt);
-        if (c.x > LOOP) c.x = -LOOP;
-        if (c.x < -LOOP) c.x = LOOP;
-        c.group.position.set(c.x, GY - drop(c.x, c.group.position.z), c.group.position.z);
-        placeBody(c);
-      });
+      for (const s of corners) {
+        const main = traffic.phase === "main", side = traffic.phase === "side";
+        const go = s.side ? side : main, soon = s.side ? traffic.phase === "amber2" : traffic.phase === "amber";
+        s.g.material = go ? onGreen : offGreen;
+        s.a.material = soon ? onAmber : offAmber;
+        s.r.material = go || soon ? offRed : onRed;
+      }
+      traffic.update(dt, people, others, roll);
       street.update(t);
       for (let i = 0; i < flags.length; i++) {
         flags[i].rotation.y = Math.sin(t * 2.1 + i * 1.3) * 0.2;
       }
     },
-    hooks,
+    hooks: traffic.hooks,
     pedestrianGo: () => pedGo,
     signalPhase: () => phase,
     loadModels,

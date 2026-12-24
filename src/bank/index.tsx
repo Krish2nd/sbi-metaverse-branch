@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { IconName } from "../sbi/icons";
 import { AccountDesk, Atm, Cdm, Kiosk, LoanDesk, TellerVisit } from "./desks";
 import { useLang, type Line } from "./lang";
+import { ForexDesk, PlanDesk } from "./lounge";
 import { CallMission, CardMission, Hub, WithdrawMission } from "./missions";
 import type { Desk } from "./riya";
 import { WhatsAppDesk } from "./whatsapp";
@@ -19,6 +20,8 @@ export const DESKS: Record<Desk, { title: Line; icon: IconName; button: Line; pl
   call: { title: ["Fake bank call", "नकली बैंक कॉल", "बनावट बँक कॉल"], icon: "phone", button: ["Play: spot the fake call", "खेलें: नकली कॉल पहचानें", "खेळा: बनावट कॉल ओळखा"], place: "lounge" },
   card: { title: ["Lost card", "खोया कार्ड", "हरवलेले कार्ड"], icon: "card", button: ["Play: block a lost card", "खेलें: खोया कार्ड ब्लॉक करें", "खेळा: हरवलेले कार्ड ब्लॉक करा"], place: "cservice" },
   whatsapp: { title: ["WhatsApp banking", "व्हाट्सऐप बैंकिंग", "व्हॉट्सॲप बँकिंग"], icon: "whatsapp", button: ["Try WhatsApp banking", "व्हाट्सऐप बैंकिंग आज़माएँ", "व्हॉट्सॲप बँकिंग वापरून पाहा"], place: "yono" },
+  plan: { title: ["Savings planner", "बचत की योजना", "बचतीची योजना"], icon: "sunset", button: ["Plan your savings", "बचत की योजना बनाएँ", "बचतीची योजना करा"], place: "premium" },
+  forex: { title: ["Money for a trip", "यात्रा के लिए मुद्रा", "प्रवासासाठी चलन"], icon: "globe", button: ["Open the currency calculator", "मुद्रा कैलकुलेटर खोलें", "चलन कॅल्क्युलेटर उघडा"], place: "forex" },
 };
 
 /** Which activity a place in the branch offers. */
@@ -26,13 +29,13 @@ export function deskAt(hotspotId: string): Desk | undefined {
   if (/^teller/.test(hotspotId) || hotspotId === "token") return "teller";
   if (/^atm\d/.test(hotspotId)) return "atm";
   if (/^kiosk|^passbook|^cheque|^directory/.test(hotspotId)) return hotspotId === "directory" ? "hub" : "kiosk";
-  return ({ loan: "loan", rm3: "loan", credit: "loan", acc_open: "account", yono: "account", cdm: "cdm", cservice: "card", conf: "hub", reception: "hub" } as Record<string, Desk>)[hotspotId];
+  return ({ loan: "loan", rm3: "loan", credit: "loan", acc_open: "account", yono: "account", cdm: "cdm", cservice: "card", conf: "call", tablets: "hub", premium: "plan", rm1: "plan", forex: "forex", rm2: "forex", reception: "hub" } as Record<string, Desk>)[hotspotId];
 }
 
 export default function BankDesk({ desk, branch, onClose }: { desk: Desk; branch: Branch; onClose: () => void }) {
   const { t } = useLang();
   const d = DESKS[desk];
-  const body = useMemo(() => ({ hub: Hub, teller: TellerVisit, loan: LoanDesk, account: AccountDesk, atm: Atm, cdm: Cdm, kiosk: Kiosk, withdraw: WithdrawMission, call: CallMission, card: CardMission, whatsapp: WhatsAppDesk })[desk], [desk]);
+  const body = useMemo(() => ({ hub: Hub, teller: TellerVisit, loan: LoanDesk, account: AccountDesk, atm: Atm, cdm: Cdm, kiosk: Kiosk, withdraw: WithdrawMission, call: CallMission, card: CardMission, whatsapp: WhatsAppDesk, plan: PlanDesk, forex: ForexDesk })[desk], [desk]);
   const Body = body as (p: { branch: Branch }) => React.ReactNode;
   return (
     <DeskSheet title={t(...d.title)} icon={d.icon} onClose={onClose} onBack={desk === "hub" ? undefined : () => branch.open("hub")}>

@@ -52,7 +52,10 @@ export const PLACES: readonly Place[] = [
   { id: "ff_staff", icon: "lock", name: ["Operations office", "संचालन कार्यालय", "कामकाज कार्यालय"], floor: 1, at: [17.7, -11], locked: true },
   { id: "credit", icon: "percent", name: ["Loan processing", "लोन प्रोसेसिंग", "कर्ज प्रक्रिया"], floor: 1, at: [10.2, -4.6] },
   { id: "ff_print", icon: "upload", name: ["Printers", "प्रिंटर", "प्रिंटर"], floor: 1, at: [18.9, -2.6] },
-  { id: "wealth", icon: "seat", name: ["Wealth lounge", "वेल्थ लाउंज", "वेल्थ लाउंज"], floor: 1, at: [8.4, 9.4] },
+  { id: "premium", icon: "seat", name: ["Premium lounge", "प्रीमियम लाउंज", "प्रीमियम लाउंज"], floor: 1, at: [-10.2, 2.2] },
+  { id: "coffee", icon: "water", name: ["Coffee", "कॉफ़ी", "कॉफी"], floor: 1, at: [-13.4, 1.2] },
+  { id: "forex", icon: "globe", name: ["Foreign exchange", "विदेशी मुद्रा", "परकीय चलन"], floor: 1, at: [8.4, 9.4] },
+  { id: "tablets", icon: "practice", name: ["Practice table", "अभ्यास की मेज़", "सरावाचे टेबल"], floor: 1, at: [16.6, 8.8] },
   { id: "ff_wash", icon: "toilet", name: ["Washrooms", "शौचालय", "स्वच्छतागृह"], floor: 1, at: [-15.7, 9] },
   { id: "wc_ff_a", icon: "toilet", name: ["Accessible washroom", "सुगम शौचालय", "सुलभ स्वच्छतागृह"], floor: 1, at: [-11, 9] },
 ];

@@ -128,7 +128,7 @@ export function WithdrawMission({ branch }: { branch: Branch }) {
 }
 
 // ---------------- 2. Fake bank call ----------------
-const CALL: { line: Line; q: Question }[] = [
+export const CALL: { line: Line; q: Question }[] = [
   {
     line: ["Good morning. I am calling from the SBI KYC department. Your account will be blocked in two hours.", "नमस्ते। मैं SBI के KYC विभाग से बोल रहा हूँ। आपका खाता दो घंटे में ब्लॉक हो जाएगा।", "नमस्कार. मी SBI च्या KYC विभागातून बोलतोय. तुमचे खाते दोन तासांत ब्लॉक होईल."],
     q: {
@@ -178,7 +178,7 @@ export function CallMission({ branch }: { branch: Branch }) {
   const [guess, setGuess] = useState<boolean | null>(null);
   const calls = CALL.length;
   const total = calls + JUDGE.length;
-  useEffect(() => { if (at >= 0 && at < calls) branch.speak(t(...CALL[at].line)); if (at === total) keep("call", score); }, [at]);
+  useEffect(() => { if (at >= 0 && at < calls) branch.speak(t(...CALL[at].line), "caller"); if (at === total) keep("call", score); }, [at]);
   useEffect(() => {
     if (at !== -1) return;
     branch.beep("ring");

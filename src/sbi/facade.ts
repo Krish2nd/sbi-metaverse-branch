@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { SEA_WINDOW } from "./upstairs";
 import { subtractRects, type GeometryBatcher, type Rect } from "./geometry";
 import type { SkyTime } from "./horizon";
 import { makeCanvas, toTex, type MaterialLib } from "./materials";
@@ -88,6 +89,7 @@ function stoneTexture(): THREE.CanvasTexture {
 }
 
 /** Rows of the upper panels, as heights that meet the window heads and sills. */
+const SEA: Rect = { x0: SEA_WINDOW.z0, x1: SEA_WINDOW.z1, z0: SEA_WINDOW.y0, z1: SEA_WINDOW.y1 };
 const ROWS = [UP0, 6.25, 8.15, 9.3, UP1];
 /** One bay of metal panels: a window-wide column between two halves of a pier. */
 function panelTexture(): THREE.CanvasTexture {
@@ -270,7 +272,7 @@ export function buildFacade(b: GeometryBatcher, mats: MaterialLib, groundY: numb
     const holes: Rect[] = s.doors.map((d) => ({ x0: d.u - d.w / 2, x1: d.u + d.w / 2, z0: 0, z1: d.h }));
     if (south) holes.push({ x0: -8.02, x1: 8.02, z0: groundY, z1: BAND });
     for (const r of subtractRects({ ...wide, z0: 0, z1: BAND + 0.02 }, holes)) sheet(s, stone, r, SKIN, (u, y) => [u / 4.8, y / 2.4]);
-    for (const r of subtractRects({ ...wide, z0: UP0, z1: UP1 }, [])) sheet(s, panel, r, SKIN, (u, y) => [(u - s.mid) / s.bay + 0.5, (y - UP0) / (UP1 - UP0)]);
+    for (const r of subtractRects({ ...wide, z0: UP0, z1: UP1 }, name === "west" ? [SEA] : [])) sheet(s, panel, r, SKIN, (u, y) => [(u - s.mid) / s.bay + 0.5, (y - UP0) / (UP1 - UP0)]);
 
     // Granite base, with a lighter cap that throws a thin shadow
     const base: Rect[] = subtractRects({ ...wide, z0: groundY, z1: 0.42 }, [
@@ -318,7 +320,11 @@ export function buildFacade(b: GeometryBatcher, mats: MaterialLib, groundY: numb
     windowAt(SIDES.north, u, 6.25, 8.15, true);
   }
   for (let i = 0; i < 6; i++)
-    for (const s of [SIDES.west, SIDES.east]) windowAt(s, -10.5 + i * 3.8, 6.25, 8.15, true);
+    for (const s of i === 3 || i === 4 ? [SIDES.east] : [SIDES.west, SIDES.east]) windowAt(s, -10.5 + i * 3.8, 6.25, 8.15, true);
+
+  // The real window of the premium lounge
+  for (const e of [SEA.x0 - 0.05, SEA.x1 + 0.05]) box(SIDES.west, frame, e, (SEA.z0 + SEA.z1) / 2, 0.12, SEA.z1 - SEA.z0 + 0.24, 0, 0.2);
+  for (const y of [SEA.z0 - 0.05, SEA.z1 + 0.05]) box(SIDES.west, frame, (SEA.x0 + SEA.x1) / 2, y, SEA.x1 - SEA.x0 + 0.2, 0.12, 0, y > 7 ? 0.62 : 0.24);
 
   // ---- Slim metal fins and wall lamps break up the long stone walls
   const fins: [Side, number[], number[]][] = [

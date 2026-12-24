@@ -20,6 +20,8 @@ Run from the project root:
 - `open.test.ts` — the saved visit, greetings and shared-visit messages, old and new.
 - `seats.test.ts`, `solid.test.ts` — sitting down and getting up; walls, cars and people.
 - `crowd.test.ts` — ten minutes of people walking about: nobody trembles or gets stuck.
+- `drive.test.ts` — twelve minutes of traffic: no touching, no red lights run; and a car driven around.
+- `errands.test.ts` — customers take a token, wait, are served and leave, again and again.
 - `manners.test.ts` — where Riya follows, waits and gives up waiting.
 - `walk.test.ts` — walks to every place on the map from several starting points.
 - `fixture.ts` — builds a small animated, textured `.glb` used by the upload tests.

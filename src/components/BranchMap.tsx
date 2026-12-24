@@ -3,6 +3,8 @@ import { useLang } from "../bank/lang";
 import { DeskSheet } from "../bank/ui";
 import { ICONS } from "../sbi/icons";
 import { FLOOR_Y, PLACES, VOID, type FloorPlan, type Place } from "../sbi/places";
+import type { CityPlan } from "../sbi/cityplan";
+import CityMap, { CityMini } from "./CityMap";
 import Icon from "./Icon";
 
 /** What moves on the map. Read a few times a second, without going through React. */
@@ -11,7 +13,13 @@ export interface MapLive {
   riya: { x: number; y: number; z: number };
   friends: { x: number; y: number; z: number }[];
   route: (floor: number) => { x: number; z: number }[];
+  /** In the city: other people's cars, cars to drive, and the destination. */
+  cars: { x: number; z: number }[];
+  parked: { x: number; z: number }[];
+  pin: { x: number; z: number; label: string } | null;
 }
+/** Whether someone is out in the city, where the plan of the branch does not help. */
+export const outside = (p: { x: number; z: number }): boolean => Math.abs(p.x) > 31 || p.z < -22 || p.z > 26;
 const floorAt = (y: number): 0 | 1 => (y > 2.6 ? 1 : 0);
 
 function Ground({ plan, floor }: { plan: FloorPlan; floor: number }) {
@@ -28,7 +36,7 @@ function Ground({ plan, floor }: { plan: FloorPlan; floor: number }) {
 }
 
 /** Keeps the visitor, Riya, friends and the route in place. */
-function useLive(svg: RefObject<SVGSVGElement | null>, live: () => MapLive | null, floor: number | null, follow?: { w: number; h: number }, onFloor?: (f: 0 | 1) => void) {
+function useLive(svg: RefObject<SVGSVGElement | null>, live: () => MapLive | null, floor: number | null, follow?: { w: number; h: number }, onFloor?: (f: 0 | 1) => void, off = false) {
   const told = useRef(onFloor);
   told.current = onFloor;
   useEffect(() => {
@@ -64,14 +72,12 @@ function useLive(svg: RefObject<SVGSVGElement | null>, live: () => MapLive | nul
       const goal = part("goal");
       goal.style.display = end ? "" : "none";
       if (end) goal.setAttribute("transform", `translate(${end.x.toFixed(1)} ${end.z.toFixed(1)})`);
-      // Far out in the city there is nothing to show.
-      if (follow) el.parentElement!.style.display = Math.abs(l.me.x) > 31 || l.me.z < -22 || l.me.z > 32 ? "none" : "";
       if (follow) el.setAttribute("viewBox", `${(l.me.x - follow.w / 2).toFixed(2)} ${(l.me.z - follow.h / 2).toFixed(2)} ${follow.w} ${follow.h}`);
     };
     step();
     const id = window.setInterval(step, 90);
     return () => window.clearInterval(id);
-  }, [floor, live]);
+  }, [floor, live, off]);
 }
 const Movers = () => (
   <>
@@ -84,19 +90,32 @@ const Movers = () => (
 );
 
 /** The small map in the corner. */
-export function MiniMap({ plans, live, onOpen }: { plans: FloorPlan[]; live: () => MapLive | null; onOpen: () => void }) {
-  const svg = useRef<SVGSVGElement>(null);
+export function MiniMap({ plans, city, live, onOpen }: { plans: FloorPlan[]; city: CityPlan; live: () => MapLive | null; onOpen: () => void }) {
+  const [out, setOut] = useState(false);
   const [floor, setFloor] = useState<0 | 1>(0);
-  useLive(svg, live, null, { w: 25, h: 17 }, setFloor);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const me = live()?.me;
+      if (me) setOut(outside(me));
+    }, 300);
+    return () => window.clearInterval(id);
+  }, [live]);
   return (
     <button className="mini-map" onClick={onOpen} aria-label="Open the map" title="Open the map and choose a place (key M)">
-      <svg ref={svg} viewBox="0 0 25 17" aria-hidden="true">
-        <Ground plan={plans[floor]} floor={floor} />
-        {PLACES.filter((p) => p.floor === floor && !p.quiet).map((p) => <Mark key={p.id} p={p} size={1.9} />)}
-        <Movers />
-      </svg>
-      <span className="mini-map-name">{floor ? "First floor" : "Ground floor"}</span>
+      {out ? <CityMini plan={city} live={live} /> : <FloorMini plans={plans} live={live} floor={floor} onFloor={setFloor} />}
+      <span className="mini-map-name">{out ? "City" : floor ? "First floor" : "Ground floor"}</span>
     </button>
+  );
+}
+function FloorMini({ plans, live, floor, onFloor }: { plans: FloorPlan[]; live: () => MapLive | null; floor: 0 | 1; onFloor: (f: 0 | 1) => void }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useLive(svg, live, null, { w: 25, h: 17 }, onFloor);
+  return (
+    <svg ref={svg} viewBox="0 0 25 17" aria-hidden="true">
+      <Ground plan={plans[floor]} floor={floor} />
+      {PLACES.filter((p) => p.floor === floor && !p.quiet).map((p) => <Mark key={p.id} p={p} size={1.9} />)}
+      <Movers />
+    </svg>
   );
 }
 
@@ -112,8 +131,12 @@ function Mark({ p, size, on = false }: { p: Place; size: number; on?: boolean })
 /** The whole plan. A tap on a place or on free floor makes the visitor walk there. */
 export default function BranchMap({
   plans,
+  city,
+  onPin,
+  onGo,
   live,
   going,
+  driving,
   note,
   onPlace,
   onSpot,
@@ -121,9 +144,14 @@ export default function BranchMap({
   onClose,
 }: {
   plans: FloorPlan[];
+  city: CityPlan;
+  onPin: (to: { x: number; z: number; label: string } | null) => void;
+  onGo: () => void;
   live: () => MapLive | null;
   /** The place being walked to. */
   going: { id?: string; label: string } | null;
+  /** At the wheel the city is what matters. */
+  driving: boolean;
   note: { text: string; action?: { label: string; run: () => void } } | null;
   onPlace: (p: Place) => void;
   onSpot: (x: number, y: number, z: number) => void;
@@ -133,7 +161,11 @@ export default function BranchMap({
   const { t } = useLang();
   const svg = useRef<SVGSVGElement>(null);
   const [floor, setFloor] = useState<0 | 1>(() => floorAt(live()?.me.y ?? 0));
-  useLive(svg, live, floor);
+  const [away, setAway] = useState(() => {
+    const me = live()?.me;
+    return !!me && (driving || outside(me));
+  });
+  useLive(svg, live, floor, undefined, undefined, away);
   const here = PLACES.filter((p) => p.floor === floor);
   const tap = (e: MouseEvent<SVGSVGElement>) => {
     const m = svg.current?.getScreenCTM();
@@ -148,11 +180,13 @@ export default function BranchMap({
     <DeskSheet title={t("Map", "नक्शा", "नकाशा")} icon="map" onClose={onClose}>
       <div className="map-tabs" role="group" aria-label={t("Floor", "मंज़िल", "मजला")}>
         {([0, 1] as const).map((f) => (
-          <button key={f} aria-pressed={floor === f} onClick={() => setFloor(f)}>
+          <button key={f} aria-pressed={!away && floor === f} onClick={() => { setFloor(f); setAway(false); }}>
             {f ? t("First floor", "पहली मंज़िल", "पहिला मजला") : t("Ground floor", "भूतल", "तळमजला")}
           </button>
         ))}
+        <button aria-pressed={away} onClick={() => setAway(true)}>{t("City", "शहर", "शहर")}</button>
       </div>
+      {away ? <CityMap plan={city} live={live} onPin={onPin} onGo={onGo} /> : <>
       <svg ref={svg} className="branch-map" viewBox={floor ? "-21 -15 42 28" : "-21 -15 42 36"} onClick={tap} role="img" aria-label={t("Plan of this floor. The list below has the same places.", "इस मंज़िल का नक्शा। नीचे की सूची में यही जगहें हैं।", "या मजल्याचा नकाशा. खालच्या यादीत हीच ठिकाणे आहेत.")}>
         <Ground plan={plans[floor]} floor={floor} />
         {here.filter((p) => !p.quiet).map((p) => (
@@ -186,6 +220,7 @@ export default function BranchMap({
           </li>
         ))}
       </ul>
+      </>}
     </DeskSheet>
   );
 }

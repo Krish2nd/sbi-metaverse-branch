@@ -270,6 +270,23 @@ input[type="checkbox"].switch:checked::before {
   top: 76px;
   width: min(420px, calc(100vw - 24px));
 }
+/* Beside an open panel, what stays on the scene moves over so that nothing is covered. */
+@media (min-width: 768px) and (max-width: 1340px) and (min-height: 501px) {
+  body:has(.desk, .hud-panel.at-right) :is(.hud-status, .views, .hud-hint) {
+    left: calc((100% - 442px) / 2);
+  }
+  body:has(.desk, .hud-panel.at-right) .hud-status {
+    width: min(420px, calc(100% - 466px));
+  }
+  body:has(.desk, .hud-panel.at-right) .views > span {
+    display: none;
+  }
+}
+@media (min-width: 768px) and (max-width: 1120px) {
+  body:has(.desk, .hud-panel.at-right) .mini-map {
+    display: none;
+  }
+}
 .hud-pill,
 .hud-toast {
   display: flex;
@@ -1070,7 +1087,8 @@ button.desk-choice:hover {
 }
 .map-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 3px;
   margin-bottom: 12px;
   border-radius: 13px;
@@ -1109,6 +1127,102 @@ button.desk-choice:hover {
 }
 .map-row.is-on {
   background: var(--soft);
+}
+.city-map {
+  touch-action: none;
+  cursor: grab;
+}
+.city-land {
+  fill: color-mix(in srgb, #7f9a6a 24%, var(--panel));
+}
+.city-sea {
+  fill: color-mix(in srgb, #4d97c4 46%, var(--panel));
+}
+.city-street,
+.city-road {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ink) 20%, var(--panel));
+  stroke-width: 8.4;
+}
+.city-road {
+  stroke: color-mix(in srgb, #e2a93b 62%, var(--panel));
+  stroke-width: 13;
+}
+.city-blocks {
+  fill: color-mix(in srgb, var(--ink) 30%, var(--panel));
+}
+.city-bank {
+  fill: var(--accent);
+}
+.city-cars circle {
+  fill: var(--ink-2);
+}
+.city-parked circle {
+  fill: var(--good);
+  stroke: #fff;
+  stroke-width: 0.8;
+}
+.city-map .map-mark circle {
+  stroke: var(--panel);
+  stroke-width: 1.4;
+}
+.city-map .map-mark:hover circle {
+  stroke: var(--accent);
+  stroke-width: 1.6;
+}
+.city-me {
+  stroke-width: 2;
+}
+.city-pin {
+  fill: #d8433a;
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+.city-pin-dot {
+  fill: #fff;
+}
+.city-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: var(--shadow);
+}
+.city-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.city-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.city-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.k-parked {
+  background: var(--good);
+}
+.k-cars {
+  background: var(--ink-2);
+}
+.speed {
+  min-width: 74px;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pin-arrow {
+  display: inline-block;
+  transition: rotate 0.15s linear;
 }
 .mini-map {
   position: absolute;

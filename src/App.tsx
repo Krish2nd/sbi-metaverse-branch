@@ -7,12 +7,18 @@ import { Player, type InputState } from "./sbi/player";
 import { Guide } from "./sbi/guide";
 import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
 import { BranchAudio } from "./sbi/audio";
+import { VOICE_OF } from "./sbi/voices";
+import { settingsStore } from "./sbi/settings";
 import { QualityManager, qualityStore, type QualityTier } from "./sbi/quality";
 import { VRExperience, type VRAction } from "./sbi/xr";
 import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/assets";
-import { freeSpot, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
+import { freeSpot, overlapsAt, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
 import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
+import { cityPlan, SIGHTS, type CityPlan } from "./sbi/cityplan";
+import { Cockpit, Drive, type Vehicle } from "./sbi/drive";
+import { groundAt, inTown, onRoad, stayOnLand } from "./sbi/roads";
+import type { Obstacle } from "./sbi/traffic";
 import InstallApp from "./components/InstallApp";
 import Icon from "./components/Icon";
 import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
@@ -58,7 +64,7 @@ import { GY } from "./sbi/city";
 import type { SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
-import { companyWish, hello, waitLine } from "./sbi/greetings";
+import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
 import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
 import { LEAN, releaseGpu } from "./sbi/lean";
 
@@ -80,7 +86,7 @@ type Mode = "fp" | "tp" | "cinematic" | "orbit";
 type Extra = "visit" | "ai" | "me" | "map" | "talk" | "leaflets" | "slip";
 
 /** What the hint says about things to take or use. */
-const THINGS: Record<Thing, string> = { water: "Take a cup of water", leaflets: "Take a leaflet", forms: "Fill in a slip" };
+const THINGS: Record<Thing, string> = { water: "Take a cup of water", coffee: "Take a cup of coffee", leaflets: "Take a leaflet", forms: "Fill in a slip" };
 
 interface Msg {
   from: "you" | "guide";
@@ -107,7 +113,22 @@ const SRClass: SRConstructor | undefined =
     : undefined;
 const SR_SUPPORTED = Boolean(SRClass);
 
+/** The opening camera move: seconds, and the points it passes. */
+const ARRIVAL = 5.6;
+const FROM = new THREE.Vector3(33, 17, 45);
+const OVER = new THREE.Vector3(18, 10, 44);
+const DOWN = new THREE.Vector3(-7, 2.4, 33);
+const FRONT = new THREE.Vector3(0, 4.6, 12);
+
 interface GameRefs {
+  drive: Drive;
+  /** Gets into a model the visitor added. */
+  driveModel: (id: string) => void;
+  leaveCar: () => void;
+  honk: () => void;
+  city: CityPlan;
+  /** Puts the visitor, and the car they drive, somewhere in the city. */
+  goCity: (x: number, z: number, yaw?: number) => void;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -124,7 +145,6 @@ interface GameRefs {
   raycaster: THREE.Raycaster;
   camCurve: THREE.CatmullRomCurve3;
   mode: Mode;
-  sensitivity: number;
   tpDist: number;
   labels: Map<string, HTMLDivElement>;
   bubbleEl: HTMLDivElement | null;
@@ -159,8 +179,7 @@ export default function App() {
   const joyRef = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   const G = useRef<GameRefs | null>(null);
-  const modeRef = useRef<Mode>("fp");
-  const sensitivityRef = useRef(1);
+  const modeRef = useRef<Mode>("tp");
   const tpDistRef = useRef(4.2);
 
   // A visit that was cut short, for example because the phone closed the page in the background
@@ -169,7 +188,7 @@ export default function App() {
   const startedRef = useRef(started);
   startedRef.current = started;
   const [company, setCompanyState] = useState(true);
-  const [mode, setModeState] = useState<Mode>("fp");
+  const [mode, setModeState] = useState<Mode>("tp");
   const [sky, setSky] = useState<SkyTime>(last?.now ? last.session.sky : "day");
   const [rain, setRain] = useState(!!last?.now && last.session.rain);
   const [sound, setSound] = useState(false);
@@ -201,11 +220,24 @@ export default function App() {
   const setAccess = (k: keyof Access) => accessStore.set((a) => ({ ...a, [k]: !a[k] }));
   const [caption, setCaption] = useState("");
   const [hint, setHint] = useState("");
+  /** The name of the car the visitor drives. */
+  const [driving, setDriving] = useState<string | null>(null);
+  const speedRef = useRef<HTMLSpanElement>(null);
+  const pinRef = useRef<{ x: number; z: number; label: string } | null>(null);
+  const [pin, setPinState] = useState<string | null>(null);
+  const wayRef = useRef<HTMLSpanElement>(null);
+  const setPin = (to: { x: number; z: number; label: string } | null) => {
+    pinRef.current = to;
+    setPinState(to?.label ?? null);
+  };
+  /** Seconds since the opening camera move began, or -1. */
+  const arriveRef = useRef(-1);
+  const arrivedRef = useRef<() => void>(() => {});
   const [toast, setToast] = useState<string | null>(null);
   const [tourUi, setTourUi] = useState<{ running: boolean; title: string }>({ running: false, title: "" });
   const [fpsInfo, setFpsInfo] = useState({ fps: 60 });
   const quality = useSaved(qualityStore);
-  const [sensitivity, setSensitivity] = useState(1);
+  const settings = useSaved(settingsStore);
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -235,6 +267,7 @@ export default function App() {
   // Standing at the digital help screen: the camera faces the glass and taps go to its buttons.
   const [docked, setDockedState] = useState(false);
   const dockedRef = useRef(false);
+  const undockTo = useRef<Mode | null>(null);
   const [screenAnswer, setScreenAnswer] = useState<{ question: string; text: string } | null>(null);
   const chatLogRef = useRef<HTMLDivElement>(null);
   const askInputRef = useRef<HTMLInputElement>(null);
@@ -246,7 +279,7 @@ export default function App() {
   const talkRef = useRef<Job | null>(null);
   talkRef.current = extra === "talk" ? talkTo : null;
   const [leaflet, setLeaflet] = useState<string | null>(null);
-  const [held, setHeld] = useState<{ kind: HeldKind; sips: number } | null>(null);
+  const [held, setHeld] = useState<{ kind: HeldKind; sips: number; coffee: boolean } | null>(null);
   /** Where the visitor is walking to on their own. */
   /** The chair the visitor chose: to sit down on, or to move to from another one. */
   const [seatAsk, setSeatAsk] = useState<"sit" | "move" | null>(null);
@@ -264,6 +297,12 @@ export default function App() {
     if (dockedRef.current === on) return;
     dockedRef.current = on;
     setDockedState(on);
+    // The help screen is read through the visitor's own eyes; afterwards the avatar is back.
+    if (!on && undockTo.current) {
+      const back = undockTo.current;
+      undockTo.current = null;
+      if (modeRef.current === "fp") switchMode(back);
+    }
   };
   const chatOpenRef = useRef(chatOpen);
   chatOpenRef.current = chatOpen;
@@ -320,8 +359,15 @@ export default function App() {
     if (m === "orbit") {
       g.controls.enabled = true;
       g.player.setAvatarVisible(false);
-      g.camera.position.set(36, 30, 44);
-      g.controls.target.set(0, 3.5, 0);
+      const at = g.player.pos;
+      const far = Math.abs(at.x) > 40 || Math.abs(at.z) > 45;
+      if (g.drive.car || far) {
+        g.camera.position.set(at.x + Math.sin(g.player.yaw) * 11, at.y + 7, at.z + Math.cos(g.player.yaw) * 11);
+        g.controls.target.set(at.x, at.y + 1, at.z);
+      } else {
+        g.camera.position.set(36, 30, 44);
+        g.controls.target.set(0, 3.5, 0);
+      }
       g.controls.update();
       if (document.pointerLockElement) document.exitPointerLock();
     } else {
@@ -450,7 +496,7 @@ export default function App() {
           if (g && g.world.myToken != null) {
             if (s >= g.world.myToken) setTokenNote(false);
             if (s === g.world.myToken) {
-              audio.announce(`Token number T-${String(s).padStart(3, "0")}, please proceed to the counter.`);
+              audio.announce(`Token number ${s}, please proceed to the counter.`);
               showToast(`Token T-${String(s).padStart(3, "0")} is being served. Please go to a counter.`);
             }
           }
@@ -499,6 +545,13 @@ export default function App() {
 
       const npcs = new NPCManager(world, people);
       world.root.add(npcs.group);
+      npcs.onWelcome = () => {
+        if (guide.speakingUntil > performance.now() / 1000 || talkRef.current || deskRef.current) return;
+        const lang = langStore.get();
+        const text = say(lang, LINES.guard[0]);
+        audio.speak(text, speechTag(lang), "guard");
+        showToast(text);
+      };
 
       // Elevator riders: player feet & guide feet positions (live references)
       world.elevators.riders.length = 0;
@@ -566,7 +619,7 @@ export default function App() {
         if (s && !held.kind) held.take("slip", slipPaper(s));
       };
       held.onChange = () => {
-        setHeld(held.kind ? { kind: held.kind, sips: held.sips } : null);
+        setHeld(held.kind ? { kind: held.kind, sips: held.sips, coffee: held.coffee } : null);
         if (held.kind !== "leaflet") setLeaflet(null);
         if (!held.kind) pocket();
       };
@@ -639,8 +692,108 @@ export default function App() {
         if (riyaNear) guide.wave();
         const lang = langStore.get();
         const hi = say(lang, ["Hi!", "नमस्ते!", "नमस्कार!"]);
-        if (guide.speakingUntil < performance.now() / 1000 && !talkRef.current) audio.speak(hi, speechTag(lang), CAST[meStore.get().look.who].female ? 1.1 : 0.8);
+        if (guide.speakingUntil < performance.now() / 1000 && !talkRef.current) audio.speak(hi, speechTag(lang), CAST[meStore.get().look.who].female ? "woman" : "man");
         showToast(near || riyaNear ? `${hi} People near you wave back.` : `${hi} Nobody is close enough to see it.`);
+      };
+
+      // -------- Driving --------
+      const drive = new Drive(world.spatial, world.city.ranRed);
+      const cockpit = new Cockpit();
+      scene.add(cockpit.group);
+      const carSpots: Obstacle[] = [];
+      let lastYaw = 0;
+      let lookedAt = -9;
+      /** The car within arm's reach, if any. */
+      const carNear = (): Vehicle | null => {
+        if (drive.car || player.seat || vrActive() || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
+        let best: Vehicle | null = null;
+        let near = 1.5;
+        for (const car of [...world.city.parked, ...assets.vehicles]) {
+          const { x, z } = car.root.position;
+          const dx = player.pos.x - x, dz = player.pos.z - z;
+          if (Math.abs(car.root.position.y + car.lift - player.pos.y) > 1.2 || Math.hypot(dx, dz) > 5) continue;
+          const yaw = car.root.rotation.y + car.turn;
+          const along = Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)), off = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
+          const d = Math.hypot(Math.max(0, along - car.half), Math.max(0, off - car.side));
+          if (d < near) [near, best] = [d, car];
+        }
+        return best;
+      };
+      const getIn = (car: Vehicle) => {
+        walk.stop();
+        askSeat(null);
+        held.putAway();
+        audio.click();
+        drive.enter(car);
+        if (car.own) world.city.seeInside(car.root, true);
+        player.yaw = lastYaw = drive.yaw + Math.PI;
+        player.pitch = 0;
+        blend = 0;
+        fromPos.copy(camera.position);
+        fromQuat.copy(camera.quaternion);
+        if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("tp");
+        setDriving(car.name);
+        showToast(isTouchDevice ? "Push the stick forward to drive. Keep left, and stop when the light is red." : "W and S drive, A and D steer, Space brakes. Keep left, and stop when the light is red.");
+      };
+      /** `out`: also steps out beside the car. Without it something else has already moved the visitor. */
+      const quitCar = (out: boolean) => {
+        const car = drive.car;
+        if (!car) return;
+        cockpit.show(false);
+        car.root.visible = true;
+        if (car.own) world.city.seeInside(car.root, false);
+        audio.engine(null);
+        if (out) {
+          const door = drive.door(new THREE.Vector3());
+          const free = freeSpot(world.spatial, door.x, door.y, door.z, player.radius + 0.02, player.height) ?? door;
+          player.teleport(free.x, drive.y, free.z);
+        }
+        drive.leave();
+        setDriving(null);
+      };
+      const driveModel = (id: string) => {
+        if (drive.car) return showToast("Get out of this car first");
+        const car = assets.vehicle(id);
+        if (!car) return;
+        const at = car.root.position;
+        // Indoors there is no room to drive, so it goes to the car park.
+        if ((Math.abs(at.x) < 23 && at.z > -17 && at.z < 16) || at.y + car.lift > 0.3) {
+          at.set(-29.4, GY - car.lift, 12.5);
+          car.root.rotation.y = Math.PI - car.turn;
+        } else at.y = groundAt(at.x, at.z) - car.lift;
+        setAssetsOpen(false);
+        getIn(car);
+        setPlaced(assets.summary);
+      };
+      const goCity = (x: number, z: number, yaw?: number) => {
+        const to = { x, z };
+        stayOnLand(to, 1.2);
+        const y = Math.abs(x) < 21 && z > -15 && z < 13 ? 0 : groundAt(to.x, to.z);
+        if (drive.car) {
+          // The nearest piece of road the car fits on, pointing along it.
+          let best: { x: number; z: number } | null = null;
+          for (let r = 0; r < 90 && !best; r += 2)
+            for (let k = 0; k < Math.max(1, r * 1.5) && !best; k++) {
+              const a = (k / Math.max(1, r * 1.5)) * Math.PI * 2;
+              const p = { x: to.x + Math.cos(a) * r, z: to.z + Math.sin(a) * r };
+              if ([[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([dx, dz]) => onRoad(p.x + dx, p.z + dz)) && !overlapsAt(world.spatial, p.x, groundAt(p.x, p.z), p.z, 2.4, 1.4, 0.26)) best = p;
+            }
+          if (!best) return showToast("There is no road for the car there");
+          const alongX = onRoad(best.x + 11, best.z) && onRoad(best.x - 11, best.z);
+          drive.x = best.x;
+          drive.z = best.z;
+          drive.y = groundAt(best.x, best.z);
+          drive.yaw = alongX ? Math.PI / 2 : 0;
+          drive.speed = 0;
+          drive.place();
+          player.yaw = lastYaw = drive.yaw + Math.PI;
+          player.pos.set(drive.x, drive.y, drive.z);
+          return;
+        }
+        const free = freeSpot(world.spatial, to.x, y, to.z, player.radius, player.height) ?? to;
+        player.teleport(free.x, y, free.z, yaw ?? player.yaw);
+        player.pitch = 0;
+        if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("tp");
       };
 
       /** Something to take or use that the ray reaches before a door or a person. */
@@ -657,11 +810,11 @@ export default function App() {
       };
       const useThing = (what: Thing) => {
         setPanel(null);
-        if (what === "water") {
-          if (held.kind === "cup" && held.sips === SIPS) return showToast("Your cup is full");
-          held.take("cup");
+        if (what === "water" || what === "coffee") {
+          if (held.kind === "cup" && held.sips === SIPS && held.coffee === (what === "coffee")) return showToast("Your cup is full");
+          held.take("cup", undefined, what === "coffee");
           audio.water("pour");
-          return showToast(isTouchDevice ? "You take a cup of water. Tap Drink above." : "You take a cup of water. Press F to drink.");
+          return showToast(`You take a cup of ${what}. ${isTouchDevice ? "Tap Drink above." : "Press F to drink."}`);
         }
         audio.paper();
         if (what === "leaflets") setLeaflet(null);
@@ -687,7 +840,7 @@ export default function App() {
 
       /** `sure`: they pressed the key or button that already says "Sit down". A click on a chair asks first. */
       const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3, sure = false): boolean => {
-        if (extraRef.current === "me") return false; // the scene is a mirror now
+        if (extraRef.current === "me" || drive.car) return false; // the scene is a mirror now, or passes by
         raycaster.set(origin, dir);
         raycaster.far = reach(5.5);
         const hits = raycaster.intersectObjects(world.interactables, false);
@@ -713,6 +866,12 @@ export default function App() {
               actionsRef.current.staff();
             } else showToast(hello(aim.person.role, langStore.get()));
           }
+          return true;
+        }
+        const car = carNear();
+        const shell = car && raycaster.intersectObject(car.root, true)[0];
+        if (car && shell && shell.distance < (hits.find((h) => !h.object.userData.seat)?.distance ?? Infinity)) {
+          getIn(car);
           return true;
         }
         const thing = thingAt(origin, dir, hits);
@@ -756,6 +915,11 @@ export default function App() {
         const origin = camera.position.clone();
         const dir = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(origin).normalize();
         if (interactRay(origin, dir, sure)) return true;
+        const car = sure && carNear();
+        if (car) {
+          getIn(car);
+          return true;
+        }
         // Pressing "use" with nothing in view gets up from a chair.
         if (!sure || !player.seat) return false;
         player.stand(world.spatial);
@@ -831,6 +995,12 @@ export default function App() {
       vrInstance = vr;
 
       const game: GameRefs = {
+        drive,
+        driveModel,
+        leaveCar: () => (drive.leaving = true),
+        honk: () => audio.honk(),
+        city: cityPlan(world),
+        goCity,
         vr,
         renderer,
         scene,
@@ -847,8 +1017,7 @@ export default function App() {
         joy,
         raycaster,
         camCurve,
-        mode: "fp",
-        sensitivity: 1,
+        mode: "tp",
         tpDist: 4.2,
         labels,
         bubbleEl,
@@ -908,6 +1077,7 @@ export default function App() {
         downT = 0;
       const onPointerDown = (e: PointerEvent) => {
         if (e.pointerType === "touch") return;
+        if (arriveRef.current >= 0) arriveRef.current = 99; // straight to the door
         downX = e.clientX;
         downY = e.clientY;
         downT = performance.now();
@@ -938,15 +1108,15 @@ export default function App() {
       const onMouseMove = (e: MouseEvent) => {
         if (G.current?.assets.gizmo.dragging) return;
         if (document.pointerLockElement === canvas) {
-          const s = sensitivityRef.current;
+          const s = settingsStore.get().look;
           walk.looked();
-          player.yaw -= e.movementX * 0.0022 * s;
-          player.pitch = Math.max(-1.42, Math.min(1.42, player.pitch - e.movementY * 0.0022 * s));
+          player.yaw -= e.movementX * 0.0013 * s;
+          player.pitch = Math.max(-1.42, Math.min(1.42, player.pitch - e.movementY * 0.0013 * s));
         } else if (mouseDrag && modeRef.current === "tp") {
-          const s = sensitivityRef.current;
+          const s = settingsStore.get().look;
           walk.looked();
-          player.yaw -= (e.clientX - dragX) * 0.004 * s;
-          player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - (e.clientY - dragY) * 0.003 * s));
+          player.yaw -= (e.clientX - dragX) * 0.0024 * s;
+          player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - (e.clientY - dragY) * 0.0018 * s));
           dragX = e.clientX;
           dragY = e.clientY;
         }
@@ -975,6 +1145,7 @@ export default function App() {
       let lastPinchDist = 0;
       let touchStartDistMoved = 0;
       const onTouchStart = (e: TouchEvent) => {
+        if (arriveRef.current >= 0) arriveRef.current = 99;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           touches.set(t.identifier, { x: t.clientX, y: t.clientY });
@@ -986,7 +1157,7 @@ export default function App() {
         }
       };
       const onTouchMove = (e: TouchEvent) => {
-        const s = sensitivityRef.current;
+        const s = settingsStore.get().look;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           const prev = touches.get(t.identifier);
@@ -997,8 +1168,8 @@ export default function App() {
             touches.set(t.identifier, { x: t.clientX, y: t.clientY });
             if (touches.size === 1 && (modeRef.current === "fp" || modeRef.current === "tp")) {
               walk.looked();
-              player.yaw -= dx * 0.0045 * s;
-              player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - dy * 0.0045 * s));
+              player.yaw -= dx * 0.0028 * s;
+              player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - dy * 0.0024 * s));
             }
           }
         }
@@ -1031,11 +1202,13 @@ export default function App() {
           e.preventDefault();
         }
         keys.add(e.code);
+        if (arriveRef.current >= 0) arriveRef.current = 99;
         if (e.code === "KeyE") {
-          if (asked) sitDown(asked);
+          if (drive.car) drive.leaving = true;
+          else if (asked) sitDown(asked);
           else interactAtNdc(0, 0, true);
         }
-        if (e.code === "KeyH" && !e.repeat) waveHand();
+        if (e.code === "KeyH" && !e.repeat) drive.car ? audio.honk() : waveHand();
         if (e.code === "KeyF" && !e.repeat) useHeld();
         if (e.code === "KeyM" && !e.repeat) actionsRef.current.map();
         if (e.code === "Escape") {
@@ -1065,8 +1238,8 @@ export default function App() {
           G.current.assets.select(null);
           setSelectedAsset(null);
         }
-        if (e.code === "Digit1") switchMode("fp");
-        if (e.code === "Digit2") switchMode("tp");
+        if (e.code === "Digit1") switchMode("tp");
+        if (e.code === "Digit2") switchMode("fp");
         if (e.code === "Digit3") switchMode("cinematic");
         if (e.code === "Digit4") switchMode("orbit");
       };
@@ -1159,6 +1332,17 @@ export default function App() {
           player.teleport(seat.pos.x + Math.sin(seat.rotY) * 0.8, seat.pos.y, seat.pos.z + Math.cos(seat.rotY) * 0.8, s.yaw);
           player.sit(seat, s.yaw);
         } else {
+          // The car they were driving is back in the car park, so they start on the pavement, not in the road.
+          for (let r = 1; onRoad(x, z) && r < 24; r++)
+            for (let k = 0; k < 16; k++) {
+              const to = { x: s.pos[0] + Math.cos((k / 8) * Math.PI) * r, z: s.pos[2] + Math.sin((k / 8) * Math.PI) * r };
+              const at = { ...to };
+              stayOnLand(at, 1);
+              if (onRoad(at.x, at.z) || Math.hypot(at.x - to.x, at.z - to.z) > 0.5) continue;
+              [x, z] = [at.x, at.z];
+              y = groundAt(x, z);
+              break;
+            }
           const free = freeSpot(world.spatial, x, y, z, player.radius, player.height) ?? { x: 0, z: 20.8 };
           player.teleport(free.x, y, free.z, s.yaw);
         }
@@ -1168,7 +1352,7 @@ export default function App() {
         setCompanyState(s.company);
         guide.joinAt(player.pos);
         if (s.tour >= 0) guide.startTour(s.tour);
-        if (s.mode !== "fp") switchMode(s.mode);
+        if (s.mode !== modeRef.current) switchMode(s.mode);
         wantSound = s.sound;
         blend = 1;
         const name = meStore.get().name.trim();
@@ -1186,6 +1370,8 @@ export default function App() {
         walk.stop();
         together.leave();
         askSeat(null);
+        quitCar(false);
+        setPin(null);
         world.restore({ serving: world.serving, token: null, access: [] });
         setMyToken(null);
         setTokenNote(false);
@@ -1196,7 +1382,7 @@ export default function App() {
         setSky("day");
         setRain(false);
         audio.setRain(false);
-        switchMode("fp");
+        switchMode("tp");
         player.teleport(0, GY, 20.8, 0);
         player.pitch = 0;
         guide.stopTour(true);
@@ -1281,7 +1467,10 @@ export default function App() {
           dockAt.z += screen.normal.x * 0.42;
         }
         const yaw = Math.atan2(screen.normal.x, screen.normal.z);
-        if (modeRef.current !== "fp") switchMode("fp");
+        if (modeRef.current !== "fp") {
+          undockTo.current = "tp";
+          switchMode("fp");
+        }
         if (document.pointerLockElement) document.exitPointerLock();
         fromPos.copy(camera.position);
         fromQuat.copy(camera.quaternion);
@@ -1299,7 +1488,7 @@ export default function App() {
       visit = (id) => {
         const h = world.hotspots.find((x) => x.id === id);
         if (!h) return;
-        if (modeRef.current === "orbit" || modeRef.current === "cinematic") switchMode("fp");
+        if (modeRef.current === "orbit" || modeRef.current === "cinematic") switchMode("tp");
         if (document.pointerLockElement) document.exitPointerLock();
         fromPos.copy(camera.position);
         fromQuat.copy(camera.quaternion);
@@ -1309,6 +1498,7 @@ export default function App() {
         player.pitch = 0;
         setDocked(false);
       };
+      void audio.loadVoices();
       audio.onLine = (text, seconds) => {
         window.clearTimeout(captionTimer);
         setCaption(text);
@@ -1340,12 +1530,18 @@ export default function App() {
       };
 
       const announcements = [
-        "Attention please: customer tokens above T-020 may be served at counters three and four.",
-        "A friendly reminder to keep your KYC updated at the customer service desk.",
-        "SBI YONO users can open an instant digital savings account with our YONO help desk.",
-        "Lockers are open today from 9 AM to 5 PM. Please contact our ground floor vault lobby.",
+        "Your attention please. Customers with a deposit slip may also go to counter two.",
+        "A friendly reminder. Please keep your K Y C up to date at the customer service desk.",
+        "Would you like to open a savings account on your phone? The YONO desk will help you.",
+        "Lockers are open today from nine in the morning to five in the evening.",
+        "A class on safe banking is running in the conference hall on the first floor. Everyone is welcome.",
+        "Coffee is served in the lounge on the first floor, with a view of the sea.",
+        "Please remember. The bank never asks for your PIN or your O T P.",
       ];
 
+      const carTurn = new THREE.Euler();
+      const carBefore = new THREE.Vector3();
+      let lastCar = 0;
       const loop = () => {
         if (disposed) return;
         try {
@@ -1366,14 +1562,12 @@ export default function App() {
         }
 
         // World physics & characters (doors/elevators updated inside world.update)
-        const npcT = npcs.triggers;
-        const triggers: THREE.Vector3[] = [player.pos, guide.pos];
-        for (let i = 0; i < npcT.length && triggers.length < 11; i += 3) triggers.push(npcT[i]);
+        const triggers: THREE.Vector3[] = [player.pos, guide.pos, ...npcs.triggers];
         if (curMode === "cinematic") triggers.push(camera.position);
 
         const kf = (keys.has("KeyW") || keys.has("ArrowUp") ? 1 : 0) - (keys.has("KeyS") || keys.has("ArrowDown") ? 1 : 0);
         const kr = (keys.has("KeyD") || keys.has("ArrowRight") ? 1 : 0) - (keys.has("KeyA") || keys.has("ArrowLeft") ? 1 : 0);
-        const allowMove = curMode === "fp" || curMode === "tp";
+        const allowMove = curMode === "fp" || curMode === "tp" || (curMode === "orbit" && !!drive.car);
         inputState.f = allowMove ? Math.max(-1, Math.min(1, kf + joy.f)) : 0;
         inputState.b = allowMove ? Math.max(-1, Math.min(1, kf + joy.f)) * -1 : 0;
         // Compute signed forward/right directly to avoid double counting
@@ -1391,7 +1585,8 @@ export default function App() {
         const byHand = !!(kf || kr || joy.f || joy.b || joy.l || joy.r || inputState.jump);
         if (chairs.update(dt)) showToast("There is no way to that chair from here");
         if (walk.trip) {
-          if (byHand || !allowMove || dockedRef.current || vr.active) {
+          if (byHand || !allowMove || dockedRef.current || vr.active || drive.car) {
+            if (drive.car) showToast("Get out of the car first, then walk there");
             walk.stop();
           } else walk.update(dt, player, inputState);
         }
@@ -1403,15 +1598,18 @@ export default function App() {
         world.helpScreen.update(dt, world.serving, dockedRef.current);
 
         // Update order: elevators/doors first so riders follow fresh cab Y
-        world.update(dt, t, triggers);
+        carSpots.length = 0;
+        drive.spots(carSpots);
+        for (const v of assets.vehicles) if (v !== drive.car) carSpots.push({ x: v.root.position.x, y: v.root.position.y + v.lift, z: v.root.position.z, r: v.side });
+        world.update(dt, t, triggers, carSpots);
         const around = player.space.people;
         around.length = 0;
         around.push(guide.pos);
         for (const n of npcs.npcs) around.push(n.pos);
         together.addPlaces(around);
         // A car that joined the road where someone stands: they step out of it.
-        for (const c of world.city.traffic) {
-          if (player.pos.y < c.max.y && Math.abs(player.pos.x - (c.min.x + c.max.x) / 2) < 2.6 && Math.abs(player.pos.z - (c.min.z + c.max.z) / 2) < 1.2) {
+        if (!drive.car) for (const c of world.city.traffic) {
+          if (c.enabled && player.pos.y < c.max.y && player.pos.x > c.min.x && player.pos.x < c.max.x && player.pos.z > c.min.z && player.pos.z < c.max.z) {
             const free = freeSpot(world.spatial, player.pos.x, player.pos.y, player.pos.z, player.radius, player.height);
             if (free) player.pos.set(free.x, player.pos.y, free.z);
           }
@@ -1421,8 +1619,46 @@ export default function App() {
           const free = freeSpot(world.spatial, player.pos.x, player.pos.y, player.pos.z, player.radius, player.height);
           if (free) player.teleport(free.x, player.pos.y, free.z);
         }
-        if (curMode !== "orbit" && !vr.active) {
-          player.update(dt, world.spatial, inputState, world.baseGround);
+        if (drive.car && (vr.active || Math.hypot(player.pos.x - drive.x, player.pos.z - drive.z) > 2 || player.seat)) quitCar(vr.active); // something put them elsewhere
+        if (drive.car) {
+          const hands = allowMove && !dockedRef.current;
+          const push = inputState.f - inputState.b;
+          const fault = drive.update(dt, { push: hands ? push : 0, steer: hands ? inputState.r - inputState.l : 0, stop: !hands || inputState.jump }, around);
+          if (drive.car.own) world.city.roll(drive.car.root as THREE.Group, drive.speed * dt, drive.steer);
+          if (fault === "red") {
+            audio.beep(230, 0.35, 0.12, "triangle");
+            showToast("You passed a red light. Stop before the white line when it is red.");
+          } else if (fault === "side") showToast("Keep to the left side of the road");
+          audio.engine(drive.speed, Math.max(0, push));
+          player.ride(dt, drive);
+          // The view turns with the car, and swings back behind it after a look around.
+          if (Math.abs(player.yaw - lastYaw) > 1e-4) lookedAt = t;
+          player.yaw += Math.atan2(Math.sin(drive.yaw - lastCar), Math.cos(drive.yaw - lastCar));
+          if (t - lookedAt > 1.4 && Math.abs(drive.speed) > 1.2) {
+            const off = drive.yaw + Math.PI - player.yaw;
+            player.yaw += Math.atan2(Math.sin(off), Math.cos(off)) * (1 - Math.exp(-dt * 2.6));
+          }
+          lastYaw = player.yaw;
+          if (curMode === "orbit") {
+            controls.target.set(drive.x, drive.y + 1, drive.z);
+            camera.position.x += drive.x - carBefore.x;
+            camera.position.z += drive.z - carBefore.z;
+          }
+          if (drive.leaving && Math.abs(drive.speed) < 0.3) quitCar(true);
+        } else if (curMode !== "orbit" && !vr.active) {
+          player.update(dt, world.spatial, inputState, inTown(player.pos.x, player.pos.z) ? groundAt(player.pos.x, player.pos.z) : world.baseGround);
+        }
+        lastCar = drive.yaw;
+        carBefore.set(drive.x, 0, drive.z);
+        if (cockpit.group.visible !== (!!drive.car && curMode === "fp" && blend > 0.6)) {
+          const on = !cockpit.group.visible;
+          cockpit.show(on, drive.car?.paint);
+          if (drive.car) drive.car.root.visible = !on;
+        }
+        if (cockpit.group.visible) {
+          cockpit.group.position.set(drive.x, drive.y, drive.z);
+          cockpit.group.rotation.set(drive.pitch, drive.yaw, drive.roll, "YXZ");
+          cockpit.update(drive.steer, drive.speed);
         }
         guide.update(dt, player.pos);
         // The crowd steps around the visitor and the guide instead of walking
@@ -1439,7 +1675,8 @@ export default function App() {
         // Camera poses (skipped while immersive — headset pose / gyro owns the camera)
         if (!vr.active) {
         if (curMode === "fp") {
-          camPosTmp.set(p.x, player.smoothEyeY, p.z);
+          if (drive.car) camPosTmp.set(-0.36, 1.18, 0).applyEuler(carTurn.set(drive.pitch, drive.yaw, drive.roll, "YXZ")).add(p);
+          else camPosTmp.set(p.x, player.smoothEyeY, p.z);
           camera.position.copy(camPosTmp);
           if (blend >= 1) {
             camera.rotation.set(player.pitch, player.yaw, 0, "YXZ");
@@ -1450,21 +1687,26 @@ export default function App() {
         } else if (curMode === "tp") {
           const fx = -Math.sin(player.yaw),
             fz = -Math.cos(player.yaw);
-          headPos.set(p.x, p.y + (player.seat ? 1.42 : 1.55), p.z);
+          const car = drive.car;
+          headPos.set(p.x, p.y + (car ? 1.9 : player.seat ? 1.42 : 1.55), p.z);
           const mirror = mirrorRef.current;
-          if (mirror === null) desPos.set(headPos.x - fx * tpDistRef.current, headPos.y + 1.05 - player.pitch * 3.0, headPos.z - fz * tpDistRef.current);
+          const back = tpDistRef.current * (car ? 1.15 + car.half * 0.2 : 1);
+          if (mirror === null) desPos.set(headPos.x - fx * back, headPos.y + (car ? 0.75 : 1.05) - player.pitch * 3.0, headPos.z - fz * back);
           else {
             const d = camera.aspect < 0.8 ? 4.6 : 2.7;
             desPos.set(headPos.x - Math.sin(mirror) * d, headPos.y - 0.15, headPos.z - Math.cos(mirror) * d);
           }
           desPos.y = Math.max(desPos.y, p.y + 0.45);
+          if (car) car.body.enabled = false;
           const tHit = raycastColliders(world.spatial, headPos, desPos, 0.24);
           desPos.lerpVectors(headPos, desPos, Math.max(0.1, tHit));
           camera.position.lerp(desPos, Math.min(1, dt * 16));
           // ensure never inside geometry after smoothing
           const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
           if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
-          if (mirror === null) camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
+          if (car) car.body.enabled = true;
+          if (car && mirror === null) camLookTmp.set(p.x + fx * 3, p.y + 1.15 + player.pitch * 2, p.z + fz * 3);
+          else if (mirror === null) camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
           else camLookTmp.set(p.x, p.y + (player.seat ? 0.85 : 0.98), p.z);
           camera.lookAt(camLookTmp);
           targetQuat.copy(camera.quaternion);
@@ -1496,10 +1738,31 @@ export default function App() {
         }
         }
 
+        // The opening: from across the street down to the visitor at the ramp.
+        if (arriveRef.current >= 0) {
+          arriveRef.current += dt;
+          const k = arriveRef.current / ARRIVAL;
+          const skip = byHand || curMode !== "tp" || mirrorRef.current !== null || vr.active || !!drive.car || player.pos.z < 14;
+          if (k >= 1 || skip) {
+            arriveRef.current = -1;
+            blend = 0;
+            fromPos.copy(camera.position);
+            fromQuat.copy(camera.quaternion);
+            if (k >= 1 && k < 2) blend = 1;
+            camera.position.copy(desPos);
+            arrivedRef.current();
+          } else {
+            const e = k * k * (3 - 2 * k), u = 1 - e;
+            // A curve through the air with two points to bend it.
+            for (const a of ["x", "y", "z"] as const) camera.position[a] = u ** 3 * FROM[a] + 3 * u * u * e * OVER[a] + 3 * u * e * e * DOWN[a] + e ** 3 * desPos[a];
+            camera.lookAt(camLookTmp.lerpVectors(FRONT, camLookTmp, e * e));
+          }
+        }
+
         // Reveal the avatar only after the follow camera clears its shoulders.
         const followClearance = (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2;
         player.setAvatarVisible(!vr.active && curMode === "tp" && followClearance > 0.85 ** 2);
-        held.update(dt, player, camera, curMode === "fp", vr.active || curMode === "orbit" || curMode === "cinematic" || dockedRef.current);
+        held.update(dt, player, camera, curMode === "fp", vr.active || curMode === "orbit" || curMode === "cinematic" || dockedRef.current || !!drive.car);
         const partner = talkRef.current && npcs.at(talkRef.current);
         if (partner && partner.pos.distanceTo(player.pos) > 7.5) setExtra(null);
 
@@ -1510,16 +1773,29 @@ export default function App() {
           audio.setRainIndoors(Math.abs(camera.position.x) < 20 && camera.position.z > -14 && camera.position.z < 12);
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           raycaster.far = reach(4.2);
-          const hits = raycaster.intersectObjects(world.interactables, false);
+          const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
+          if (speedRef.current) speedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
+          const goal = pinRef.current;
+          if (goal) {
+            const gx = goal.x - p.x, gz = goal.z - p.z;
+            const far = Math.hypot(gx, gz);
+            if (far < 14) {
+              setPin(null);
+              showToast(`You are at: ${goal.label}`);
+            } else if (wayRef.current) {
+              wayRef.current.style.rotate = `${((Math.atan2(-gx, -gz) - player.yaw) * -180) / Math.PI}deg`;
+              wayRef.current.nextElementSibling!.textContent = far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`;
+            }
+          }
           if (asked && (asked === player.seat || player.pos.distanceTo(asked.pos) > 3.8 || walk.trip)) askSeat(null);
           // Out of the branch, the queue is over.
           if (world.myToken !== null && p.z > 13.5) setTokenNote(false);
           let nh = "";
           let atPlace = false;
-          const aim = aimAt(raycaster.ray.origin, raycaster.ray.direction, raycaster.far, hits);
-          const thing = aim ? null : thingAt(raycaster.ray.origin, raycaster.ray.direction, hits);
+          const aim = drive.car ? null : aimAt(raycaster.ray.origin, raycaster.ray.direction, raycaster.far, hits);
+          const thing = aim || drive.car ? null : thingAt(raycaster.ray.origin, raycaster.ray.direction, hits);
           if (thing) {
-            nh = thing === "water" && held.kind === "cup" ? "Fill your cup again" : THINGS[thing];
+            nh = thing === (held.coffee ? "coffee" : "water") && held.kind === "cup" ? "Fill your cup again" : THINGS[thing];
             atPlace = true;
           } else if (aim) nh = "seat" in aim ? (player.seat ? "Get up and sit there" : "Sit down") : "guide" in aim ? "Talk to Riya" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
           else for (const hit of hits) {
@@ -1536,6 +1812,10 @@ export default function App() {
             }
           }
           if (!nh && player.seat) nh = "Stand up";
+          if (!nh || !atPlace) {
+            const car = carNear();
+            if (car && !aim) nh = "Drive this car";
+          }
           if (nh !== hintRef.current) {
             hintRef.current = nh;
             setHint(nh);
@@ -1552,7 +1832,7 @@ export default function App() {
             const dXZ = Math.hypot(h.pos.x - p.x, h.pos.z - p.z);
             const dy = Math.abs(h.floorY - (p.y < -0.2 ? GY + 0.45 : Math.abs(p.y - 5.1) < 2 ? 5.1 : 0));
             // Standing at a place, the hint names it and tags of things behind would only cover it.
-            if (dXZ > (atPlace ? 3.2 : 14) || (atPlace && h.title === nh) || dy > 3.2 || curMode === "orbit" || dockedRef.current) {
+            if (dXZ > (atPlace ? 3.2 : 14) || (atPlace && h.title === nh) || dy > 3.2 || curMode === "orbit" || dockedRef.current || drive.car) {
               el.style.display = "none";
               continue;
             }
@@ -1681,6 +1961,7 @@ export default function App() {
         guide.dispose();
         together.dispose();
         held.dispose();
+        cockpit.dispose();
         people.dispose();
         assets.dispose();
         scene.traverse((ob) => {
@@ -1736,6 +2017,7 @@ export default function App() {
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
   const enter = (back = false) => {
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();
@@ -1751,11 +2033,17 @@ export default function App() {
       setDesk(last.session.desk);
       return;
     }
-    setTimeout(() => {
+    const begin = () => {
       if (G.current !== g) return;
+      arrivedRef.current = () => {};
       g.guide.greet();
       showToast(isTouchDevice ? "Walk up the ramp to the entrance. Tap the chat button to talk to Riya." : "Walk up the ramp to the entrance, or press G to talk to Riya");
-    }, 700);
+    };
+    if (invited || calm) setTimeout(begin, 700);
+    else {
+      arrivedRef.current = begin;
+      arriveRef.current = 0;
+    }
   };
 
   // A visit that simply goes on needs the parts that "enter" would have started.
@@ -1764,6 +2052,10 @@ export default function App() {
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();
   }, []);
+
+  useEffect(() => {
+    if (G.current) G.current.audio.announcements = settings.calls;
+  }, [settings.calls, booting]);
 
   const setCompany = (on: boolean) => {
     G.current?.guide.setCompany(on);
@@ -1788,6 +2080,13 @@ export default function App() {
     g.vr.refreshMenu({ audio: on ? "Sound is on" : "Sound is off" });
   };
 
+  /** Goes to the marked place at once, with the car if they are in one. */
+  const goPinned = () => {
+    const to = pinRef.current;
+    if (!to || !G.current) return;
+    G.current.goCity(to.x, to.z, SIGHTS.find((s) => s.at[0] === to.x && s.at[1] === to.z)?.yaw);
+    if (compact) setExtra(null);
+  };
   const goLobby = () => {
     const g = G.current;
     if (!g) return;
@@ -1899,7 +2198,7 @@ export default function App() {
       g.world.grant(h.area);
       showToast(`Guide arranged permission for you to visit ${h.title}`);
     }
-    g.guide.escortTo(h.stand, h.look, h.title);
+    g.guide.escortTo(h.stand, h.look);
     setCompanyState(true);
     setPanel(null);
     showToast(`Riya is walking to ${h.title}. Follow her.`);
@@ -1943,7 +2242,7 @@ export default function App() {
     if (!g) return;
     setDocked(false);
     setPanel(null);
-    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("fp");
+    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("tp");
     const no = g.walk.start(g.player, to);
     if (!no) {
       setTrip({ id: to.id, label: to.label });
@@ -1998,7 +2297,7 @@ export default function App() {
     const g = G.current;
     const who = talkTo && g?.npcs.at(talkTo);
     if (!g || !who) return;
-    g.npcs.talk(who, g.audio.speak(text, speechTag(detectLang(text, langStore.get())), who.avatar.opts.female ? 1.12 : 0.78));
+    g.npcs.talk(who, g.audio.speak(text, speechTag(detectLang(text, langStore.get())), VOICE_OF[talkTo]));
   };
   const goToFriend = (id: string) => {
     const g = G.current;
@@ -2010,7 +2309,7 @@ export default function App() {
     const reach = 1.5 * Math.min(1, raycastColliders(g.world.spatial, chest, chest.clone().addScaledVector(ahead, 1.5), 0.3));
     g.player.teleport(at.pos.x + ahead.x * reach, at.pos.y, at.pos.z + ahead.z * reach, at.yaw);
     g.player.pitch = 0;
-    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("fp");
+    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("tp");
     if (compact) setExtra(null);
   };
   const bankBranch: Branch = {
@@ -2018,7 +2317,7 @@ export default function App() {
     takeToken: () => G.current?.world.issueToken() ?? 0,
     callNow: () => G.current?.world.callToken(),
     visit: (id) => G.current?.visit(id),
-    speak: (text) => void G.current?.audio.speak(text, speechTag(langStore.get())),
+    speak: (text, voice = "teller") => void G.current?.audio.speak(text, speechTag(langStore.get()), voice),
     beep: (kind) => {
       const a = G.current?.audio;
       if (kind === "key") a?.click();
@@ -2086,7 +2385,7 @@ export default function App() {
     if (!g) return null;
     const friends: THREE.Vector3[] = [];
     g.together.addPlaces(friends);
-    return { me: { x: g.player.pos.x, y: g.player.pos.y, z: g.player.pos.z, yaw: g.player.yaw }, riya: g.guide.pos, friends, route: (f) => g.walk.routeOn(f) };
+    return { me: { x: g.player.pos.x, y: g.player.pos.y, z: g.player.pos.z, yaw: g.player.yaw }, riya: g.guide.pos, friends, route: (f) => g.walk.routeOn(f), cars: g.world.city.drivers.cars.filter((c) => c.group.visible), parked: g.world.city.parked.filter((v) => v !== g.drive.car).map((v) => v.root.position), pin: pinRef.current };
   });
 
   // Keep the scene centred in the part of the window that the practice panel leaves free.
@@ -2158,6 +2457,22 @@ export default function App() {
           <button className="icon-btn" aria-label={tr("Not now", "अभी नहीं", "आता नको")} onClick={() => G.current?.dropSeat()}><Icon name="close" /></button>
         </div>
       )}
+      {driving && !docked && (
+        <div className="hud-pill pointer-events-auto !pr-1.5" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
+          <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
+          <span ref={speedRef} className="speed">0 km/h</span>
+          {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
+          <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
+        </div>
+      )}
+      {pin && !docked && extra !== "map" && (
+        <div className="hud-pill pointer-events-auto !pr-1.5">
+          <span ref={wayRef} className="pin-arrow text-link"><Icon name="arrow" solid className="h-5 w-5" /></span>
+          <b className="speed !min-w-0 !text-[14px]" />
+          <span className="min-w-0 truncate">{pin}</span>
+          <button className="icon-btn" aria-label={tr("Clear the destination", "मंज़िल हटाएँ", "ठिकाण काढा")} onClick={() => setPin(null)}><Icon name="close" /></button>
+        </div>
+      )}
       {trip && extra !== "map" && (
         <div className="hud-pill pointer-events-auto !pr-1.5">
           <Icon name="walk" solid className="h-5 w-5 shrink-0 text-link" />
@@ -2169,7 +2484,7 @@ export default function App() {
         <div className="hud-pill hud-held pointer-events-auto !pr-1.5">
           <Icon name={held.kind === "cup" ? "water" : held.kind === "leaflet" ? "leaflet" : "form"} solid className="h-5 w-5 shrink-0 text-link" />
           <span className="min-w-0 truncate">
-            {held.kind === "cup" ? `Water, ${held.sips} ${held.sips === 1 ? "sip" : "sips"} left` : held.kind === "leaflet" ? LEAFLETS.find((l) => l.id === leaflet)?.title[0] ?? "Leaflet" : `Slip for ₹${slip?.amount.toLocaleString("en-IN") ?? ""}`}
+            {held.kind === "cup" ? `${held.coffee ? "Coffee" : "Water"}, ${held.sips} ${held.sips === 1 ? "sip" : "sips"} left` : held.kind === "leaflet" ? LEAFLETS.find((l) => l.id === leaflet)?.title[0] ?? "Leaflet" : `Slip for ₹${slip?.amount.toLocaleString("en-IN") ?? ""}`}
           </span>
           <button className="btn btn-sm btn-go" title="Key F" onClick={() => G.current?.useHeld()}>{held.kind === "cup" ? "Drink" : "Read"}</button>
           {held.kind !== "slip" && <button className="icon-btn" aria-label="Put it away" title="Put it away" onClick={() => { setLeaflet(null); G.current?.held.putAway(); }}><Icon name="close" /></button>}
@@ -2234,9 +2549,10 @@ export default function App() {
               </div>
 
               {!access.simple && !docked && (
-                <div className="glass bar views absolute bottom-3 left-1/2 z-20 -translate-x-1/2" role="group" aria-label="View">
+                <div className="glass bar views absolute bottom-3 left-1/2 z-20 -translate-x-1/2" role="group" aria-label="View mode">
+                  <span className="flex items-center px-2.5 text-sm font-semibold text-ink-2" aria-hidden="true">View mode</span>
                   {VIEWS.map((v, i) => (
-                    <button key={v.mode} className={`tool ${mode === v.mode ? "is-on" : ""}`} aria-pressed={mode === v.mode} aria-label={v.label} title={`${v.label} (key ${i + 1})`} onClick={() => switchMode(v.mode)}>
+                    <button key={v.mode} className={`tool ${mode === v.mode ? "is-on" : ""}`} aria-pressed={mode === v.mode} aria-label={v.label} title={`${v.note} (key ${i + 1})`} onClick={() => switchMode(v.mode)}>
                       <Icon name={v.icon} solid={mode === v.mode} />
                       <span>{v.label}</span>
                     </button>
@@ -2280,19 +2596,19 @@ export default function App() {
             </button>
           )}
           {!compact && !access.simple && !docked && !chatOpen && mode !== "orbit" && mode !== "cinematic" && extra !== "map" && G.current && (
-            <MiniMap plans={G.current.plans} live={live} onOpen={() => openExtra("map")} />
+            <MiniMap plans={G.current.plans} city={G.current.city} live={live} onOpen={() => openExtra("map")} />
           )}
           {!compact && !isTouchDevice && showKeys && !docked && !chatOpen && !desk && (
             <div className={`glass pointer-events-none absolute left-3 z-20 flex h-12 items-center gap-4 ${access.simple ? "bottom-3" : "bottom-[164px]"} rounded-2xl px-3.5 text-sm text-ink-2`}>
-              <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
-              <span className="hidden items-center gap-1.5 lg:flex"><kbd>Shift</kbd> run</span>
-              <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> use</span>
-              <span className="hidden items-center gap-1.5 xl:flex"><kbd>H</kbd> wave</span>
+              <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {driving ? "drive" : "walk"}</span>
+              <span className="hidden items-center gap-1.5 lg:flex"><kbd>{driving ? "Space" : "Shift"}</kbd> {driving ? "brake" : "run"}</span>
+              <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> {driving ? "get out" : "use"}</span>
+              <span className="hidden items-center gap-1.5 xl:flex"><kbd>H</kbd> {driving ? "horn" : "wave"}</span>
             </div>
           )}
 
           {/* Touch joystick & actions */}
-          {showSticks && (mode === "fp" || mode === "tp") && (
+          {showSticks && (mode === "fp" || mode === "tp" || (mode === "orbit" && driving)) && (
             <>
               <div
                 ref={joyRef}
@@ -2324,7 +2640,13 @@ export default function App() {
               >
                 <div ref={knobRef} className="hud-knob h-12 w-12 rounded-full" />
               </div>
-              {!sheetOpen && (
+              {!sheetOpen && driving && (
+                <div className="hud-actions absolute z-20 flex items-end gap-3">
+                  <TouchAction icon="speaker" label="Horn" onPress={() => G.current?.honk()} />
+                  <TouchAction icon="brake" label="Brake" big onPress={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
+                </div>
+              )}
+              {!sheetOpen && !driving && (
                 <div className="hud-actions absolute z-20 flex items-end gap-3">
  <div className="flex flex-col items-center gap-3">
                     <TouchAction icon="wave" label="Wave" onPress={() => G.current?.wave()} />
@@ -2363,6 +2685,11 @@ export default function App() {
               onSky={(t) => setSkyTo(t, rain)}
               onRain={() => setSkyTo(sky, !rain)}
               onSound={toggleSound}
+              calls={settings.calls}
+              onCalls={() => {
+                settingsStore.set((s) => ({ ...s, calls: !s.calls || !sound }));
+                if (!sound) toggleSound();
+              }}
               company={company}
               onCompany={() => setCompany(!company)}
               onStartOver={() => {
@@ -2411,7 +2738,7 @@ export default function App() {
           {extra === "ai" && <AiPanel onClose={() => setExtra(null)} />}
           {extra === "me" && <AvatarPanel onClose={() => setExtra(null)} />}
           {extra === "map" && G.current && (
-            <BranchMap plans={G.current.plans} live={live} going={trip} note={mapNote} onPlace={(p: Place) => walkToPlace(p.id)} onSpot={walkToSpot} onStop={stopWalking} onClose={() => setExtra(null)} />
+            <BranchMap plans={G.current.plans} city={G.current.city} onPin={setPin} onGo={goPinned} live={live} driving={!!driving} going={trip} note={mapNote} onPlace={(p: Place) => walkToPlace(p.id)} onSpot={walkToSpot} onStop={stopWalking} onClose={() => setExtra(null)} />
           )}
           {extra === "talk" && talkTo && (
             <TalkPanel
@@ -2485,7 +2812,7 @@ export default function App() {
                 </div>
               )}
               <div className="grid gap-2">
-                {(panel.id === "water" || panel.id === "forms" || panel.id === "leaflets") && (
+                {(panel.id === "water" || panel.id === "coffee" || panel.id === "forms" || panel.id === "leaflets") && (
                   <button onClick={() => G.current?.use(panel.id as Thing)} className="btn btn-go">{THINGS[panel.id as Thing]}</button>
                 )}
                 {jobAt(panel.id) && (
@@ -2705,13 +3032,8 @@ export default function App() {
                     min={0.3}
                     max={2.5}
                     step={0.1}
-                    value={sensitivity}
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setSensitivity(v);
-                      sensitivityRef.current = v;
-                      if (G.current) G.current.sensitivity = v;
-                    }}
+                    value={settings.look}
+                    onChange={(e) => settingsStore.set((s) => ({ ...s, look: Number(e.target.value) }))}
                   />
                 </label>
                 <div className="flex items-center justify-between gap-2">
@@ -2888,7 +3210,12 @@ export default function App() {
             setAssetScale(v);
           }}
           onAnim={(id: string, index: number) => G.current?.assets.setAnimation(id, index)}
-          onCollide={(id: string) => G.current?.assets.toggleCollisions(id)}
+          onCollide={(id: string) => {
+            G.current?.assets.toggleCollisions(id);
+            setPlaced(G.current?.assets.summary ?? []);
+          }}
+          onDrive={(id: string) => G.current?.driveModel(id)}
+          onTurnRound={(id: string) => G.current?.assets.turnRound(id)}
           onRemove={(id: string) => {
             G.current?.assets.remove(id);
             setPlaced(G.current?.assets.summary ?? []);
@@ -2993,4 +3320,4 @@ function Tool({ icon, label, on, title, onClick }: { icon: IconName; label: stri
   );
 }
 
-const MODE_NAMES: Record<Mode, string> = { fp: "Walk", tp: "Avatar view", cinematic: "Cinema view", orbit: "Orbit view" };
+const MODE_NAMES: Record<Mode, string> = { fp: "POV view", tp: "Avatar view", cinematic: "Cinema view", orbit: "Orbit view" };

@@ -1,3 +1,7 @@
+import { clipKey, type Voice } from "./voices";
+
+const DEEP: readonly Voice[] = ["raj", "dev", "sunil", "guard", "man", "caller"];
+
 export class BranchAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -113,6 +117,52 @@ export class BranchAudio {
     this.setRain(this.raining);
   }
 
+  private motor: { a: OscillatorNode; b: OscillatorNode; tone: BiquadFilterNode; gain: GainNode } | null = null;
+  /** The engine of the car the visitor drives. `speed` in metres a second, or null when they got out. */
+  engine(speed: number | null, push = 0): void {
+    if (!this.ctx || !this.master) return;
+    const now = this.ctx.currentTime;
+    if (speed === null) {
+      if (this.motor) {
+        const { a, b, gain } = this.motor;
+        gain.gain.setTargetAtTime(0, now, 0.12);
+        a.stop(now + 0.7);
+        b.stop(now + 0.7);
+        this.motor = null;
+      }
+      return;
+    }
+    if (!this.motor) {
+      const a = this.ctx.createOscillator(), b = this.ctx.createOscillator();
+      const tone = this.ctx.createBiquadFilter(), gain = this.ctx.createGain();
+      a.type = "sawtooth";
+      b.type = "triangle";
+      tone.type = "lowpass";
+      gain.gain.value = 0;
+      a.connect(tone);
+      b.connect(tone);
+      tone.connect(gain);
+      gain.connect(this.master);
+      a.start();
+      b.start();
+      this.motor = { a, b, tone, gain };
+    }
+    // Four gears, so the note climbs and falls back as a car's does.
+    const v = Math.abs(speed), gear = v < 4 ? 0 : v < 8 ? 1 : v < 13 ? 2 : 3;
+    const [lo, hi] = [[0, 4], [4, 8], [8, 13], [13, 24]][gear];
+    const hz = 42 + ((v - lo) / (hi - lo)) * 34 + gear * 5;
+    this.motor.a.frequency.setTargetAtTime(hz, now, 0.09);
+    this.motor.b.frequency.setTargetAtTime(hz * 0.5, now, 0.09);
+    this.motor.tone.frequency.setTargetAtTime(190 + v * 16 + push * 160, now, 0.1);
+    this.motor.gain.gain.setTargetAtTime(0.045 + push * 0.035 + v * 0.0012, now, 0.1);
+  }
+
+  /** The horn of the visitor's own car. */
+  honk(): void {
+    this.beep(415, 0.42, 0.09, "square");
+    this.beep(523, 0.42, 0.07, "square");
+  }
+
   /** A short, distant car horn. */
   horn(): void {
     this.beep(392, 0.28, 0.035, "square");
@@ -200,7 +250,79 @@ export class BranchAudio {
     src.start(t);
   }
 
+  /** Seconds of every recorded line, by its short name. */
+  private clips: Record<string, number> = {};
+  private readonly heard = new Map<string, AudioBuffer>();
+  private talking: AudioBufferSourceNode | null = null;
+  private calling: AudioBufferSourceNode | null = null;
+  /** Counts up with every line, so one that arrives late is dropped. */
+  private turn = 0;
+  private busyUntil = 0;
+  /** Announcements over the loudspeakers can be switched off on their own. */
+  announcements = true;
+
+  /** Which lines were recorded. Without this list the voice of the device is used. */
+  async loadVoices(): Promise<void> {
+    try {
+      const r = await fetch(new URL("./voice/list.json", document.baseURI).href);
+      if (r.ok) this.clips = await r.json();
+    } catch {
+      /* offline before the first visit: the device's own voice still works */
+    }
+  }
+
+  private async clip(key: string): Promise<AudioBuffer> {
+    const known = this.heard.get(key);
+    if (known) return known;
+    const r = await fetch(new URL(`./voice/${key}.mp3`, document.baseURI).href);
+    if (!r.ok) throw new Error(`voice ${r.status}`);
+    const buf = await this.ctx!.decodeAudioData(await r.arrayBuffer());
+    if (this.heard.size > 24) this.heard.delete(this.heard.keys().next().value!);
+    this.heard.set(key, buf);
+    return buf;
+  }
+
+  private play(buf: AudioBuffer, gain: number, hall: boolean): AudioBufferSourceNode {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    if (hall) {
+      // Ceiling loudspeakers: no deep notes, and the hall answers a moment later.
+      const thin = ctx.createBiquadFilter();
+      thin.type = "highpass";
+      thin.frequency.value = 320;
+      const late = ctx.createDelay(0.4);
+      late.delayTime.value = 0.085;
+      const echo = ctx.createGain();
+      echo.gain.value = 0.22;
+      src.connect(thin);
+      thin.connect(g);
+      thin.connect(late);
+      late.connect(echo);
+      echo.connect(g);
+      echo.connect(late);
+    } else src.connect(g);
+    g.connect(this.master!);
+    src.start();
+    return src;
+  }
+
+  private static end(src: AudioBufferSourceNode | null): null {
+    try {
+      src?.stop();
+    } catch {
+      /* it has already ended */
+    }
+    return null;
+  }
+
   stopSpeech(): void {
+    this.turn++;
+    this.busyUntil = 0;
+    this.talking = BranchAudio.end(this.talking);
+    this.calling = BranchAudio.end(this.calling);
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -211,36 +333,73 @@ export class BranchAudio {
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */
   onLine: ((text: string, seconds: number) => void) | null = null;
 
-  speak(text: string, lang = "en-IN", pitch = 1.06): number {
-    const dur = Math.min(13, 2.6 + text.length * 0.048);
+  /** Says a line and returns how long it takes. Fixed lines were recorded; the device reads the others. */
+  speak(text: string, lang = "en-IN", voice: Voice = "riya"): number {
+    const key = clipKey(voice, lang.slice(0, 2), text);
+    const secs = this.clips[key];
+    const dur = secs ? secs + 0.25 : Math.min(13, 2.6 + text.length * 0.048);
     this.onLine?.(text, dur);
     if (!this.enabled) return dur;
-    try {
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        const voices = window.speechSynthesis.getVoices();
-        const pick = (tag: string) => voices.find((v) => v.lang.replace("_", "-").toLowerCase().startsWith(tag));
-        // Few devices have a Marathi voice. Hindi shares the script and reads it well enough.
-        const base = lang.slice(0, 2);
-        const voice = pick(lang.toLowerCase()) ?? pick(base) ?? (base === "mr" ? pick("hi") : undefined);
-        u.lang = voice?.lang ?? lang;
-        if (voice) u.voice = voice;
-        u.rate = base === "en" ? 1.05 : 0.95;
-        u.pitch = pitch;
-        u.volume = 0.92;
-        window.speechSynthesis.speak(u);
-      }
-    } catch {
-      /* speech unavailable — lip sync still animates via duration */
+    this.stopSpeech();
+    this.busyUntil = performance.now() + dur * 1000;
+    if (!secs || !this.ctx) {
+      this.device(text, lang, voice);
+      return dur;
     }
+    const turn = this.turn;
+    this.clip(key).then(
+      (buf) => {
+        if (turn === this.turn && this.enabled) this.talking = this.play(buf, 2, false);
+      },
+      () => {
+        if (turn === this.turn && this.enabled) this.device(text, lang, voice);
+      }
+    );
     return dur;
   }
 
+  /** The voice that the phone or computer brings along. */
+  private device(text: string, lang: string, voice: Voice): void {
+    try {
+      if (!("speechSynthesis" in window)) return;
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const base = lang.slice(0, 2);
+      const all = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base) || (base === "mr" && v.lang.toLowerCase().startsWith("hi")));
+      // Newer voices sound far more natural, and they say so in their names.
+      const score = (v: SpeechSynthesisVoice): number =>
+        (/natural|neural|premium|enhanced|online/i.test(v.name) ? 4 : /google|siri/i.test(v.name) ? 2 : 0) + (v.lang.replace("_", "-").toLowerCase() === lang.toLowerCase() ? 3 : 0) + (v.lang.toLowerCase().startsWith(base) ? 2 : 0);
+      const best = all.sort((a, b) => score(b) - score(a))[0];
+      u.lang = best?.lang ?? lang;
+      if (best) u.voice = best;
+      u.rate = 1;
+      u.pitch = DEEP.includes(voice) ? 0.85 : 1.03;
+      window.speechSynthesis.speak(u);
+    } catch {
+      /* speech unavailable: the lips and the caption still follow the time */
+    }
+  }
+
+  /** Over the loudspeakers. It never talks over someone who is speaking to the visitor. */
   announce(text: string): void {
-    if (!this.enabled) return;
+    if (!this.enabled || !this.announcements || performance.now() < this.busyUntil) return;
     this.beep(660, 0.14, 0.1);
     setTimeout(() => this.beep(660, 0.14, 0.1), 240);
-    setTimeout(() => this.speak(text), 600);
+    const key = clipKey("speaker", "en", text);
+    const secs = this.clips[key];
+    this.onLine?.(text, secs ?? 5);
+    if (!secs) {
+      setTimeout(() => this.device(text, "en-IN", "speaker"), 600);
+      return;
+    }
+    void this.clip(key).then(
+      (buf) =>
+        setTimeout(() => {
+          if (!this.enabled || !this.announcements || performance.now() < this.busyUntil) return;
+          this.calling = BranchAudio.end(this.calling);
+          this.calling = this.play(buf, 1.25, true);
+        }, 600),
+      () => undefined
+    );
   }
 }

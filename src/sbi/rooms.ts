@@ -36,6 +36,16 @@ export function shadeRooms(): void {
   THREE.ShaderChunk.lights_fragment_end += SHADE;
   // The spotlights that wash the front of the building stop at its walls.
   const spot = "getSpotLightInfo( spotLight, geometryPosition, directLight );";
+  // Sunlight on the hall floor is far brighter than the lamps, as in a real room.
+  const sun = "getDirectionalLightInfo( directionalLight, directLight );";
+  THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+    sun,
+    `${sun}
+    {
+      vec3 ip = cameraPosition + (vec4(geometryPosition, 0.0)*viewMatrix).xyz;
+      if ( abs( ip.x ) < 19.9 && ip.z > -13.9 && ip.z < 11.75 && ip.y < 8.9 ) directLight.color *= 2.4;
+    }`
+  );
   THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
     spot,
     `${spot}

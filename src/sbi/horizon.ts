@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { FarTrees, PALM, type FarTree } from "./farTrees";
 import { LEAN } from "./lean";
 import { palmBark, palmGeometry } from "./palms";
+import { Planes } from "./planes";
+import { LIMIT, onRoad } from "./roads";
 import type { TreeSpot } from "./street";
 import type { Collider } from "./types";
 
@@ -71,6 +73,9 @@ export class Horizon {
   readonly group = new THREE.Group();
   /** The parts near the campus that a visitor can bump into. */
   readonly colliders: Collider[] = [];
+  /** Footprints of the town, for the map: x, z, width, depth. */
+  readonly buildings: [number, number, number, number][] = [];
+  readonly planes = new Planes();
   private readonly u = {
     uTime: { value: 0 },
     uSun: { value: new THREE.Vector3(0, 1, 0) },
@@ -98,6 +103,8 @@ export class Horizon {
 
   constructor(private readonly groundY: number, grass: THREE.Texture | null) {
     this.group.name = "horizon";
+    this.group.add(this.planes.group);
+    this.own.push(this.planes);
     this.addSky();
     this.addLand(grass);
     this.addSea();
@@ -111,6 +118,7 @@ export class Horizon {
   /** Applies a time of day and returns what the scene's own fog and sun should use. */
   set(time: SkyTime, rain: boolean): HorizonLook {
     const base = LOOKS[time];
+    this.planes.setTime(time, rain);
     const wet = LOOKS.rain;
     const k = rain ? (time === "night" ? 0.25 : 0.85) : 0;
     const mix = (a: number, b: number, out: THREE.Vector3) => srgb(a, out).lerp(srgb(b), k);
@@ -140,7 +148,13 @@ export class Horizon {
     return { haze: new THREE.Color().setRGB(h.x, h.y, h.z, THREE.SRGBColorSpace), fogDensity: u.uFog.value, sun: new THREE.Vector3(...base.sun) };
   }
 
+  /** Moves the sun in the sky, during the day. */
+  sunAt(p: THREE.Vector3): void {
+    this.u.uSun.value.copy(p).normalize();
+  }
+
   update(t: number, eye: THREE.Vector3): void {
+    this.planes.update(Math.min(0.1, Math.max(0, t - this.u.uTime.value)), t, eye);
     this.u.uTime.value = t;
     this.rainU.uEye.value.copy(eye);
   }
@@ -264,8 +278,11 @@ float band(float d, float w, float px){ return 1.0-smoothstep(w-px, w+px, abs(d)
   vec2 cell = abs(fract(w/62.0+0.5)-0.5)*62.0; float street = max(band(cell.x,4.2,px), band(cell.y,4.2,px));
   float park = smoothstep(0.52,0.62,vnoise(floor(w/62.0+0.5)*0.73+3.0));
   vec3 plot = mix(vec3(0.33,0.31,0.28)*(0.75+0.5*vnoise(w*0.11)), lawn*0.9, park);
-  float far = smoothstep(420.0,1500.0,rr);
+  float cd = distance(w, cameraPosition.xz);
+  float far = smoothstep(420.0,1500.0,cd);
   vec3 town = mix(plot, vec3(0.105,0.11,0.12), street*(1.0-far*0.8));
+  float lane = max(band(cell.x,0.07,px)*step(0.5,fract(w.y/6.2))*step(9.0,cell.y), band(cell.y,0.07,px)*step(0.5,fract(w.x/6.2))*step(9.0,cell.x));
+  town = mix(town, vec3(0.6,0.6,0.58), lane*(1.0-smoothstep(50.0,170.0,cd)));
   town = mix(town, vec3(0.17,0.21,0.15)*(0.8+0.5*vnoise(w*0.004)), far*0.75);
   vec3 g = mix(lawn, town, smoothstep(0.0,14.0,max(abs(w.x)-86.0, abs(w.y-2.0)-82.0)));
   // The two avenues run on to the horizon
@@ -277,7 +294,7 @@ float band(float d, float w, float px){ return 1.0-smoothstep(w-px, w+px, abs(d)
   float eastOnly = step(0.0,w.x);
   g = mix(g, pave, ex*max(band(roadS,11.0,px), band(roadN,10.0,px)*eastOnly)*max(eastOnly,land));
   g = mix(g, tar, ex*max(band(roadS,7.0,px), band(roadN,6.0,px)*eastOnly)*max(eastOnly,land));
-  float dash = mix(step(0.53,fract(w.x/6.0+0.267)), 0.4, smoothstep(70.0,150.0,rr))*ex*eastOnly*(1.0-smoothstep(120.0,420.0,rr));
+  float dash = mix(step(0.53,fract(w.x/6.0+0.267)), 0.4, smoothstep(70.0,150.0,cd))*ex*eastOnly*(1.0-smoothstep(120.0,420.0,cd));
   g = mix(g, vec3(0.78,0.6,0.13), band(roadS,0.09,px)*dash);
   // Promenade, then sand down to the water
   g = mix(g, vec3(0.55,0.51,0.45)*(0.92+0.12*step(0.5,fract(w.y/1.6)))*(0.94+0.1*step(0.5,fract(sd/1.6))), band(sd-17.0,5.0,px));
@@ -470,6 +487,8 @@ void main(){
     const paint = [0xd6cfc2, 0xb9b4aa, 0xc7bba6, 0xa8adb3, 0xdcd8d0, 0xb59c86, 0xc9d0d4, 0x9aa7b2].map((h) => new THREE.Color(h));
     const m = new THREE.Matrix4();
     spots.forEach((s, i) => {
+      this.block(s.x - s.w / 2, s.x + s.w / 2, s.z - s.d / 2, s.z + s.d / 2, s.h, "building");
+      this.buildings.push([s.x, s.z, s.w, s.d]);
       m.makeScale(s.w, s.h, s.d).setPosition(s.x, this.groundY - drop(s.x, s.z) - 0.4, s.z);
       mesh.setMatrixAt(i, m);
       mesh.setColorAt(i, paint[Math.floor(s.c * paint.length)]);
@@ -481,8 +500,9 @@ void main(){
 
   /** Makes something solid, when it stands where a visitor can walk. */
   private block(x0: number, x1: number, z0: number, z1: number, h: number, label: string): void {
-    if (x1 < -88 || x0 > 60 || z1 < -44 || z0 > 80) return;
-    this.colliders.push({ min: new THREE.Vector3(x0, this.groundY - 0.3, z0), max: new THREE.Vector3(x1, this.groundY + h, z1), enabled: true, label });
+    if (Math.min(Math.abs(x0), Math.abs(x1)) > LIMIT + 20 || Math.min(Math.abs(z0), Math.abs(z1)) > LIMIT + 20) return;
+    const y = this.groundY - drop((x0 + x1) / 2, (z0 + z1) / 2);
+    this.colliders.push({ min: new THREE.Vector3(x0, y - 0.3, z0), max: new THREE.Vector3(x1, y + h, z1), enabled: true, label });
   }
 
   // ---------------- Sea bridge ----------------
@@ -506,7 +526,7 @@ void main(){
       put(tar, mid, y - 0.035, Z, len + 0.2, 0.05, 14, -tilt);
       for (const s of [-1, 1]) {
         put(deck, mid, y + 0.42, Z + s * 7.5, len + 0.2, 0.9, 0.3, -tilt);
-        if (x > -90) this.block(mid - len / 2, mid + len / 2, Z + s * 7.5 - 0.16, Z + s * 7.5 + 0.16, 1.1, "bridge parapet");
+        this.block(mid - len / 2, mid + len / 2, Z + s * 7.5 - 0.16, Z + s * 7.5 + 0.16, 1.1, "bridge parapet");
         if (x > -700) for (let k = 0; k < len; k += 6) put(line, x - k - 1.5, y + 0.02, Z + s * 0.0, 2.8, 0.02, s > 0 ? 0.16 : 0.001);
       }
       if (x < -112) for (const s of [-1, 1]) put(deck, mid, y - 14, Z + s * 4.4, 2.2, 26, 2.2);
@@ -570,13 +590,15 @@ void main(){
       const z = Math.sin(a) * d;
       if (x < shoreX(z) + 34 || (Math.abs(z - 33) < 14 && x > 0) || (Math.abs(z + 30) < 13 && x > 0)) continue;
       const near = Math.max(Math.abs(x) - 82, Math.abs(z - 2) - 78);
-      if (near > 6) trees.push([x, z, 1.8 + r() * 1.8]);
+      const size = 1.8 + r() * 1.8;
+      if (near > 6 && ![[0, 0], [2, 2], [-2, -2], [2, -2], [-2, 2]].some(([a, b]) => onRoad(x + a, z + b))) trees.push([x, z, size]);
     }
     // The nearest ones are the same 3D trees as in the grounds, and the rest are pictures of those.
     for (const [x, z, size] of trees) {
       const near = Math.hypot(Math.max(0, x - 58, -86 - x), Math.max(0, z - 78, -42 - z));
       const y = this.groundY - drop(x, z);
       const s = size * 0.5;
+      this.block(x - 0.22, x + 0.22, z - 0.22, z + 0.22, 3, "tree");
       if (near < (LEAN ? 30 : 46)) this.nearTrees.push({ x, y, z, s });
       else far.push({ x, y, z, s, kind: Math.floor(r() * PALM) });
     }

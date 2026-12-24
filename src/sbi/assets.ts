@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { groundAt } from "./roads";
 import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import type { Vehicle } from "./drive";
 import type { Collider } from "./types";
 import type { World } from "./world";
 
@@ -14,6 +16,8 @@ export interface PlacedAsset {
   active: number;
   collider: Collider | null;
   collisions: boolean;
+  /** Set once it has been driven. */
+  vehicle?: Vehicle;
   triangles: number;
   textureBytes: number;
 }
@@ -26,6 +30,7 @@ export interface AssetSummary {
   animations: string[];
   active: number;
   collisions: boolean;
+  driven: boolean;
 }
 
 /** Formats Three.js accepts for a locally chosen model file. */
@@ -96,6 +101,7 @@ export class AssetManager {
       animations: a.actions.map((x) => x.getClip().name),
       active: a.active,
       collisions: a.collisions,
+      driven: !!a.vehicle,
     }));
   }
 
@@ -251,10 +257,9 @@ export class AssetManager {
   }
 
   private groundNear(): number {
-    // Interior floors sit at 0 and 5.1; the street is lower again.
-    const y = this.camera.position.y;
-    if (y > 2.55) return 5.1;
-    return y < -0.2 ? this.world.baseGround : 0;
+    const p = this.camera.position;
+    const inside = (Math.abs(p.x) < 20 && p.z > -14 && p.z < 12) || (Math.abs(p.x) < 7.5 && p.z >= 12 && p.z < 14.2);
+    return !inside ? groundAt(p.x, p.z) : p.y > 4.9 ? 5.1 : 0;
   }
 
   select(id: string | null): void {
@@ -300,10 +305,10 @@ export class AssetManager {
     const clamped = THREE.MathUtils.clamp(scale, 0.05, 40);
     const before = asset.root.scale.x;
     if (before === clamped) return;
+    // Keep the object resting where it stands while it grows or shrinks.
+    const foot = new THREE.Box3().setFromObject(asset.root).min.y;
     asset.root.scale.setScalar(clamped);
-    // Keep the object resting on the floor while it grows or shrinks.
-    const box = new THREE.Box3().setFromObject(asset.root);
-    asset.root.position.y += -box.min.y;
+    asset.root.position.y += foot - new THREE.Box3().setFromObject(asset.root).min.y;
     this.syncCollider(asset);
   }
 
@@ -364,6 +369,55 @@ export class AssetManager {
     }
     const c = asset.collider!;
     this.world.nav.blockBox(c.min.x, c.min.z, c.max.x, c.max.z, c.min.y);
+  }
+
+  /**
+   * Makes a model a car that can be driven. Its longer side is its length, and the front is
+   * +z (or +x), as most models have it. `turnRound` swaps front and back.
+   */
+  vehicle(id: string): Vehicle | null {
+    const asset = this.assets.find((a) => a.id === id);
+    if (!asset) return null;
+    if (asset.vehicle) return asset.vehicle;
+    const { root } = asset;
+    const yaw = root.rotation.y;
+    root.rotation.set(0, 0, 0);
+    let box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const long = Math.max(size.x, size.z);
+    if (long < 2.4 || long > 8) root.scale.multiplyScalar(4.2 / Math.max(0.01, long));
+    root.updateMatrixWorld(true);
+    box = new THREE.Box3().setFromObject(root);
+    // The car turns around its middle, wherever the model has its origin.
+    const mid = box.getCenter(new THREE.Vector3()).sub(root.position).divideScalar(root.scale.x);
+    for (const child of root.children) {
+      child.position.x -= mid.x;
+      child.position.z -= mid.z;
+    }
+    box.getSize(size);
+    root.position.x += mid.x * root.scale.x;
+    root.position.z += mid.z * root.scale.x;
+    if (!asset.collisions) this.toggleCollisions(id);
+    const sideways = size.x > size.z;
+    asset.vehicle = {
+      name: asset.name, root, half: Math.max(size.x, size.z) / 2, side: Math.max(0.5, Math.min(size.x, size.z) / 2),
+      turn: sideways ? Math.PI / 2 : 0, lift: box.min.y - root.position.y, paint: 0x7c8794, body: asset.collider!, own: false,
+    };
+    root.rotation.y = yaw;
+    this.select(null);
+    return asset.vehicle;
+  }
+
+  /** Models that have been driven, which can be got into again. */
+  get vehicles(): Vehicle[] {
+    return this.assets.flatMap((a) => (a.vehicle ? [a.vehicle] : []));
+  }
+
+  /** The other end is the front. */
+  turnRound(id: string): void {
+    const v = this.assets.find((a) => a.id === id)?.vehicle;
+    if (!v) return;
+    v.turn = Math.atan2(Math.sin(v.turn + Math.PI), Math.cos(v.turn + Math.PI));
   }
 
   remove(id: string): void {

@@ -10,7 +10,7 @@ const WHO: Record<NPC["role"], Line> = {
   pedestrian: ["Passer-by", "राहगीर", "वाटसरू"],
 };
 
-const LINES: Record<NPC["role"], Line[]> = {
+export const LINES: Record<NPC["role"], Line[]> = {
   staff: [
     ["Namaste. Please take a token, and we will help you.", "नमस्ते। कृपया टोकन लें, हम आपकी मदद करेंगे।", "नमस्कार. कृपया टोकन घ्या, आम्ही तुम्हाला मदत करू."],
     ["Please have a seat while we check this.", "कृपया बैठिए, तब तक हम यह देखते हैं।", "कृपया बसा, तोपर्यंत आम्ही हे तपासतो."],
@@ -41,7 +41,7 @@ export function hello(role: NPC["role"], lang: Lang): string {
   return `${say(lang, WHO[role])}: ${say(lang, all[turn++ % all.length])}`;
 }
 
-const WAIT: Partial<Record<Waiting, Line>> = {
+export const WAIT: Partial<Record<Waiting, Line>> = {
   washroom: ["I will wait for you out here.", "मैं यहीं बाहर आपका इंतज़ार करूँगी।", "मी इथेच बाहेर तुमची वाट पाहते."],
   private: ["I will wait by the door.", "मैं दरवाज़े के पास इंतज़ार करूँगी।", "मी दाराजवळ थांबते."],
   stairs: ["I will take the lift and meet you there.", "मैं लिफ़्ट से आकर आपसे वहीं मिलूँगी।", "मी लिफ्टने येऊन तुम्हाला तिथेच भेटते."],
@@ -52,7 +52,7 @@ export const waitLine = (why: Waiting, lang: Lang): string | null => (WAIT[why] 
 const STAY = /\b(stop|don'?t|do not|quit) (follow|walk(ing)? (with|behind)|com(e|ing) with)|\b(stay|wait) (here|there|at the (entrance|door))|leave me( alone)?$|let me (walk|look around) alone|पीछे (मत|न)|साथ मत|यहीं (रुक|रुको|ठहर)|अकेल[ाे] (छोड़|घूम)|पाठलाग|मागे (येऊ )?नको|इथेच थांब|एकट(ा|ी|े) (फिर|सोड)|\byahin ruk|\bpeeche mat|\bithech thamb/i;
 const COME = /\b(follow me|(come|walk) (along )?with me|come (here|along|back)|join me)\b|मेरे साथ (चल|आ)|साथ (चलो|चलिए|आओ|आइए)|इधर आ(ओ|इए)|माझ्या ?सोबत|माझ्याबरोबर|सोबत (चल|ये)|इकडे ये|\bmere saath|\bmajhya ?(sobat|barobar)/i;
 
-const REPLY: Record<"stay" | "come", Line> = {
+export const REPLY: Record<"stay" | "come", Line> = {
   stay: ["All right. I will be near the entrance. Say \"come with me\" when you want me again.", "ठीक है। मैं प्रवेश द्वार के पास रहूँगी। ज़रूरत हो तो \"मेरे साथ चलो\" कहिए।", "ठीक आहे. मी प्रवेशद्वाराजवळ असेन. गरज वाटली तर \"माझ्यासोबत ये\" असे सांगा."],
   come: ["Coming! I will walk with you.", "आ रही हूँ! मैं आपके साथ चलूँगी।", "येते! मी तुमच्यासोबत चालते."],
 };

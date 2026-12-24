@@ -1,9 +1,14 @@
 import * as THREE from "three";
+import { stayOnLand } from "./roads";
 import type { Collider } from "./types";
+
+const WIDE = 62;
 
 export class SpatialHash {
   private cells = new Map<string, Collider[]>();
   private cellSize: number;
+  /** Buildings of the town, in cells of their own size. */
+  private wide = new Map<string, Collider[]>();
   dynamic: Collider[] = [];
 
   constructor(cellSize = 4) {
@@ -19,7 +24,9 @@ export class SpatialHash {
       this.dynamic.push(c);
       return;
     }
-    const cs = this.cellSize;
+    const big = c.max.x - c.min.x > 12 && c.max.z - c.min.z > 12 && (Math.abs(c.min.x) > 70 || Math.abs(c.min.z) > 70);
+    const cells = big ? this.wide : this.cells;
+    const cs = big ? WIDE : this.cellSize;
     const x0 = Math.floor(c.min.x / cs);
     const x1 = Math.floor(c.max.x / cs);
     const z0 = Math.floor(c.min.z / cs);
@@ -27,10 +34,10 @@ export class SpatialHash {
     for (let ix = x0; ix <= x1; ix++)
       for (let iz = z0; iz <= z1; iz++) {
         const k = this.key(ix, iz);
-        let arr = this.cells.get(k);
+        let arr = cells.get(k);
         if (!arr) {
           arr = [];
-          this.cells.set(k, arr);
+          cells.set(k, arr);
         }
         arr.push(c);
       }
@@ -38,6 +45,7 @@ export class SpatialHash {
 
   build(colliders: Collider[]): void {
     this.cells.clear();
+    this.wide.clear();
     this.dynamic.length = 0;
     for (const c of colliders) this.insert(c);
   }
@@ -75,6 +83,12 @@ export class SpatialHash {
         const arr = this.cells.get(this.key(ix, iz));
         if (arr) for (const c of arr) out.add(c);
       }
+    if (minX < -70 || maxX > 70 || minZ < -70 || maxZ > 70)
+      for (let ix = Math.floor(minX / WIDE); ix <= Math.floor(maxX / WIDE); ix++)
+        for (let iz = Math.floor(minZ / WIDE); iz <= Math.floor(maxZ / WIDE); iz++) {
+          const arr = this.wide.get(this.key(ix, iz));
+          if (arr) for (const c of arr) out.add(c);
+        }
     for (const c of this.dynamic) {
       if (c.max.x >= minX && c.min.x <= maxX && c.max.z >= minZ && c.min.z <= maxZ) out.add(c);
     }
@@ -258,8 +272,7 @@ export function moveBody(
   }
 
   // Keep within campus world bounds
-  b.pos.x = Math.max(-86, Math.min(58, b.pos.x));
-  b.pos.z = Math.max(-42, Math.min(78, b.pos.z));
+  stayOnLand(b.pos);
   void baseGround;
 }
 

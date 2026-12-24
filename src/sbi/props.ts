@@ -517,16 +517,47 @@ export function brochureRack(env: PropEnv, x: number, y: number, z: number, rotY
   aoUnder(env, x, y, z, rotY, 0.95, 0.75);
 }
 
+/** A long leaf that rises and bends over, drawn from both sides. Grows along +y and leans to +z. */
+function leaf(len: number, wide: number, bend: number): THREE.BufferGeometry {
+  const N = 6;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  let y = 0, z = 0;
+  for (let i = 0; i <= N; i++) {
+    const k = i / N;
+    const a = 0.12 + bend * k * k;
+    if (i) {
+      y += (Math.cos(a) * len) / N;
+      z += (Math.sin(a) * len) / N;
+    }
+    const half = wide * Math.sin(Math.PI * Math.min(1, 0.14 + k * 0.86)) ** 0.8 * (i === N ? 0 : 1);
+    // The middle lies a little lower, so light catches one half of the leaf
+    pos.push(-half, y + half * 0.25, z, 0, y, z + 0.004, half, y + half * 0.25, z);
+    uv.push(0, k, 0.5, k, 1, k);
+  }
+  for (let i = 0; i < N; i++)
+    for (const s of [0, 1]) {
+      const p = i * 3 + s, q = p + 3;
+      idx.push(p, p + 1, q, p + 1, q + 1, q);
+    }
+  const n = pos.length / 3;
+  for (let i = 0, e = idx.length; i < e; i += 3) idx.push(idx[i] + n, idx[i + 2] + n, idx[i + 1] + n);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...pos, ...pos], 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute([...uv, ...uv], 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 export function planter(env: PropEnv, x: number, y: number, z: number, group = "GF", scale = 1): void {
   const m = env.mats.mats;
   const p = new Placer(env, x, y, z, 0, group);
   p.cyl(m.whiteMatte, 0.27 * scale, 0.2 * scale, 0.54 * scale, 0, 0.27 * scale, 0, 0, 0, 0, 18);
   p.cyl(m.soil, 0.25 * scale, 0.25 * scale, 0.03, 0, 0.52 * scale, 0, 0, 0, 0, 14);
-  p.cyl(m.trunk, 0.02, 0.03, 0.55 * scale, 0, 0.78 * scale, 0);
-  for (let i = 0; i < 11; i++) {
-    const a = (i * Math.PI * 2) / 11;
-    const lean = 0.45 + (i % 3) * 0.2;
-    p.part(new THREE.ConeGeometry(0.11 * scale, 0.85 * scale, 6), m.greenPaint, Math.cos(a) * 0.18 * scale, 0.98 * scale, Math.sin(a) * 0.18 * scale, Math.sin(a) * lean, 0, -Math.cos(a) * lean);
+  for (let i = 0; i < 15; i++) {
+    const a = i * 2.4;
+    const ring = i / 15;
+    p.part(leaf((0.62 + (1 - ring) * 0.5) * scale, 0.05 * scale, 0.5 + ring * 1.5), i % 3 ? m.leafDark : m.leafLight, Math.sin(a) * 0.07 * scale, 0.5 * scale, Math.cos(a) * 0.07 * scale, 0, a, 0);
   }
   placeCollider(env, x, y, z, 0, 0.56 * scale, 0.56 * scale, 1.35 * scale, "potted plant");
   aoUnder(env, x, y, z, 0, 1.1 * scale, 1.1 * scale);
@@ -630,4 +661,10 @@ export function grabBars(env: PropEnv, x: number, y: number, z: number, rotY: nu
   for (const bx of [-0.33, 0.36]) {
     p.box(m.chrome, 0.04, 0.04, 0.08, bx, bx === 0.36 ? 1.3 : 0.85, 0.04);
   }
+}
+
+/** A sign on a wall at (wx, wz) whose front looks along (nx, nz). */
+export function flushSignOn(env: PropEnv, w: number, h: number, mat: M, wx: number, wy: number, wz: number, nx: number, nz: number, group: string, backingMat?: M): void {
+  const l = Math.hypot(nx, nz) || 1;
+  wallSign(env, w, h, mat, wx + (nx / l) * 0.044, wy, wz + (nz / l) * 0.044, Math.atan2(nx / l, nz / l), group, backingMat);
 }

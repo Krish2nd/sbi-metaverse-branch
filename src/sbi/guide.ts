@@ -1,3 +1,4 @@
+import { ARRIVED } from "./voices";
 import * as THREE from "three";
 import { FACE, loadFace } from "./face";
 import type { World } from "./world";
@@ -134,7 +135,7 @@ export class Guide {
     this.mode = "follow";
     this.greetWaveTimer = 3.5;
     this.say(
-      "Namaste! Welcome to the SBI flagship branch. I'm Riya, your AI guide — I'm here to walk with you and answer questions. Tap 'Start Tour' for a full guided visit of both floors, or ask me anything!"
+      "Namaste! I am Riya, your guide. I will walk with you and answer your questions. Start the tour to see both floors, or simply ask me anything."
     );
   }
 
@@ -198,7 +199,7 @@ export class Guide {
     };
   }
 
-  escortTo(targetStand: THREE.Vector3, lookAt: THREE.Vector3 | null, title: string): void {
+  escortTo(targetStand: THREE.Vector3, lookAt: THREE.Vector3 | null): void {
     this.mode = "escort";
     this.walksAlong = true;
     this.escortGoal.copy(targetStand);
@@ -215,7 +216,7 @@ export class Guide {
       this.mode = "follow";
       if (!indoors(targetStand)) this.outing = { at: targetStand.clone(), left: 40 };
       this.pointTimer = 3.0;
-      this.say(`We have arrived at the ${title}. Feel free to explore it or click on it to interact!`);
+      this.say(ARRIVED);
     };
   }
 
@@ -655,8 +656,6 @@ export class Guide {
   answer(q: string, playerPos?: THREE.Vector3): { text: string; hotspotId?: string } {
     const s = q.toLowerCase().trim();
     const has = (...words: string[]) => words.some((w) => s.includes(w));
-    const floorHint = playerPos ? (playerPos.y > 2.5 ? " You're currently on the First Floor (1F)." : playerPos.y < -0.1 ? " You're outside near the forecourt." : " You're on the Ground Floor banking hall.") : "";
-    const contextLead = this.lastTopic ? "Continuing from our chat — " : "";
 
     let text = "";
     let hotspotId: string | undefined;
@@ -673,7 +672,7 @@ export class Guide {
     const wantsTour = s === "tour" || s.includes("guided tour") || s.includes("start tour") || s.includes("begin tour") || s.includes("walkthrough") || s.includes("full tour");
     if (wantsTour) {
       this.startTour();
-      return { text: "Starting our full guided tour now! Follow me — we'll cover both floors, including a lift ride up." };
+      return { text: "Let us start. Walk with me, we will see both floors." };
     }
 
     const escortMap: [string[], string][] = [
@@ -697,7 +696,7 @@ export class Guide {
           const h = this.world.hotspots.find((x) => x.id === hid);
           if (h) {
             if (h.area) this.world.grant(h.area);
-            this.escortTo(h.stand, h.look, h.title);
+            this.escortTo(h.stand, h.look);
             return { text: `Of course — follow me! I'll walk you to the ${h.title}${Math.abs(h.floorY - this.pos.y) > 2 ? " (we'll ride a lift up if needed)" : ""}.` };
           }
         }
@@ -705,111 +704,111 @@ export class Guide {
     }
 
     if (has("atm", "cash withdraw", "withdraw cash", "balance enquiry", "cardless")) {
-      text = "We have two ATMs in the 24×7 glass self-banking suite in the south-east corner of Ground Floor — reachable from the street 24×7 through its own glass door or from inside the hall. You can withdraw by card, cardless OTP, or UPI QR. Here it uses a practice account, so you can try it safely." + floorHint;
+      text = "The cash machines are in the glass room at the front right corner, open day and night. You can go in from the hall or from the street. They use pretend money here, so you can practise safely.";
       hotspotId = "atm1";
       topic = "ATM services";
     } else if (has("cdm", "cash deposit machine", "deposit cash", "deposit money", "cash deposit")) {
-      text = "Use the Cash Deposit Machine (CDM) inside the 24×7 ATM lobby (Ground Floor, south-east corner). Deposit by debit card or by entering your account number — notes are counted instantly and credited on the spot. Teller Counter 2 also takes counter deposits during branch hours.";
+      text = "Use the deposit machine in the ATM room at the front right corner. It takes notes by card or by account number and counts them at once. Counter two takes deposits as well.";
       hotspotId = "cdm";
       topic = "Cash deposits";
     } else if (has("cheque", "cheque book", "demand draft", "dd ")) {
-      text = "For cheque deposits, use the Cheque Drop Box inside the 24×7 ATM lobby — available 24×7 for crossed cheques payable to SBI accounts. Cheques clear via CTS on working days. For a new cheque book, use a Digital Kiosk or Counter 3 (non-cash).";
+      text = "Drop your cheque in the box in the ATM room, at any hour. Write your account number on the back. For a new cheque book, use a kiosk or go to counter three.";
       hotspotId = "cheque";
       topic = "Cheques & demand drafts";
     } else if (has("token", "queue", "number", "wait time")) {
-      text = "The Token Machine is in the entrance lobby near the main glass doors (right side). Tap it or click the hotspot to get a token number. The 'Now Serving' boards show the current number and our PA calls it out — priority tokens are given to senior citizens and Divyangjan visitors.";
+      text = "The token machine is just inside the main doors, on the right. Take a number, sit down and watch the screens. We call your number when it is your turn.";
       hotspotId = "token";
       topic = "Tokens & queue";
     } else if (has("account open", "open account", "open an account", "new account", "open savings", "open current", "jan dhan", "minor account", "savings account", "open a bank") || (s.includes("account") && s.includes("open"))) {
-      text = "Open a savings, current or Jan Dhan account at the Account Opening Desk on Ground Floor (south-east cluster) or on YONO with our YONO Digital Assistance Desk! Keep PAN (or Form 60), Aadhaar for KYC and one photo handy. Video-KYC is also available — about 15–20 minutes at the desk.";
+      text = "You can open an account at the account opening desk in the hall, or on your phone with help from the YONO desk. Bring your PAN, your Aadhaar and one photo. It takes about fifteen minutes.";
       hotspotId = "acc_open";
       topic = "Account opening";
     } else if (has("loan", "home loan", "personal loan", "mortgage", "emi", "housing")) {
-      text = "SBI offers home loans from around 8.35% p.a., personal loans (often sanctioned within 24 hours for eligible customers), gold loans with minimal documents, education loans and MSME credit. Visit the Loan Desk on Ground Floor or Home Loan Advisory on First Floor. Carry PAN, Aadhaar, income proof/salary slips, bank statements and property papers.";
+      text = "The loan desk in the hall helps with home, personal, gold and education loans. For a home loan, you can also see Deepak on the first floor. Bring your PAN, Aadhaar, proof of income and bank statements.";
       hotspotId = playerPos && playerPos.y > 2.5 ? "rm3" : "loan";
       topic = "Loans";
     } else if (has("yono", "digital app", "upi", "online banking", "net banking")) {
-      text = "YONO by SBI is our all-in-one digital app — accounts, UPI payments, investments and loans. Download from Play Store / App Store, verify with your registered mobile OTP and debit card details. Our YONO Digital Assistance Desk on Ground Floor helps you set it up step-by-step.";
+      text = "YONO is the bank's own app for accounts, payments and loans. Install it only from the Play Store or App Store. The YONO desk by the back wall helps you set it up.";
       hotspotId = "yono";
       topic = "YONO & digital banking";
     } else if (has("locker", "vault", "safe deposit")) {
-      text = "The Safe Deposit Lockers and strong room vault are on Ground Floor at the north wall (look for the red 'LOCKERS / VAULT' sign). Lockers are rented annually with dual-key operation and CCTV security, generally accessible 9:00–17:00 on working days. This strong room is restricted — on our guided tour I obtain permission to take you inside!";
+      text = "The lockers are in the strong room, in the middle of the back wall. It opens with two keys and only with permission. Come on the tour and I will show you inside.";
       hotspotId = "vault";
       topic = "Lockers & vault";
     } else if (has("manager", "grievance", "complaint", "escalate")) {
-      text = "The Branch Manager's cabin is on the First Floor at the north-east of the cabin corridor. For complaints, please start at the Customer Service Desk on Ground Floor first, and escalate to the Branch Manager by appointment. During the guided tour I unlock the manager's cabin for you.";
+      text = "The branch manager sits on the first floor, in the room at the far right. If something went wrong, start at the customer service desk. The manager sees people by appointment.";
       hotspotId = "mgr";
       topic = "Branch Manager & grievances";
     } else if (has("passbook")) {
-      text = "Use the Passbook Update Kiosk on the east wall of Ground Floor (just above the self-service kiosks, near the ATM lobby). Insert your passbook in the horizontal slot with the barcode facing up — entries print automatically in seconds.";
+      text = "The passbook kiosk is on the right wall, close to the ATM room. Put the passbook in with the barcode facing up, and it prints your new entries in a few seconds.";
       hotspotId = "passbook";
       topic = "Passbook update";
     } else if (has("kiosk", "self service", "self-service", "digital machine")) {
-      text = "Along the east wall of Ground Floor are two Self-Service Digital Kiosks and the Passbook Update Kiosk, plus a Printer/Scanner station — self-service without a counter token!";
+      text = "Two self-service kiosks and the passbook kiosk stand along the right wall. You need no token for them.";
       hotspotId = "kiosk1";
       topic = "Self-service kiosks";
     } else if (has("print", "photocopy", "xerox", "scan")) {
-      text = "There's a public Printer / Scanner station against the north wall of the 24×7 ATM lobby on Ground Floor, and additional office print zones in the Staff Cash Office and on the First Floor.";
+      text = "There is a printer for customers next to the ATM room, and more printers on the first floor.";
       hotspotId = "print";
       topic = "Printing & scanning";
     } else if (has("washroom", "toilet", "restroom", "wc", "lavatory")) {
-      text = "Ground Floor washrooms (Men's, Women's and wheelchair-accessible) are along the north wall to the left of the vault. First Floor has Men's, Women's and Accessible washrooms in the south-west corner — a short walk from the lifts. Doors open automatically as you approach!";
+      text = "The washrooms on this floor are along the back wall, left of the strong room. Upstairs they are close to the lifts. Both floors have one for wheelchair users.";
       hotspotId = playerPos && playerPos.y > 2.5 ? "wc_ff_a" : "wc_acc_gf";
       topic = "Washrooms";
     } else if (has("wheelchair", "disabled", "divyangjan", "accessible", "ramp", "senior citizen", "elderly")) {
-      text = "Accessibility is built in throughout: the wide 1:12 outdoor wheelchair ramp with handrails runs right up the centre of the porch (aligned with the main doors!), level thresholds, two accessible lifts to Floor 1, a lowered 0.78m priority counter (Window 5), a Priority Sofa Lounge beside the lifts on Ground Floor, and accessible washrooms with grab bars on both floors.";
+      text = "There is a gentle ramp in the middle of the entrance, two lifts, a lower counter for people who sit, sofas beside the lifts, and a washroom for wheelchair users on both floors.";
       hotspotId = "ramp";
       topic = "Accessibility";
     } else if (has("lift", "elevator", "upstairs", "first floor", "1st floor", "floor 1")) {
-      text = "Two passenger lifts connect Ground Floor (G) and First Floor (1) on the west side beside the lifts lobby. Click 'Call Lift' or walk up to the doors — they open automatically when the cab is here. Use the Lift Panel on screen to choose G or 1 from inside! On First Floor you'll find RM cabins, Manager's cabin, Conference Hall, Credit Office and washrooms.";
+      text = "The lifts are on the left side of the hall. Walk up to a door and it opens when the lift is here. Then choose your floor. The first floor has the managers, the lounge and the class on safe banking.";
       hotspotId = playerPos && playerPos.y > 2.5 ? "lifts_ff" : "lifts_gf";
       topic = "Lifts";
     } else if (has("stairs", "staircase", "emergency exit", "fire exit", "fire", "extinguisher")) {
-      text = "The fire staircase on the west side connects Ground Floor and Floor 1 — fire doors auto-open as you approach. Emergency exits at the south-west, west stairwell and staff side are always unlocked from inside with green EXIT signs. Fire extinguishers are placed along walls on both floors.";
+      text = "The fire stairs are on the left side, behind the lifts. Follow the green signs to the way out. Those doors are never locked from inside.";
       hotspotId = "exit_gf";
       topic = "Emergency exits & fire safety";
     } else if (has("hours", "hour", "timing", "timings", "what time", "close", "closing", "working day", "holiday")) {
-      text = "Normal SBI branch banking hours are 10:00 AM to 4:00 PM on working days (Monday–Friday, and Saturday except 2nd & 4th Saturdays). Lockers operate 9:00 AM–5:00 PM. ATMs, CDMs and the cheque drop box in the 24×7 lobby are open round the clock!";
+      text = "Most branches serve customers from ten to four on working days. Banks are closed on Sundays and on the second and fourth Saturday. The ATM room is open day and night.";
       topic = "Branch timings";
     } else if (has("interest", "fd", "fixed deposit", "deposit rate", "senior citizen rate")) {
-      text = "SBI fixed deposit rates vary by tenure — special tenures like 444 days often offer attractive rates, with an additional 0.50% p.a. benefit for senior citizens. Check the digital rate boards in the hall or ask at the Account Opening desk for today's exact card.";
+      text = "Fixed deposit rates depend on how long you leave the money, and senior citizens get a little more. Ask at the account opening desk for today's rate before you decide.";
       hotspotId = "lounge";
       topic = "Interest rates";
     } else if (has("insurance", "invest", "mutual fund", "sip")) {
-      text = "The Insurance & Investment Advisory pod on Ground Floor handles SBI Life insurance, health cover and mutual fund SIPs with certified advisors. Please note mutual fund investments are subject to market risks.";
+      text = "The insurance and investment desk is in the hall. They explain life and health cover and monthly plans. Remember that funds can lose value, so take your time.";
       hotspotId = "insur";
       topic = "Insurance & investments";
     } else if (has("security", "cctv", "camera", "safe")) {
-      text = "Security includes the metal-detector arch at entry, uniformed guards, CCTV dome cameras on both floors, laminated teller glass and a strong-room vault with dual-key lockers. Always protect your PIN and OTP — bank staff never ask for them.";
+      text = "There is a security arch at the door, a guard, cameras on both floors and a strong room. But your best protection is your own. Never tell anyone your PIN or OTP, not even bank staff.";
       hotspotId = "lobby";
       topic = "Security";
     } else if (has("reception", "help", "enquiry", "customer service", "where do i")) {
-      text = "Our 'May I Help You' reception desk is on the left near the entrance — ideal for quick directions. For account changes or complaints visit the Customer Service pod on the hall floor.";
+      text = "The reception desk is on the left as you come in. For changes to your account or a complaint, go to the customer service desk in the hall.";
       hotspotId = "reception";
       topic = "Reception & customer service";
     } else if (has("lounge", "sit", "seat")) {
-      text = "General cushioned benches are in the west-central banking hall facing the teller counters, and a quieter Priority Lounge with sofas and a coffee table is beside the lifts on the west side.";
+      text = "There are benches in the hall facing the counters, and sofas beside the lifts. Upstairs you find the premium lounge with coffee and a view of the sea.";
       hotspotId = "lounge";
       topic = "Seating & lounges";
     } else if (has("conference", "meeting", "training")) {
-      text = "The First Floor Conference Hall hosts financial literacy camps, MSME workshops and meetings. Along the same corridor you'll find RM cabins, Manager's office, Wealth Lounge and Credit Office.";
+      text = "The conference hall is upstairs, at the back on the left. Sanjay teaches a class on safe banking there, and you can join at any time.";
       hotspotId = "conf";
       topic = "First floor facilities";
     } else if (has("parking", "car", "vehicle", "drive")) {
-      text = "Visitor parking is on the west side of the forecourt with marked bays. Outside, the South Main Road has a signal-controlled zebra crossing — pedestrians cross on the green walking signal while cars stop on red!";
+      text = "The parking area is on the left side of the building. You can get into a car there and drive around the town.";
       hotspotId = "parking";
       topic = "Parking";
     } else if (has("hello", "hi", "hey", "namaste", "good morning", "good evening")) {
-      text = "Namaste! I'm Riya, your SBI metaverse branch guide. Would you like a guided tour of both floors, or help finding a service like ATMs, lockers, loans or account opening?" + floorHint;
+      text = "Namaste! I am Riya. Shall I show you both floors, or are you looking for something, such as the cash machine, a loan or a new account?";
       topic = "Welcome";
     } else if (has("who are you", "your name")) {
-      text = "I'm Riya — the SBI AI Guide avatar of this metaverse branch. I can walk, talk, point things out, ride lifts with you and lead a destination-based tour.";
+      text = "I am Riya, the guide of this branch. I am a computer voice, not a person. I can walk with you, answer questions and take you to any place here.";
       topic = "Guide";
     } else if (qlen <= 5 && this.lastTopic) {
       const h = this.hotspotForTopic(this.lastTopic);
       return { text: `Regarding ${this.lastTopic}: press "Walk me there" and I'll take you there directly, or ask me a specific question about it!`, hotspotId: h };
     } else {
-      text = contextLead + "I can help with: ATMs & cash deposit, cheques, tokens, account opening, YONO/UPI, loans, lockers/vault, passbook kiosks, branch timings, washrooms, lifts, parking, security and emergency exits. Say 'tour' and I'll walk you around both floors!";
+      text = "I can help with cash, deposits, cheques, opening an account, loans, lockers, YONO, opening hours, lifts and washrooms. Say tour, and I will show you around.";
     }
 
     if (topic) this.lastTopic = topic;

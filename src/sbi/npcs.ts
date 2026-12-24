@@ -4,14 +4,38 @@ import type { Job } from "../bank/staff";
 import type { Avatar, AvatarLibrary, AnimState } from "./avatar";
 import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
 import { GY } from "./city";
+import type { Seat } from "./types";
 import type { CitySystem } from "./city";
 
 /** Beyond this range a character stops being drawn at all. */
 const CHAR_CULL = 26;
+/** Where customers stand at the counters, and in front of the token machine. */
+const COUNTER_X = 15.45;
+const BAYS = [-7.3, -5.1, -2.9, -0.7];
+/** Where they are between two visits, down the street on both sides. */
+const AWAY = [[-20, 21.6], [-16.5, 22.4], [-12.5, 21.4], [13, 21.4], [16.5, 22.4], [20, 21.6]];
+const TOKEN = [3.6, 9.35] as const;
+/** Desks with papers to stamp. */
+const STAMPERS: ReadonlySet<Job> = new Set(["acc_open", "loan", "cservice", "insur", "credit", "cash", "ops"] as Job[]);
+/** People on the other storey are mostly hidden by the floor between. */
+const FLOOR_CULL = 15;
 /** Beyond this range a character stops casting shadows. */
 const CHAR_SHADOW = 13;
 
+/** What a customer has come to do: a token, a seat, a counter, and home again. */
+interface Errand {
+  step: "token" | "seat" | "wait" | "counter" | "served" | "leave" | "away";
+  goal: THREE.Vector3;
+  until: number;
+  ticket: number;
+  seat: Seat | null;
+  bay: number;
+}
+
 export interface NPC {
+  errand?: Errand;
+  /** On a chair for now. */
+  seated?: boolean;
   avatar: Avatar;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
@@ -74,10 +98,18 @@ export function rayPerson(origin: THREE.Vector3, dir: THREE.Vector3, feet: THREE
   return y > 0 && y < height ? t : null;
 }
 
+/** On a chair or at a post: others go round them. */
+const fixed = (n: NPC): boolean => n.role === "staff" || n.role === "sitter" || !!n.seated;
+
 export class NPCManager {
   group = new THREE.Group();
   npcs: NPC[] = [];
   private indoorTargets: THREE.Vector3[] = [];
+  /** The guard at the door welcomes someone who comes in. */
+  onWelcome: () => void = () => {};
+  private welcomed = -Infinity;
+  /** Small things in the hands of people at work. */
+  private readonly tools: { who: NPC; notes: THREE.Mesh; stamp: THREE.Mesh }[] = [];
   /** The straight walks outdoors, as x1, z1, x2, z2. */
   lines: [number, number, number, number][] = [];
   private doorTriggers: THREE.Vector3[] = [];
@@ -98,7 +130,7 @@ export class NPCManager {
         role: manager ? "manager" : role === "staff" ? "staff" : role === "guard" ? "security" : "customer",
         female,
         pose: state,
-        seat: role === "staff" ? "desk" : role === "sitter" ? "bench" : undefined,
+        seat: role === "staff" && state !== "talk" ? "desk" : role === "sitter" ? "bench" : undefined,
       }, seed);
       avatar.group.position.set(x, y, z);
       avatar.group.rotation.y = rotY;
@@ -144,7 +176,7 @@ export class NPCManager {
         talkUntil: 0,
       };
       this.npcs.push(npc);
-      if (role !== "staff" && role !== "sitter") this.doorTriggers.push(pos);
+      if (role === "customer") this.doorTriggers.push(pos);
       return npc;
     };
 
@@ -157,7 +189,7 @@ export class NPCManager {
         sp.z,
         sp.rotY,
         "staff",
-        sp.state === "type" ? "type" : "sit",
+        sp.state === "type" ? "type" : sp.state === "stand" ? "talk" : "sit",
         i,
         sp.style === "manager"
       );
@@ -166,13 +198,12 @@ export class NPCManager {
 
     // 2) Security guards (inside lobby near security arch and outside porch)
     addNPC(true, 2.3, 0, 6.8, 0, "guard", "idle", 30);
-    addNPC(false, -4.6, 0, 13.3, Math.PI / 2, "guard", "idle", 31);
+    addNPC(false, -2.95, 0, 13.0, 0, "guard", "idle", 31);
 
     // 3) Seated customers on lounge benches (sit pose with feet on floor, buttocks on 0.45m cushion)
-    const seats = [world.loungeSeats[0], world.loungeSeats[4], world.loungeSeats[8], world.loungeSeats[11]].filter(Boolean);
-    seats.forEach((s, i) => {
+    world.sitters.forEach((s, i) => {
       const nx = s.x + (Math.abs(s.rotY - Math.PI / 2) < 0.1 ? 0.04 : 0);
-      addNPC(i % 2 === 0, nx, 0, s.z, s.rotY, "sitter", "sit", 50 + i);
+      addNPC(i % 2 === 0, nx, s.y, s.z, s.rotY, "sitter", "sit", 50 + i);
     });
 
     // 4) Roaming indoor customers on Ground Floor (A* routes avoiding furniture)
@@ -186,11 +217,40 @@ export class NPCManager {
       new THREE.Vector3(-12.6, 0, -6.8),
       new THREE.Vector3(10.6, 0, -6.4),
     ];
-    for (let i = 0; i < 5; i++) {
-      const s = this.indoorTargets[i];
-      const n = addNPC(i % 2 === 1, s.x + 0.8, 0, s.z + 0.5, 0, "customer", "idle", 70 + i);
-      n.timer = 2 + i * 2.4;
+    // The day has already begun: one is at a counter, two wait, one takes a token, one is on the way.
+    this.benches = world.seats.filter((s) => s.pos.y < 0.1 && !s.taken && world.loungeSeats.some((l) => Math.hypot(l.x - s.pos.x, l.z - s.pos.z) < 0.3));
+    const begin: [Errand["step"], number, number][] = [["served", COUNTER_X, BAYS[1]], ["seat", -5.4, 2.2], ["token", 3.6, 7.0], ["seat", -8.6, 0.9], ["token", 1.6, 19.2]];
+    begin.forEach(([step, x, z], i) => {
+      const n = addNPC(i % 2 === 1, x, z > 12 ? GY : 0, z, 0, "customer", "idle", 70 + i);
+      n.groundY = GY;
+      n.errand = { step, goal: new THREE.Vector3(x, 0, z), until: 9, ticket: 0, seat: null, bay: step === "served" ? 1 : -1 };
+      if (step === "seat") {
+        n.errand.ticket = world.takeTicket();
+        this.findSeat(n, []);
+      } else if (step === "token") n.errand.goal.set(TOKEN[0], 0, TOKEN[1]);
+    });
+
+    // Visitors upstairs walk between the lounge, the cabins and the desks
+    const upstairs = [[-9.2, 0.2], [-3.4, -6.6], [6.4, -7.0], [15.4, 1.0], [13.6, 7.2], [-6.2, 4.6], [3.0, 10.4], [-16.2, 1.2]].map(([x, z]) => new THREE.Vector3(x, 5.1, z));
+    this.indoorTargets.push(...upstairs);
+    for (let i = 0; i < 2; i++) {
+      const s = upstairs[i * 3];
+      const n = addNPC(i === 0, s.x, 5.1, s.z, 0, "customer", "idle", 76 + i);
+      n.timer = 2 + i * 3;
     }
+
+    // Notes and stamps
+    const paper = new THREE.MeshStandardMaterial({ color: 0xb9a7c9, roughness: 0.8 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3820, roughness: 0.5 });
+    const pack = new THREE.BoxGeometry(0.15, 0.012, 0.068).rotateX(-0.7);
+    const seal = new THREE.CylinderGeometry(0.013, 0.024, 0.085, 10);
+    for (const who of this.npcs)
+      if (who.job && (/^teller/.test(who.job) || STAMPERS.has(who.job))) {
+        const notes = new THREE.Mesh(pack, paper), stamp = new THREE.Mesh(seal, wood);
+        notes.visible = stamp.visible = false;
+        who.avatar.group.add(notes, stamp);
+        this.tools.push({ who, notes, stamp });
+      }
 
     // 5) Pedestrians strolling on straight clear sidewalk segments (outdoors, ground at GY)
     const pedLines: [number, number, number, number][] = [
@@ -227,12 +287,142 @@ export class NPCManager {
   }
 
   private now = 0;
+  private benches: Seat[] = [];
+
+  /** Sends someone to a free waiting seat, away from `others`. False when there is none. */
+  private findSeat(n: NPC, others: readonly THREE.Vector3[]): boolean {
+    const e = n.errand!;
+    const free = this.benches.filter((s) => !s.taken && !this.npcs.some((o) => o !== n && o.errand?.seat === s) && !others.some((p) => p.distanceToSquared(s.pos) < 0.8));
+    e.seat = free[Math.floor(Math.random() * free.length)] ?? null;
+    if (e.seat) e.goal.set(e.seat.pos.x + Math.sin(e.seat.rotY) * 0.66, 0, e.seat.pos.z + Math.cos(e.seat.rotY) * 0.66);
+    return !!e.seat;
+  }
+
+  /** They get up and stand in front of their seat. */
+  private rise(n: NPC): void {
+    const e = n.errand!;
+    if (n.seated && e.seat) {
+      n.pos.set(e.seat.pos.x + Math.sin(e.seat.rotY) * 0.62, 0, e.seat.pos.z + Math.cos(e.seat.rotY) * 0.62);
+      e.seat.taken = false;
+    }
+    n.seated = false;
+    e.seat = null;
+  }
+
+  /** The next thing a customer does, once they have arrived. Gives back what the body does meanwhile. */
+  private errandStep(n: NPC, t: number, world: World, visitor: THREE.Vector3): AnimState {
+    const e = n.errand!;
+    if (e.step === "token") {
+      // A short line, one behind the other
+      const mine = Math.hypot(n.pos.x - TOKEN[0], n.pos.z - TOKEN[1]);
+      let place = 0;
+      if (mine < 5) for (const o of this.npcs) if (o !== n && o.errand?.step === "token" && Math.hypot(o.pos.x - TOKEN[0], o.pos.z - TOKEN[1]) < mine) place++;
+      e.goal.set(TOKEN[0] - place * 0.35, 0, TOKEN[1] - place * 0.95);
+      if (place) e.until = 0;
+    }
+    const here = Math.hypot(n.pos.x - e.goal.x, n.pos.z - e.goal.z);
+    if (e.step !== "wait" && here > (e.step === "token" ? 0.6 : e.step === "leave" || e.step === "away" ? 2 : 0.95)) {
+      // Not there yet: look for the way again, now and then
+      if (n.timer <= 0) {
+        n.destination.copy(e.goal);
+        n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, e.goal);
+        n.timer = 1.5 + Math.random();
+      }
+      e.until = 0;
+      return "idle";
+    }
+    if (!e.until) e.until = t + { token: 3, seat: 0.3, wait: 0, counter: 0.4, served: 0, leave: 1, away: 18 + Math.random() * 30 }[e.step];
+    switch (e.step) {
+      case "token":
+        n.yaw = Math.atan2(3.8 - n.pos.x, 10.6 - n.pos.z);
+        if (t < e.until || e.goal.x !== TOKEN[0]) break;
+        e.ticket = world.takeTicket();
+        e.step = "seat";
+        e.until = 0;
+        if (!this.findSeat(n, this.obstacles)) e.goal.set(-4.6 + Math.random(), 0, -1 + Math.random() * 2);
+        break;
+      case "seat": {
+        if (t < e.until) break;
+        const s = e.seat;
+        if (s && (s.taken || this.obstacles.some((p) => p.distanceToSquared(s.pos) < 0.5))) {
+          e.until = 0;
+          if (this.findSeat(n, this.obstacles)) break;
+        }
+        if (e.seat) {
+          n.seated = true;
+          e.seat.taken = true;
+          n.pos.copy(e.seat.pos);
+          n.yaw = e.seat.rotY;
+        }
+        e.step = "wait";
+        e.until = t + 5;
+        break;
+      }
+      case "wait": {
+        if (t < e.until || world.serving < e.ticket) return n.seated ? "sit" : "idle";
+        // A counter that is free, and where the visitor is not
+        const bay = BAYS.findIndex((z, i) => !this.npcs.some((o) => o !== n && o.errand && o.errand.bay === i) && Math.hypot(visitor.x - COUNTER_X, visitor.z - z) > 1.9);
+        if (bay < 0) return n.seated ? "sit" : "idle";
+        this.rise(n);
+        e.bay = bay;
+        e.step = "counter";
+        e.until = 0;
+        e.goal.set(COUNTER_X, 0, BAYS[bay]);
+        n.timer = 0;
+        break;
+      }
+      case "counter":
+        if (t < e.until) break;
+        e.step = "served";
+        e.until = t + 16 + Math.random() * 14;
+        break;
+      case "served": {
+        n.yaw = Math.PI / 2;
+        n.avatar.arms = Math.sin(t * 0.55 + n.speed * 9) > 0.35 ? "talk" : null;
+        // Makes room when the visitor comes to this counter
+        if (Math.hypot(visitor.x - n.pos.x, visitor.z - n.pos.z) < 1.7) e.until = Math.min(e.until, t + 2.5);
+        if (t < e.until) break;
+        e.bay = -1;
+        e.step = "leave";
+        e.until = 0;
+        e.goal.set(Math.random() > 0.5 ? 2 + Math.random() * 2 : -4 + Math.random() * 2, GY, 17.4);
+        break;
+      }
+      case "leave":
+        if (t < e.until) break;
+        e.step = "away";
+        e.until = 0;
+        {
+          const free = AWAY.filter(([x]) => !this.npcs.some((o) => o !== n && o.errand?.step === "away" && o.errand.goal.x === x));
+          const [x, z] = free[Math.floor(Math.random() * free.length)];
+          e.goal.set(x, GY, z);
+        }
+        break;
+      case "away":
+        if (t < e.until) break;
+        e.step = "token";
+        e.until = 0;
+        e.goal.set(TOKEN[0], 0, TOKEN[1]);
+        break;
+    }
+    return "idle";
+  }
+
+  /** What someone at a desk is busy with. Tellers do more while a customer stands in front of them. */
+  private deskWork(n: NPC, t: number): "type" | "stamp" | "count" | null {
+    const teller = n.job && /^teller(\d)/.exec(n.job);
+    const busy = teller && this.npcs.some((o) => o.errand?.step === "served" && o.errand.bay === Number(teller[1]) - 1);
+    const k = Math.floor((t + n.avatar.group.id * 3.1) / (busy ? 4 : 6)) % 6;
+    if (teller) return (busy ? (["type", "count", "stamp", "type", "count", "stamp"] as const) : ([null, "type", "count", null, "type", null] as const))[k];
+    if (n.job && STAMPERS.has(n.job)) return (["type", "type", "stamp", "type", null, "stamp"] as const)[k];
+    return n.baseState === "type" ? "type" : null;
+  }
 
   /** The person a ray meets first, within `far` metres. */
   pick(origin: THREE.Vector3, dir: THREE.Vector3, far: number): { person: NPC; distance: number } | null {
     let best: { person: NPC; distance: number } | null = null;
     for (const n of this.npcs) {
-      const d = rayPerson(origin, dir, n.pos, n.role === "staff" || n.role === "sitter" ? 1.35 : 1.75);
+      const d = rayPerson(origin, dir, n.pos, (n.role === "staff" && n.baseState !== "talk") || n.role === "sitter" || n.seated ? 1.35 : 1.75);
       if (d !== null && d < (best?.distance ?? far)) best = { person: n, distance: d };
     }
     return best;
@@ -281,9 +471,9 @@ export class NPCManager {
       const hello = t < n.helloUntil;
       const talking = t < n.talkUntil;
       // People on a chair stay on it and wave from there.
-      n.avatar.arms = n.role !== "staff" && n.role !== "sitter" ? null : hello ? "wave" : talking ? "talk" : null;
+      n.avatar.arms = n.role !== "staff" && n.role !== "sitter" && !n.seated ? null : hello ? "wave" : talking ? "talk" : null;
       const facing = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
-      if (hello && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
+      if (hello && !n.seated && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
         // Stops for a moment, turns round and waves
         n.yaw = facing;
         state = "wave";
@@ -296,6 +486,19 @@ export class NPCManager {
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           n.headYaw = Math.max(-0.75, Math.min(0.75, diff));
+          if (n.baseState === "talk") {
+            // The teacher stands, so he turns to whoever comes up to him
+            state = talking ? "talk" : "idle";
+            n.yaw = facing;
+          }
+        } else if (n.baseState === "talk") {
+          // Explains for a while, then lets it sink in
+          n.yaw = n.baseYaw;
+          state = Math.sin(t * 0.42) > -0.45 ? "talk" : "idle";
+        } else {
+          const work = this.deskWork(n, t);
+          state = work === "type" ? "type" : "sit";
+          if (work === "stamp" || work === "count") n.avatar.arms = work;
         }
       } else if (n.role === "sitter") {
         state = "sit";
@@ -309,6 +512,19 @@ export class NPCManager {
         }
         n.saluteCooldown -= dt;
         if (t < n.saluteUntil) state = "wave";
+        // The one at the door sees people come up the steps, and turns to them
+        if (n.pos.z > 12) {
+          const coming = d < 6.5 && Math.abs(n.pos.y - playerPos.y) < 2 && playerPos.z > 11;
+          n.yaw = coming ? facing : n.baseYaw;
+          if (coming && d < 4.6 && playerPos.z > n.pos.z - 0.6 && t - this.welcomed > 120) {
+            this.welcomed = t;
+            n.saluteUntil = t + 2.6;
+            n.saluteCooldown = 10;
+            this.onWelcome();
+          }
+        }
+      } else if (n.role === "customer" && n.seated) {
+        state = this.errandStep(n, t, world, playerPos);
       } else if (n.role === "customer") {
         // Two people face to face in a narrow gap: after a while one turns round and goes elsewhere.
         if (!n.route.length || Math.hypot(n.pos.x - n.onX, n.pos.z - n.onZ) > 0.4) {
@@ -318,8 +534,8 @@ export class NPCManager {
         } else if ((n.held += dt) > 2) {
           n.held = -2;
           const hx = Math.sin(n.yaw), hz = Math.cos(n.yaw);
-          const back = this.indoorTargets.filter((c) => (c.x - n.pos.x) * hx + (c.z - n.pos.z) * hz < -1);
-          const to = back[Math.floor(Math.random() * back.length)] ?? this.indoorTargets[Math.floor(Math.random() * this.indoorTargets.length)];
+          const back = this.indoorTargets.filter((c) => Math.abs(c.y - n.pos.y) < 1 && (c.x - n.pos.x) * hx + (c.z - n.pos.z) * hz < -1);
+          const to = back[Math.floor(Math.random() * back.length)] ?? this.indoorTargets.filter((c) => Math.abs(c.y - n.pos.y) < 1)[Math.floor(Math.random() * 8)] ?? this.indoorTargets[0];
           n.destination = to;
           n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, to);
         }
@@ -354,14 +570,16 @@ export class NPCManager {
               }
             }
           }
+        } else if (n.errand) {
+          state = this.errandStep(n, t, world, playerPos);
         } else if (n.timer <= 0) {
           // Choose the least crowded goal so the crowd spreads across the hall
           // instead of everyone converging on the same kiosk.
-          let dest = this.indoorTargets[0];
+          let dest = n.pos;
           let best = Infinity;
           for (const c of this.indoorTargets) {
             const gap = Math.hypot(c.x - n.pos.x, c.z - n.pos.z);
-            if (gap < 2.5) continue;
+            if (gap < 2.5 || Math.abs(c.y - n.pos.y) > 1) continue;
             let crowd = 0;
             for (const o of this.npcs) {
               if (o === n || o.role !== "customer") continue;
@@ -429,7 +647,7 @@ export class NPCManager {
       // range, and slow the pose refresh with distance.
       const distSq = n.pos.distanceToSquared(viewer);
       const dist = Math.sqrt(distSq);
-      n.avatar.group.visible = dist < CHAR_CULL;
+      n.avatar.group.visible = dist < (Math.abs(n.pos.y - viewer.y) > 3.6 ? FLOOR_CULL : CHAR_CULL);
       const castShadows = dist < CHAR_SHADOW;
       if (n.avatar.group.visible) {
         const poseInterval = distSq < 225 ? 0 : distSq < 1225 ? 1 / 20 : 1 / 10;
@@ -443,6 +661,14 @@ export class NPCManager {
           for (const mesh of n.avatar.meshes) mesh.castShadow = castShadows;
         }
       }
+    }
+
+    for (const { who, notes, stamp } of this.tools) {
+      const a = who.avatar.arms;
+      notes.visible = a === "count" && who.avatar.ready;
+      stamp.visible = a === "stamp" && who.avatar.ready;
+      if (notes.visible) notes.position.copy(who.avatar.grip);
+      if (stamp.visible) stamp.position.copy(who.avatar.grip).y -= 0.045;
     }
 
     this.separate(dt, world);
@@ -492,7 +718,7 @@ export class NPCManager {
     for (const n of this.npcs) {
       n.pushX = 0;
       n.pushZ = 0;
-      if (n.role !== "staff" && n.role !== "sitter") mobile.push(n);
+      if (!fixed(n)) mobile.push(n);
     }
     // Body-to-body: split the overlap between the pair.
     for (let i = 0; i < this.npcs.length; i++) {
@@ -506,8 +732,8 @@ export class NPCManager {
         if (d2 >= NEAR * NEAR || d2 < 1e-6) continue;
         const d = Math.sqrt(d2);
         // Those on a chair are part of the furniture, which routes already lead around.
-        if (b.role !== "staff" && b.role !== "sitter") this.passBy(a, -dx, -dz, d);
-        if (a.role !== "staff" && a.role !== "sitter") this.passBy(b, dx, dz, d);
+        if (!fixed(b)) this.passBy(a, -dx, -dz, d);
+        if (!fixed(a)) this.passBy(b, dx, dz, d);
         // Two people who stand still come to rest a little closer, instead of trembling at the limit.
         const over = R - d - (a.walking || b.walking ? 0 : 0.06);
         if (over <= 0) continue;
@@ -515,8 +741,8 @@ export class NPCManager {
         const share = a.walking === b.walking ? 0.5 : a.walking ? 0.9 : 0.1;
         const px = (dx / d) * over;
         const pz = (dz / d) * over;
-        if (a.role !== "staff" && a.role !== "sitter") { a.pushX += px * share; a.pushZ += pz * share; }
-        if (b.role !== "staff" && b.role !== "sitter") { b.pushX -= px * (1 - share); b.pushZ -= pz * (1 - share); }
+        if (!fixed(a)) { a.pushX += px * share; a.pushZ += pz * share; }
+        if (!fixed(b)) { b.pushX -= px * (1 - share); b.pushZ -= pz * (1 - share); }
       }
     }
     // Keep clear of the visitor and the guide.

@@ -105,45 +105,62 @@ export function buildMaterials(): MaterialLib {
     return m;
   };
 
-  // --- Porcelain vitrified floor tile (600x600mm per tile, 4 per texture repeat => 2.4m repeat) ---
+  // --- Polished stone floor: slabs of 1.2 m with fine joints ---
   {
     const [c, ctx] = makeCanvas(1024, 1024, true);
     const r = rng(7);
-    const colors = ["#e9e5dc", "#e5e0d5", "#ebe7df", "#e2ddd2"];
-    for (let i = 0; i < 4; i++)
-      for (let j = 0; j < 4; j++) {
-        ctx.fillStyle = colors[(i * 3 + j) % 4];
-        ctx.fillRect(i * 256, j * 256, 256, 256);
-        // subtle veins
-        ctx.strokeStyle = "rgba(150,142,128,0.14)";
-        ctx.lineWidth = 2;
-        for (let v = 0; v < 3; v++) {
-          ctx.beginPath();
-          let x = i * 256 + r() * 256;
-          let y = j * 256;
-          ctx.moveTo(x, y);
-          for (let k = 0; k < 5; k++) {
-            x += (r() - 0.5) * 70;
-            y += 52;
-            ctx.lineTo(x, y);
-          }
-          ctx.stroke();
+    const colors = ["#d9cfbd", "#d2c7b4", "#ddd4c4", "#d6ccb9"];
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (let i = 0; i < 4; i++) {
+      const x0 = (i % 2) * 512, y0 = (i >> 1) * 512;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, y0, 512, 512);
+      ctx.clip();
+      ctx.fillStyle = colors[i];
+      ctx.fillRect(x0, y0, 512, 512);
+      // Clouds in the stone, then veins that run through a whole slab
+      for (let k = 0; k < 9; k++) {
+        const x = x0 + r() * 512, y = y0 + r() * 512, d = 90 + r() * 130;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, d);
+        const warm = r() > 0.5;
+        g.addColorStop(0, warm ? "rgba(214,196,166,0.2)" : "rgba(255,253,248,0.28)");
+        g.addColorStop(1, warm ? "rgba(214,196,166,0)" : "rgba(255,253,248,0)");
+        ctx.fillStyle = g;
+        ctx.fillRect(x0, y0, 512, 512);
+      }
+      const lean = i % 2 ? 0.7 : -0.6;
+      for (let v = 0; v < 5; v++) {
+        let x = x0 + r() * 700 - 90, y = y0 - 20;
+        const path = new Path2D();
+        path.moveTo(x, y);
+        while (y < y0 + 540) {
+          const nx = x + lean * 60 + (r() - 0.5) * 70, ny = y + 50 + r() * 40;
+          path.quadraticCurveTo(x + (r() - 0.5) * 40, (y + ny) / 2, nx, ny);
+          x = nx;
+          y = ny;
+        }
+        const k = r();
+        for (const [w, o] of [[16 + k * 18, 0.05], [5 + k * 5, 0.07], [1 + k * 1.3, 0.22]]) {
+          ctx.strokeStyle = `rgba(128,104,72,${o})`;
+          ctx.lineWidth = w;
+          ctx.stroke(path);
         }
       }
-    noiseOverlay(ctx, 1024, 1024, 8, 11);
-    ctx.strokeStyle = "#b8b2a6";
-    ctx.lineWidth = 3;
-    for (let k = 0; k <= 4; k++) {
+      ctx.restore();
+    }
+    noiseOverlay(ctx, 1024, 1024, 5, 11);
+    ctx.strokeStyle = "rgba(120,108,90,0.55)";
+    ctx.lineWidth = 2;
+    for (const k of [0, 512, 1024]) {
       ctx.beginPath();
-      ctx.moveTo(k * 256, 0);
-      ctx.lineTo(k * 256, 1024);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, k * 256);
-      ctx.lineTo(1024, k * 256);
+      ctx.moveTo(k, 0);
+      ctx.lineTo(k, 1024);
+      ctx.moveTo(0, k);
+      ctx.lineTo(1024, k);
       ctx.stroke();
     }
-    std("floorTile", { map: track(toTex(c)), roughness: 0.24, metalness: 0.02, envMapIntensity: 0.85, uvScale: 1 / 2.4 });
+    std("floorTile", { map: track(toTex(c)), roughness: 0.15, metalness: 0.02, envMapIntensity: 0.85, uvScale: 1 / 2.4 });
   }
 
   // --- Exterior granite pavers ---
@@ -241,7 +258,7 @@ export function buildMaterials(): MaterialLib {
       for (let x = 0; x <= 512; x += 16) ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 3 + (r() - 0.5) * 2);
       ctx.stroke();
     }
-    std("wood", { map: track(toTex(c)), roughness: 0.48, uvScale: 1 / 1.4 });
+    std("wood", { map: track(toTex(c)), roughness: 0.36, uvScale: 1 / 1.4 });
     std("woodDark", { color: 0x3f2b1d, roughness: 0.52, uvScale: 0 });
     std("woodLight", { color: 0xb68a5a, roughness: 0.58 });
   }
@@ -322,6 +339,9 @@ export function buildMaterials(): MaterialLib {
   std("leatherTan", { color: 0x7a4f2b, roughness: 0.5 });
   std("redPaint", { color: 0xc81e1e, roughness: 0.32, metalness: 0.3 });
   std("greenPaint", { color: 0x1f6e3a, roughness: 0.7 });
+  std("leafDark", { color: 0x2c6b34, roughness: 0.55 });
+  std("leafLight", { color: 0x4f8f45, roughness: 0.55 });
+  std("rug", { color: 0x8b8172, roughness: 1 });
   std("trunk", { color: 0x5b4632, roughness: 1 });
   std("soil", { color: 0x3b2d20, roughness: 1 });
   std("yellowPaint", { color: 0xe6b419, roughness: 0.5 });
@@ -384,7 +404,7 @@ export function buildMaterials(): MaterialLib {
   std("mirror", { color: 0xeef4fa, metalness: 1.0, roughness: 0.03, envMapIntensity: 2.4 });
 
   // Emissive materials
-  std("lightPanel", { color: 0xffffff, emissive: 0xfff2d8, emissiveIntensity: 1.9, roughness: 0.4 });
+  std("lightPanel", { color: 0xffffff, emissive: 0xffe4b8, emissiveIntensity: 1.9, roughness: 0.4 });
   std("exitSign", { color: 0x0aa34a, emissive: 0x0bbf55, emissiveIntensity: 1.1, roughness: 0.5 });
   std("blueGlow", { color: 0x0a3d91, emissive: 0x2a70e8, emissiveIntensity: 0.8, roughness: 0.4 });
   std("goldGlow", { color: 0xf2b632, emissive: 0xffc44d, emissiveIntensity: 0.8, roughness: 0.4 });
