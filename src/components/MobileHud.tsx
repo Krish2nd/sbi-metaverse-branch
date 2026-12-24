@@ -95,6 +95,8 @@ interface MenuProps {
   short: boolean;
   onPractice: () => void;
   onTogether: () => void;
+  onAvatar: () => void;
+  onMap: () => void;
   onTour: () => void;
   onScreen: () => void;
   onLift: () => void;
@@ -143,7 +145,13 @@ export function MobileMenu(p: MenuProps) {
       )}
 
       <div className="-mx-2">
-        {!p.short && <Row icon="users" label="Visit together" onClick={p.onTogether} />}
+        {!p.short && (
+          <>
+            <Row icon="shirt" label="Your avatar" note="Person, clothes, name" onClick={p.onAvatar} />
+            <Row icon="map" label="Map" note="Tap and walk there" onClick={p.onMap} />
+            <Row icon="users" label="Visit together" onClick={p.onTogether} />
+          </>
+        )}
         <Row icon="flag" label="Guided tour" note="Both floors" onClick={p.onTour} />
         <Row icon="screen" label="Help screen" note="Ask a question" onClick={p.onScreen} />
         <Row icon="lift" label="Lifts" note="Call or ride" onClick={p.onLift} />

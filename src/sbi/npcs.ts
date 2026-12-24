@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { World } from "./world";
+import type { Job } from "../bank/staff";
 import type { Avatar, AvatarLibrary, AnimState } from "./avatar";
 import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
 import { GY } from "./city";
@@ -40,6 +41,10 @@ export interface NPC {
   shadowCasting: boolean;
   /** Greeting the visitor until then. */
   helloUntil: number;
+  /** Speaking to the visitor until then. */
+  talkUntil: number;
+  /** What a member of staff works on. */
+  job?: Job;
 }
 
 /** Distance along a ray to an upright person, or null. */
@@ -118,6 +123,7 @@ export class NPCManager {
         destination: new THREE.Vector3(x, y, z),
         shadowCasting: true,
         helloUntil: 0,
+        talkUntil: 0,
       };
       this.npcs.push(npc);
       if (role !== "staff" && role !== "sitter") this.doorTriggers.push(pos);
@@ -126,7 +132,7 @@ export class NPCManager {
 
     // 1) Staff from exact chair posts in world
     world.staffPosts.forEach((sp, i) => {
-      addNPC(
+      const n = addNPC(
         sp.female ?? i % 2 === 0,
         sp.x,
         sp.y,
@@ -137,6 +143,7 @@ export class NPCManager {
         i,
         sp.style === "manager"
       );
+      n.job = sp.job;
     });
 
     // 2) Security guards (inside lobby near security arch and outside porch)
@@ -213,6 +220,16 @@ export class NPCManager {
     return best;
   }
 
+  /** The person who does a job in this branch. */
+  at(job: Job): NPC | undefined {
+    return this.npcs.find((n) => n.job === job);
+  }
+  /** A member of staff speaks, with their hands too. */
+  talk(person: NPC, seconds: number): void {
+    person.helloUntil = 0;
+    person.talkUntil = this.now + seconds;
+  }
+
   /** Someone turns to the visitor and greets them. */
   greet(person: NPC): void {
     person.helloUntil = this.now + 3.2;
@@ -244,6 +261,9 @@ export class NPCManager {
       n.headYaw *= 0.94;
 
       const hello = t < n.helloUntil;
+      const talking = t < n.talkUntil;
+      // People on a chair stay on it and wave from there.
+      n.avatar.arms = n.role !== "staff" && n.role !== "sitter" ? null : hello ? "wave" : talking ? "talk" : null;
       const facing = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
       if (hello && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
         // Stops for a moment, turns round and waves
@@ -251,7 +271,7 @@ export class NPCManager {
         state = "wave";
       } else if (n.role === "staff") {
         const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
-        if (d < 3.6 && Math.abs(n.pos.y - playerPos.y) < 2.0) {
+        if (hello || talking || (d < 3.6 && Math.abs(n.pos.y - playerPos.y) < 2.0)) {
           state = "sit";
           const want = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
           let diff = want - n.baseYaw;

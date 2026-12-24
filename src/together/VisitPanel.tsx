@@ -1,17 +1,14 @@
 import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { DeskSheet } from "../bank/ui";
-import { Saved, useLang, useSaved } from "../bank/lang";
+import { useLang, useSaved } from "../bank/lang";
 import Icon from "../components/Icon";
-import { cleanText, inviteLink, LOOKS, MAX_FRIENDS, newCode, prettyCode, readCode, type Hello } from "./protocol";
+import { Face } from "../components/AvatarPanel";
+import { meStore } from "../sbi/me";
+import { cleanText, inviteLink, MAX_FRIENDS, newCode, prettyCode, readCode } from "./protocol";
 import type { SharedVisit } from "./visit";
 
-export const meStore = new Saved<Hello>("sbi-visit-me", { name: "", look: 0 }, (v): v is Hello => {
-  const h = v as Hello | null;
-  return !!h && typeof h.name === "string" && Number.isInteger(h.look) && h.look >= 0 && h.look < LOOKS;
-});
-
 /** Walk around the branch with friends. */
-export default function VisitPanel({ visit, invited, onClose, onGoTo }: { visit: SharedVisit; invited: string | null; onClose: () => void; onGoTo: (id: string) => void }) {
+export default function VisitPanel({ visit, invited, onClose, onGoTo, onAvatar }: { visit: SharedVisit; invited: string | null; onClose: () => void; onGoTo: (id: string) => void; onAvatar: () => void }) {
   const { t } = useLang();
   const state = useSyncExternalStore(visit.subscribe, visit.get);
   const me = useSaved(meStore);
@@ -19,34 +16,19 @@ export default function VisitPanel({ visit, invited, onClose, onGoTo }: { visit:
   const [bad, setBad] = useState(false);
   const [copied, setCopied] = useState(false);
   const title = t("Visit together", "साथ में घूमें", "एकत्र फिरा");
-  const looks = [t("Woman 1", "महिला 1", "स्त्री 1"), t("Woman 2", "महिला 2", "स्त्री 2"), t("Man 1", "पुरुष 1", "पुरुष 1"), t("Man 2", "पुरुष 2", "पुरुष 2")];
   const ready = me.name.trim().length > 0;
 
   const aboutMe = (
     <>
       <label className="block text-[15px] font-semibold">
         {t("Your name for friends", "दोस्तों को दिखने वाला नाम", "मित्रांना दिसणारे नाव")}
-        <input className="desk-field" value={me.name} maxLength={20} autoComplete="nickname" onChange={(e) => meStore.set((m) => ({ ...m, name: e.target.value }))} onBlur={() => state.code && visit.rename(me)} />
+        <input className="desk-field" value={me.name} maxLength={20} autoComplete="nickname" onChange={(e) => meStore.set((m) => ({ ...m, name: e.target.value }))} />
       </label>
-      <fieldset className="mt-4">
-        <legend className="mb-2 text-[15px] font-semibold">{t("How friends see you", "आप कैसे दिखेंगे", "तुम्ही कसे दिसाल")}</legend>
-        <div className="grid grid-cols-2 gap-2">
-          {looks.map((l, i) => (
-            <label key={l} className={`desk-pick ${me.look === i ? "is-on" : ""}`}>
-              <input
-                type="radio"
-                name="look"
-                checked={me.look === i}
-                onChange={() => {
-                  meStore.set((m) => ({ ...m, look: i }));
-                  if (state.code) visit.rename({ ...me, look: i });
-                }}
-              />
-              {l}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <div className="mt-4 flex items-center gap-3 rounded-2xl bg-fill p-2.5">
+        <Face who={me.look.who} className="h-14 w-12 rounded-xl bg-fill-2" />
+        <span className="min-w-0 flex-1 text-[15px]">{t("This is how friends see you.", "दोस्तों को आप ऐसे दिखेंगे।", "मित्रांना तुम्ही असे दिसाल.")}</span>
+        <button type="button" className="btn btn-sm !bg-panel" onClick={onAvatar}>{t("Change", "बदलें", "बदला")}</button>
+      </div>
     </>
   );
 

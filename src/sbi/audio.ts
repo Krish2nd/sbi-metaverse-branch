@@ -153,6 +153,33 @@ export class BranchAudio {
     setTimeout(() => this.beep(783.99, 0.45, 0.14), 220);
   }
 
+  /** Water running into a cup, or a sip of it. */
+  water(kind: "pour" | "sip"): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const t = this.ctx.currentTime;
+    const drops = kind === "pour" ? 26 : 4;
+    for (let i = 0; i < drops; i++) {
+      const at = t + (i / drops) * (kind === "pour" ? 1.1 : 0.3) + Math.random() * 0.03;
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      // The note climbs as the cup fills.
+      const f = (kind === "pour" ? 420 + i * 26 : 260) * (0.85 + Math.random() * 0.3);
+      o.frequency.setValueAtTime(f, at);
+      o.frequency.exponentialRampToValueAtTime(f * 1.7, at + 0.05);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.045, at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.07);
+      o.connect(g);
+      g.connect(this.master);
+      o.start(at);
+      o.stop(at + 0.09);
+    }
+  }
+  /** Paper being picked up. */
+  paper(): void {
+    this.beep(2400, 0.03, 0.02, "triangle");
+    this.footstep(false);
+  }
   footstep(run: boolean): void {
     if (!this.ctx || !this.master || !this.enabled) return;
     const t = this.ctx.currentTime;
@@ -184,7 +211,7 @@ export class BranchAudio {
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */
   onLine: ((text: string, seconds: number) => void) | null = null;
 
-  speak(text: string, lang = "en-IN"): number {
+  speak(text: string, lang = "en-IN", pitch = 1.06): number {
     const dur = Math.min(13, 2.6 + text.length * 0.048);
     this.onLine?.(text, dur);
     if (!this.enabled) return dur;
@@ -200,7 +227,7 @@ export class BranchAudio {
         u.lang = voice?.lang ?? lang;
         if (voice) u.voice = voice;
         u.rate = base === "en" ? 1.05 : 0.95;
-        u.pitch = 1.06;
+        u.pitch = pitch;
         u.volume = 0.92;
         window.speechSynthesis.speak(u);
       }

@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildWorld, type World } from "./sbi/world";
+import { buildWorld, type Thing, type World } from "./sbi/world";
 import { Player, type InputState } from "./sbi/player";
 import { Guide } from "./sbi/guide";
 import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
@@ -34,6 +34,18 @@ import {
   setActiveThread,
   type ChatState,
 } from "./sbi/chat";
+import AvatarPanel from "./components/AvatarPanel";
+import BranchMap, { MiniMap, type MapLive } from "./components/BranchMap";
+import { LeafletPanel, leafletCover, SlipPanel, slipPaper } from "./bank/objects";
+import { LEAFLETS } from "./bank/leaflets";
+import { slipStore } from "./bank/slip";
+import { jobAt, STAFF, type Job } from "./bank/staff";
+import TalkPanel from "./bank/talk";
+import { AutoWalk } from "./sbi/autowalk";
+import { Held, SIPS, type HeldKind } from "./sbi/held";
+import { CAST } from "./sbi/look";
+import { meStore } from "./sbi/me";
+import { floorPlans, PLACES, type FloorPlan, type Place } from "./sbi/places";
 import AiPanel from "./ai/AiPanel";
 import { aiReady, aiStore, AiError, askAi, device } from "./ai/brain";
 import VisitPanel from "./together/VisitPanel";
@@ -63,6 +75,11 @@ const CHIPS: Line[] = [
 const LOCKED = "locked:";
 
 type Mode = "fp" | "tp" | "cinematic" | "orbit";
+/** The side sheets that are not banking activities. */
+type Extra = "visit" | "ai" | "me" | "map" | "talk" | "leaflets" | "slip";
+
+/** What the hint says about things to take or use. */
+const THINGS: Record<Thing, string> = { water: "Take a cup of water", leaflets: "Take a leaflet", forms: "Fill in a slip" };
 
 interface Msg {
   from: "you" | "guide";
@@ -112,6 +129,16 @@ interface GameRefs {
   bubbleEl: HTMLDivElement | null;
   doInteractAt: (ndcX: number, ndcY: number) => void;
   wave: () => void;
+  walk: AutoWalk;
+  held: Held;
+  together: SharedVisit;
+  plans: FloorPlan[];
+  /** Takes or uses something in the branch. */
+  use: (what: Thing) => void;
+  /** Uses what is in the hand. */
+  useHeld: () => void;
+  /** Riya's prepared answer, outside her own conversations. */
+  ask: (question: string) => { text: string; hotspotId?: string; desk?: Desk };
   /** Puts the visitor back where they were. */
   resume: (s: Session) => void;
   /** Forgets the visit and goes back to the front of the branch. */
@@ -207,8 +234,20 @@ export default function App() {
   const [screenAnswer, setScreenAnswer] = useState<{ question: string; text: string } | null>(null);
   const chatLogRef = useRef<HTMLDivElement>(null);
   const askInputRef = useRef<HTMLInputElement>(null);
-  /** The side sheets that are not banking activities. */
-  const [extra, setExtra] = useState<"visit" | "ai" | null>(null);
+  const [extra, setExtra] = useState<Extra | null>(null);
+  const me = useSaved(meStore);
+  const slip = useSaved(slipStore);
+  /** The member of staff the visitor talks to. */
+  const [talkTo, setTalkTo] = useState<Job | null>(null);
+  const talkRef = useRef<Job | null>(null);
+  talkRef.current = extra === "talk" ? talkTo : null;
+  const [leaflet, setLeaflet] = useState<string | null>(null);
+  const [held, setHeld] = useState<{ kind: HeldKind; sips: number } | null>(null);
+  /** Where the visitor is walking to on their own. */
+  const [trip, setTrip] = useState<{ id?: string; label: string } | null>(null);
+  const [mapNote, setMapNote] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
+  /** Which way the camera looks at the avatar while the visitor dresses it. */
+  const mirrorRef = useRef<number | null>(null);
   const [invited, setInvited] = useState<string | null>(() => (/visit=/i.test(location.hash) ? readCode(location.hash) : null));
   const [visit, setVisit] = useState<SharedVisit | null>(null);
   /** An AI answer being written, and the conversation it belongs to. */
@@ -449,7 +488,7 @@ export default function App() {
       guide.attach(world, audio, (text) => pushMsg({ from: "guide", text }));
       guide.setContextTopic(contextOf(chatRef.current, chatRef.current.active));
       guide.pos.set(1.45, -0.32, 18.1); // Greet visitors at the side of the entrance ramp.
-      const player = new Player(world.root, people);
+      const player = new Player(world.root, people, meStore.get().look);
       player.teleport(0, GY, 20.8, 0);
 
       const npcs = new NPCManager(world, people);
@@ -513,6 +552,24 @@ export default function App() {
       let frames = 0;
       const loopErrors: string[] = [];
       const joy = { f: 0, b: 0, l: 0, r: 0, run: false };
+      const walk = new AutoWalk(world);
+      const held = new Held(scene);
+      /** A filled-in slip stays in the hand, or in the pocket while the hand holds something else. */
+      const pocket = () => {
+        const s = slipStore.get();
+        if (s && !held.kind) held.take("slip", slipPaper(s));
+      };
+      held.onChange = () => {
+        setHeld(held.kind ? { kind: held.kind, sips: held.sips } : null);
+        if (held.kind !== "leaflet") setLeaflet(null);
+        if (!held.kind) pocket();
+      };
+      pocket();
+      walk.onStop = () => setTrip(null);
+      player.onJump = () => walk.stop();
+      walk.onEnd = (to, arrived) => {
+        showToast(arrived ? `You are at ${to.label}` : "Someone is in the way. Choose the place again to go on.");
+      };
       const raycaster = new THREE.Raycaster();
 
       let vrInstance: VRExperience | null = null;
@@ -552,17 +609,62 @@ export default function App() {
         player.sit(seat, modeRef.current === "tp" ? seat.rotY + 0.6 : undefined);
       };
       const waveHand = () => {
-        // People get up to greet somebody.
-        player.stand(world.spatial);
+        // On a chair they stay seated and wave from there.
         player.wave(player.seat ? 3 : 2.4);
         together.wave();
         const near = npcs.greetNear(player.pos);
         const riyaNear = guide.pos.distanceTo(player.pos) < 8;
         if (riyaNear) guide.wave();
-        showToast(near || riyaNear ? "You wave. People near you wave back." : "You wave. Nobody is close enough to see it.");
+        const lang = langStore.get();
+        const hi = say(lang, ["Hi!", "नमस्ते!", "नमस्कार!"]);
+        if (guide.speakingUntil < performance.now() / 1000 && !talkRef.current) audio.speak(hi, speechTag(lang), CAST[meStore.get().look.who].female ? 1.1 : 0.8);
+        showToast(near || riyaNear ? `${hi} People near you wave back.` : `${hi} Nobody is close enough to see it.`);
+      };
+
+      /** Something to take or use that the ray reaches before a door or a person. */
+      const thingAt = (origin: THREE.Vector3, dir: THREE.Vector3, hits: THREE.Intersection[]): Thing | null => {
+        if (vrActive() || dockedRef.current || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
+        for (const hit of hits) {
+          if (hit.object.userData.door || hit.object.userData.helpScreen) return null;
+          const kind = hit.object.userData.thing as Thing | undefined;
+          const place = hit.object.userData.hotspot as Hotspot | undefined;
+          if (place?.id === "leaflets" || place?.id === "forms") return place.id;
+          if (kind) return Math.hypot(hit.point.x - player.pos.x, hit.point.z - player.pos.z) < 2.6 && open(origin, dir, hit.distance, 0.6) ? kind : null;
+        }
+        return null;
+      };
+      const useThing = (what: Thing) => {
+        setPanel(null);
+        if (what === "water") {
+          if (held.kind === "cup" && held.sips === SIPS) return showToast("Your cup is full");
+          held.take("cup");
+          audio.water("pour");
+          return showToast(isTouchDevice ? "You take a cup of water. Tap Drink above." : "You take a cup of water. Press F to drink.");
+        }
+        audio.paper();
+        if (what === "leaflets") setLeaflet(null);
+        actionsRef.current[what]();
+      };
+      const useHeld = () => {
+        if (held.kind === "cup") {
+          if (!held.drink()) return;
+          audio.water("sip");
+          if (held.sips === 1) timers.push(window.setTimeout(() => showToast("The cup is empty. You throw it in the bin."), 1900));
+        } else if (held.kind) actionsRef.current[held.kind === "slip" ? "forms" : "leaflets"]();
+      };
+      /** Riya's prepared answers, without touching the thread of her own conversations. */
+      const askRiya = (question: string) => {
+        const own = riya(question, langStore.get());
+        if (own) return own;
+        const topic = guide.getContextTopic();
+        guide.setContextTopic("");
+        const res = guide.answer(question, player.pos);
+        guide.setContextTopic(topic);
+        return { ...res, desk: deskFor(question), lang: "en" as const };
       };
 
       const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3): boolean => {
+        if (extraRef.current === "me") return false; // the scene is a mirror now
         raycaster.set(origin, dir);
         raycaster.far = reach(5.5);
         const hits = raycaster.intersectObjects(world.interactables, false);
@@ -575,8 +677,17 @@ export default function App() {
           } else {
             audio.click();
             npcs.greet(aim.person);
-            showToast(hello(aim.person.role, langStore.get()));
+            const job = aim.person.job;
+            if (job) {
+              setTalkTo(job);
+              actionsRef.current.staff();
+            } else showToast(hello(aim.person.role, langStore.get()));
           }
+          return true;
+        }
+        const thing = thingAt(origin, dir, hits);
+        if (thing) {
+          useThing(thing);
           return true;
         }
         for (const hit of hits) {
@@ -717,6 +828,13 @@ export default function App() {
         visit: (id) => visit(id),
         assets,
         wave: waveHand,
+        walk,
+        held,
+        together,
+        plans: floorPlans(world),
+        use: useThing,
+        useHeld,
+        ask: askRiya,
         resume: (s) => resume(s),
         startOver: () => startOver(),
       };
@@ -742,6 +860,8 @@ export default function App() {
         get quality() { return quality; },
         get effects() { return effects; },
         get visit() { return together; },
+        get walk() { return walk; },
+        get held() { return held; },
         get joy() { return joy; },
         get docked() { return dockedRef.current; },
         get camera() { return camera; },
@@ -787,10 +907,12 @@ export default function App() {
         if (G.current?.assets.gizmo.dragging) return;
         if (document.pointerLockElement === canvas) {
           const s = sensitivityRef.current;
+          walk.looked();
           player.yaw -= e.movementX * 0.0022 * s;
           player.pitch = Math.max(-1.42, Math.min(1.42, player.pitch - e.movementY * 0.0022 * s));
         } else if (mouseDrag && modeRef.current === "tp") {
           const s = sensitivityRef.current;
+          walk.looked();
           player.yaw -= (e.clientX - dragX) * 0.004 * s;
           player.pitch = Math.max(-1.2, Math.min(1.2, player.pitch - (e.clientY - dragY) * 0.003 * s));
           dragX = e.clientX;
@@ -842,6 +964,7 @@ export default function App() {
             touchStartDistMoved += Math.abs(dx) + Math.abs(dy);
             touches.set(t.identifier, { x: t.clientX, y: t.clientY });
             if (touches.size === 1 && (modeRef.current === "fp" || modeRef.current === "tp")) {
+              walk.looked();
               player.yaw -= dx * 0.0045 * s;
               player.pitch = Math.max(-1.4, Math.min(1.4, player.pitch - dy * 0.0045 * s));
             }
@@ -878,7 +1001,12 @@ export default function App() {
         keys.add(e.code);
         if (e.code === "KeyE") interactAtNdc(0, 0);
         if (e.code === "KeyH" && !e.repeat) waveHand();
+        if (e.code === "KeyF" && !e.repeat) useHeld();
+        if (e.code === "KeyM" && !e.repeat) actionsRef.current.map();
         if (e.code === "Escape") {
+          walk.stop();
+          setTrip(null);
+          setExtra(null);
           setDocked(false);
           setDesk(null);
           setMenuOpen(false);
@@ -1013,7 +1141,8 @@ export default function App() {
         if (s.mode !== "fp") switchMode(s.mode);
         wantSound = s.sound;
         blend = 1;
-        showToast("Welcome back. You are where you left off.");
+        const name = meStore.get().name.trim();
+        showToast(`Welcome back${name ? `, ${name}` : ""}. You are where you left off.`);
       };
       const startOver = () => {
         applySky("day", false);
@@ -1143,17 +1272,9 @@ export default function App() {
       let captionTimer = 0;
       world.helpScreen.actions = {
         answer: (question) => {
-          const own = riya(question, langStore.get());
-          if (own) {
-            screenLang = own.lang;
-            return own;
-          }
-          screenLang = "en";
           // The screen keeps its own thread of thought, separate from the chat.
-          const topic = guide.getContextTopic();
-          guide.setContextTopic("");
-          const res = guide.answer(question, player.pos);
-          guide.setContextTopic(topic);
+          const res = askRiya(question);
+          screenLang = res.lang;
           return res;
         },
         takeToken: () => ({ token: world.issueToken(), serving: world.serving }),
@@ -1220,6 +1341,15 @@ export default function App() {
         inputState.run = keys.has("ShiftLeft") || keys.has("ShiftRight") || joy.run;
         inputState.jump = allowMove && keys.has("Space");
 
+        // Their own keys or the joystick end a walk that the map started.
+        inputState.brisk = false;
+        const byHand = !!(kf || kr || joy.f || joy.b || joy.l || joy.r || inputState.jump);
+        if (walk.trip) {
+          if (byHand || !allowMove || dockedRef.current || vr.active) {
+            walk.stop();
+          } else walk.update(dt, player, inputState);
+        }
+        if (byHand && extraRef.current === "me") setExtra(null);
         if (dockedRef.current) {
           const walking = inputState.f || inputState.b || inputState.l || inputState.r;
           if (walking || curMode !== "fp" || vr.active || Math.hypot(player.pos.x - dockAt.x, player.pos.z - dockAt.z) > 0.8) setDocked(false);
@@ -1275,7 +1405,12 @@ export default function App() {
           const fx = -Math.sin(player.yaw),
             fz = -Math.cos(player.yaw);
           headPos.set(p.x, p.y + (player.seat ? 1.42 : 1.55), p.z);
-          desPos.set(headPos.x - fx * tpDistRef.current, headPos.y + 1.05 - player.pitch * 3.0, headPos.z - fz * tpDistRef.current);
+          const mirror = mirrorRef.current;
+          if (mirror === null) desPos.set(headPos.x - fx * tpDistRef.current, headPos.y + 1.05 - player.pitch * 3.0, headPos.z - fz * tpDistRef.current);
+          else {
+            const d = camera.aspect < 0.8 ? 4.6 : 2.7;
+            desPos.set(headPos.x - Math.sin(mirror) * d, headPos.y - 0.15, headPos.z - Math.cos(mirror) * d);
+          }
           desPos.y = Math.max(desPos.y, p.y + 0.45);
           const tHit = raycastColliders(world.spatial, headPos, desPos, 0.24);
           desPos.lerpVectors(headPos, desPos, Math.max(0.1, tHit));
@@ -1283,7 +1418,8 @@ export default function App() {
           // ensure never inside geometry after smoothing
           const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
           if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
-          camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
+          if (mirror === null) camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
+          else camLookTmp.set(p.x, p.y + (player.seat ? 0.85 : 0.98), p.z);
           camera.lookAt(camLookTmp);
           targetQuat.copy(camera.quaternion);
         } else if (curMode === "cinematic") {
@@ -1317,6 +1453,9 @@ export default function App() {
         // Reveal the avatar only after the follow camera clears its shoulders.
         const followClearance = (camera.position.x - p.x) ** 2 + (camera.position.z - p.z) ** 2;
         player.setAvatarVisible(!vr.active && curMode === "tp" && followClearance > 0.85 ** 2);
+        held.update(dt, player, camera, curMode === "fp", vr.active || curMode === "orbit" || curMode === "cinematic" || dockedRef.current);
+        const partner = talkRef.current && npcs.at(talkRef.current);
+        if (partner && partner.pos.distanceTo(player.pos) > 7.5) setExtra(null);
 
         // HUD hints, labels & tour UI at ~15Hz (throttled -> cheap)
         uiTimer += dt;
@@ -1329,7 +1468,11 @@ export default function App() {
           let nh = "";
           let atPlace = false;
           const aim = aimAt(raycaster.ray.origin, raycaster.ray.direction, raycaster.far, hits);
-          if (aim) nh = "seat" in aim ? "Sit down" : "guide" in aim ? "Talk to Riya" : "Say hello";
+          const thing = aim ? null : thingAt(raycaster.ray.origin, raycaster.ray.direction, hits);
+          if (thing) {
+            nh = thing === "water" && held.kind === "cup" ? "Fill your cup again" : THINGS[thing];
+            atPlace = true;
+          } else if (aim) nh = "seat" in aim ? "Sit down" : "guide" in aim ? "Talk to Riya" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
           else for (const hit of hits) {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
@@ -1446,7 +1589,9 @@ export default function App() {
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
-      void world.city.loadModels().then((ok) => {
+      const far = world.horizon.farTrees.load().then(() => true, () => false);
+      void Promise.all([world.city.loadModels(world.horizon.nearTrees), far]).then(([near, distant]) => {
+        const ok = near && distant;
         if (!disposed && !ok) showToast("Detailed cars and trees could not load. Simple ones are shown.");
       });
 
@@ -1484,6 +1629,7 @@ export default function App() {
         audio.stopSpeech();
         guide.dispose();
         together.dispose();
+        held.dispose();
         people.dispose();
         assets.dispose();
         scene.traverse((ob) => {
@@ -1733,12 +1879,75 @@ export default function App() {
     if (travel && place) G.current?.visit(place);
     setDesk(d);
   };
-  const openExtra = (what: "visit" | "ai") => {
+  const openExtra = (what: Extra) => {
     openOnly(null);
     setDocked(false);
     setDesk(null);
     if (document.pointerLockElement) document.exitPointerLock();
     setExtra(what);
+  };
+  /** Walks to a point without Riya. A refusal is explained on the map, or in a notice. */
+  const walkTo = (to: { id?: string; label: string; goal: THREE.Vector3; look?: THREE.Vector3 }): void => {
+    const g = G.current;
+    if (!g) return;
+    setDocked(false);
+    setPanel(null);
+    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("fp");
+    const no = g.walk.start(g.player, to);
+    if (!no) {
+      setTrip({ id: to.id, label: to.label });
+      setMapNote(null);
+      setDesk(null);
+      if (compact) openOnly(null);
+      if (compact || extraRef.current !== "map") setExtra(null);
+      return;
+    }
+    const area = no === "blocked" ? undefined : no.requiredAccess;
+    const text = no === "blocked" ? tr("There is no way to that spot.", "उस जगह तक रास्ता नहीं है।", "त्या जागेकडे जायला वाट नाही.") : tr("This room is private. Riya can ask for permission.", "यह कमरा निजी है। रिया अनुमति ले सकती है।", "ही खोली खासगी आहे. रिया परवानगी घेऊ शकते.");
+    if (extraRef.current !== "map") return showToast(text);
+    setMapNote({
+      text,
+      ...(area && {
+        action: {
+          label: tr("Ask for permission and go", "अनुमति लेकर जाएँ", "परवानगी घेऊन जा"),
+          run: () => {
+            g.world.grant(area);
+            walkTo(to);
+          },
+        },
+      }),
+    });
+  };
+  /** Walks to a named place, facing it. */
+  const walkToPlace = (id: string) => {
+    const h = G.current?.world.hotspots.find((x) => x.id === id);
+    if (!h) return;
+    const p = PLACES.find((x) => x.id === id);
+    walkTo({ id, label: p ? tr(...p.name) : h.name, goal: h.stand, look: h.look });
+  };
+  const walkToSpot = (x: number, y: number, z: number) => {
+    const g = G.current;
+    if (!g) return;
+    const goal = new THREE.Vector3(x, y, z);
+    if (g.walk.standable(goal)) walkTo({ label: tr("the spot you marked", "चुनी हुई जगह", "निवडलेली जागा"), goal });
+    else setMapNote({ text: tr("You cannot stand there. Tap free floor or a place.", "वहाँ खड़े नहीं हो सकते। खाली फ़र्श या किसी जगह पर दबाएँ।", "तिथे उभे राहता येत नाही. मोकळ्या जागेवर किंवा ठिकाणावर दाबा.") });
+  };
+  const stopWalking = () => G.current?.walk.stop();
+  /** Starts a talk with someone who works at a place. */
+  const talkAt = (job: Job, place: string) => {
+    const g = G.current;
+    const who = g?.npcs.at(job);
+    if (!g || !who) return;
+    if (who.pos.distanceTo(g.player.pos) > 6) g.visit(place);
+    setTalkTo(job);
+    openExtra("talk");
+  };
+  /** A member of staff says a line, with their own voice and hands. */
+  const staffSays = (text: string) => {
+    const g = G.current;
+    const who = talkTo && g?.npcs.at(talkTo);
+    if (!g || !who) return;
+    g.npcs.talk(who, g.audio.speak(text, speechTag(detectLang(text, langStore.get())), who.avatar.opts.female ? 1.12 : 0.78));
   };
   const goToFriend = (id: string) => {
     const g = G.current;
@@ -1784,7 +1993,50 @@ export default function App() {
     atm: () => openDesk("atm"),
     talk: () => openOnly("chat"),
     practice: () => (deskRef.current ? setDesk(null) : openDesk("hub")),
+    map: () => (extraRef.current === "map" ? setExtra(null) : openExtra("map")),
+    staff: () => openExtra("talk"),
+    leaflets: () => openExtra("leaflets"),
+    forms: () => openExtra("slip"),
   };
+
+  // The avatar in the branch follows the choice, and friends are told a moment later.
+  useEffect(() => {
+    G.current?.player.become(me.look);
+    const id = window.setTimeout(() => G.current?.together.get().code && G.current.together.rename(me), 500);
+    return () => window.clearTimeout(id);
+  }, [me]);
+  // While choosing, the camera looks at the avatar from the front.
+  useEffect(() => {
+    const g = G.current;
+    if (extra !== "me" || !g) return;
+    const before = modeRef.current;
+    const pitch = g.player.pitch;
+    if (before !== "tp") switchMode("tp");
+    g.walk.stop();
+    g.player.pitch = 0;
+    mirrorRef.current = g.player.seat ? g.player.seat.rotY + Math.PI : g.player.yaw;
+    return () => {
+      if (mirrorRef.current !== null && !g.player.seat) g.player.yaw = mirrorRef.current;
+      mirrorRef.current = null;
+      g.player.pitch = pitch;
+      if (before !== "tp" && modeRef.current === "tp") switchMode(before);
+    };
+  }, [extra === "me", booting]);
+  // Paper in the hand is held up while it is being read.
+  useEffect(() => {
+    G.current?.held.read((extra === "leaflets" && !!leaflet) || (extra === "slip" && !!slip));
+  }, [extra, leaflet, slip]);
+  useEffect(() => {
+    if (extra !== "map") setMapNote(null);
+    if (extra !== "talk") G.current?.audio.stopSpeech();
+  }, [extra]);
+  const [live] = useState(() => (): MapLive | null => {
+    const g = G.current;
+    if (!g) return null;
+    const friends: THREE.Vector3[] = [];
+    g.together.addPlaces(friends);
+    return { me: { x: g.player.pos.x, y: g.player.pos.y, z: g.player.pos.z, yaw: g.player.yaw }, riya: g.guide.pos, friends, route: (f) => g.walk.routeOn(f) };
+  });
 
   // Keep the scene centred in the part of the window that the practice panel leaves free.
   useEffect(() => {
@@ -1796,7 +2048,7 @@ export default function App() {
       const h = window.innerHeight;
       if (!compact) cam.setViewOffset(w, h, 221, 0, w, h);
       else if (landscape) cam.setViewOffset(w, h, Math.min(440, w * 0.58) / 2, 0, w, h);
-      else cam.setViewOffset(w, h, 0, h * 0.36, w, h);
+      else cam.setViewOffset(w, h, 0, h * (extra === "me" ? 0.22 : 0.36), w, h);
     };
     fit();
     window.addEventListener("resize", fit);
@@ -1846,6 +2098,23 @@ export default function App() {
           </span>
         </div>
       )}
+      {trip && extra !== "map" && (
+        <div className="hud-pill pointer-events-auto !pr-1.5">
+          <Icon name="walk" solid className="h-5 w-5 shrink-0 text-link" />
+          <span className="min-w-0 truncate">Walking to {trip.label}</span>
+          <button className="btn btn-sm" onClick={stopWalking}>Stop</button>
+        </div>
+      )}
+      {held && !docked && !extra && !desk && (
+        <div className="hud-pill hud-held pointer-events-auto !pr-1.5">
+          <Icon name={held.kind === "cup" ? "water" : held.kind === "leaflet" ? "leaflet" : "form"} solid className="h-5 w-5 shrink-0 text-link" />
+          <span className="min-w-0 truncate">
+            {held.kind === "cup" ? `Water, ${held.sips} ${held.sips === 1 ? "sip" : "sips"} left` : held.kind === "leaflet" ? LEAFLETS.find((l) => l.id === leaflet)?.title[0] ?? "Leaflet" : `Slip for ₹${slip?.amount.toLocaleString("en-IN") ?? ""}`}
+          </span>
+          <button className="btn btn-sm btn-go" title="Key F" onClick={() => G.current?.useHeld()}>{held.kind === "cup" ? "Drink" : "Read"}</button>
+          {held.kind !== "slip" && <button className="icon-btn" aria-label="Put it away" title="Put it away" onClick={() => { setLeaflet(null); G.current?.held.putAway(); }}><Icon name="close" /></button>}
+        </div>
+      )}
       {toast && <div role="status" className="hud-toast">{toast}</div>}
     </>
   );
@@ -1877,6 +2146,7 @@ export default function App() {
                 </div>
               </div>
               <div className="flex-1" />
+              <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
               <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
               <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
             </div>
@@ -1893,6 +2163,8 @@ export default function App() {
                 </button>
                 <Tool icon="chat" label="Ask Riya" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { setDesk(null); setChatOpen((v) => !v); }} />
                 <Tool icon="users" label="Visit together" on={extra === "visit" || !!visitCode} title="Walk around with friends" onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} />
+                <Tool icon="map" label="Map" on={extra === "map"} title="See both floors and walk to a place (key M)" onClick={() => actionsRef.current.map()} />
+                <Tool icon="shirt" label="My avatar" on={extra === "me"} title="Choose your person, clothes and name" onClick={() => (extra === "me" ? setExtra(null) : openExtra("me"))} />
                 <button className="tool !px-2.5" aria-label={sound ? "Turn sound off" : "Turn sound on"} title={sound ? "Turn sound off" : "Turn sound on"} onClick={toggleSound}>
                   <Icon name={sound ? "sound" : "mute"} />
                 </button>
@@ -1947,8 +2219,11 @@ export default function App() {
               {restricted && <span className="shrink-0 text-ink-2">Restricted</span>}
             </button>
           )}
+          {!compact && !access.simple && !docked && !chatOpen && mode !== "orbit" && mode !== "cinematic" && extra !== "map" && G.current && (
+            <MiniMap plans={G.current.plans} live={live} onOpen={() => openExtra("map")} />
+          )}
           {!compact && !isTouchDevice && showKeys && !docked && !chatOpen && !desk && (
-            <div className="glass pointer-events-none absolute bottom-3 left-3 z-20 flex h-12 items-center gap-4 rounded-2xl px-3.5 text-sm text-ink-2">
+            <div className={`glass pointer-events-none absolute left-3 z-20 flex h-12 items-center gap-4 ${access.simple ? "bottom-3" : "bottom-[164px]"} rounded-2xl px-3.5 text-sm text-ink-2`}>
               <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
               <span className="hidden items-center gap-1.5 lg:flex"><kbd>Shift</kbd> run</span>
               <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> use</span>
@@ -2036,6 +2311,8 @@ export default function App() {
               }}
               onPractice={() => openDesk("hub")}
               onTogether={() => openExtra("visit")}
+              onAvatar={() => openExtra("me")}
+              onMap={() => openExtra("map")}
               simple={access.simple}
               onTour={() => {
                 openOnly(null);
@@ -2072,11 +2349,60 @@ export default function App() {
           )}
 
           {extra === "ai" && <AiPanel onClose={() => setExtra(null)} />}
+          {extra === "me" && <AvatarPanel onClose={() => setExtra(null)} />}
+          {extra === "map" && G.current && (
+            <BranchMap plans={G.current.plans} live={live} going={trip} note={mapNote} onPlace={(p: Place) => walkToPlace(p.id)} onSpot={walkToSpot} onStop={stopWalking} onClose={() => setExtra(null)} />
+          )}
+          {extra === "talk" && talkTo && (
+            <TalkPanel
+              key={talkTo}
+              job={talkTo}
+              speak={staffSays}
+              ask={(q) => G.current?.ask(q) ?? { text: "" }}
+              onWalk={walkToPlace}
+              onDesk={(d) => openDesk(d)}
+              onDone={() => {
+                const g = G.current;
+                if (g?.held.kind === "slip") g.held.putAway();
+                bankBranch.beep("ok");
+              }}
+              onClose={() => setExtra(null)}
+            />
+          )}
+          {extra === "leaflets" && (
+            <LeafletPanel
+              open={leaflet}
+              onTake={(l) => {
+                G.current?.audio.paper();
+                G.current?.held.take("leaflet", leafletCover(l, langStore.get()));
+                setLeaflet(l.id);
+              }}
+              onPutBack={() => {
+                G.current?.held.putAway();
+                setLeaflet(null);
+              }}
+              onWalk={walkToPlace}
+              onClose={() => setExtra(null)}
+            />
+          )}
+          {extra === "slip" && (
+            <SlipPanel
+              beep={bankBranch.beep}
+              onReady={(s) => G.current?.held.take("slip", slipPaper(s))}
+              onTear={() => {
+                G.current?.audio.paper();
+                if (G.current?.held.kind === "slip") G.current.held.putAway();
+              }}
+              onWalk={walkToPlace}
+              onClose={() => setExtra(null)}
+            />
+          )}
           {extra === "visit" && visit && (
             <VisitPanel
               visit={visit}
               invited={invited}
               onGoTo={goToFriend}
+              onAvatar={() => openExtra("me")}
               onClose={() => {
                 setExtra(null);
                 setInvited(null);
@@ -2099,6 +2425,14 @@ export default function App() {
                 </div>
               )}
               <div className="grid gap-2">
+                {(panel.id === "water" || panel.id === "forms" || panel.id === "leaflets") && (
+                  <button onClick={() => G.current?.use(panel.id as Thing)} className="btn btn-go">{THINGS[panel.id as Thing]}</button>
+                )}
+                {jobAt(panel.id) && (
+                  <button onClick={() => talkAt(jobAt(panel.id)!, panel.id)} className="btn">
+                    <Icon name="chat" /> {tr(`Talk to ${STAFF[jobAt(panel.id)!].name?.[0] ?? "the staff"}`, `${STAFF[jobAt(panel.id)!].name?.[1] ?? "कर्मचारी"} से बात करें`, `${STAFF[jobAt(panel.id)!].name?.[2] ?? "कर्मचाऱ्यां"}शी बोला`)}
+                  </button>
+                )}
                 {deskAt(panel.id) && (
                   <button onClick={() => openDesk(deskAt(panel.id)!, true)} className="btn btn-go">
                     {tr(...DESKS[deskAt(panel.id)!].button)}
@@ -2397,6 +2731,22 @@ export default function App() {
                   <dd>{isTouchDevice ? "The speech bubble" : <kbd>G</kbd>} opens the chat. You can also tap the tall screen in the hall, touch a topic or type a question. Riya can walk you to any place.</dd>
                 </div>
                 <div>
+                  <dt>Map</dt>
+                  <dd>{isTouchDevice ? "Tap the map button" : <>Press <kbd>M</kbd></>}, then a place or any free floor, and you walk there, by lift if needed. Any step of your own stops the walk.</dd>
+                </div>
+                <div>
+                  <dt>Your avatar</dt>
+                  <dd>Choose the person, clothes and name under {isTouchDevice ? "Your avatar in the menu" : "My avatar"}. {isTouchDevice ? "The hand button waves" : <><kbd>H</kbd> waves</>}, also from a chair.</dd>
+                </div>
+                <div>
+                  <dt>Staff</dt>
+                  <dd>Everyone at a desk answers questions about their own work. Look at them and {isTouchDevice ? "tap the hand" : <>press <kbd>E</kbd></>}.</dd>
+                </div>
+                <div>
+                  <dt>Things to use</dt>
+                  <dd>Take water from the cooler, a leaflet from a stand, or fill in a slip at the writing desk and hand it over at counter 1 or 2. {isTouchDevice ? "The bar at the top shows what you hold." : <><kbd>F</kbd> uses what you hold.</>}</dd>
+                </div>
+                <div>
                   <dt>Time and weather</dt>
                   <dd>{isTouchDevice ? "Day, sunset, night and rain are in the menu." : <><kbd>N</kbd> changes between day, sunset and night. Rain is in the menu.</>}</dd>
                 </div>
@@ -2419,7 +2769,7 @@ export default function App() {
                   <li><b>Typeface and icons.</b> <a className="underline" href="https://github.com/EkType/Anek" target="_blank" rel="noreferrer">Anek</a> by Ek Type (SIL Open Font License 1.1) and <a className="underline" href="https://phosphoricons.com" target="_blank" rel="noreferrer">Phosphor Icons</a> (MIT).</li>
                   <li><b>People &amp; motion.</b> Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
                   <li><b>Cars.</b> <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
-                  <li><b>Trees.</b> generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
+                  <li><b>Trees.</b> generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). The palms are built here with an AI-generated leaf picture. Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
                   <li><b>Visiting together.</b> <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer.</b> <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
                   <li><b>Branch, roads &amp; furniture.</b> built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
                   <li><b>Models you place.</b> your files, your licence. Check each asset's terms before uploading: <a className="underline" href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> and <a className="underline" href="https://ambientcg.com/" target="_blank" rel="noreferrer">ambientCG</a> are CC0; <a className="underline" href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> and <a className="underline" href="https://kenney.nl/assets" target="_blank" rel="noreferrer">Kenney</a> are CC0; Sketchfab, CGTrader, TurboSquid, Fab, Mixamo, MakeHuman and ActorCore assets are licensed per item and usually need attribution or a paid licence.</li>
@@ -2531,6 +2881,18 @@ export default function App() {
               ) : (
                 <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
                   {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+                </button>
+              )}
+              {!last && !invited && !bootError && (
+                <button
+                  onClick={() => {
+                    enter();
+                    openExtra("me");
+                  }}
+                  disabled={booting}
+                  className="start-again"
+                >
+                  Choose your avatar first
                 </button>
               )}
               <InstallApp />

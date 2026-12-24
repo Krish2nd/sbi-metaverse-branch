@@ -1,65 +1,240 @@
 # SBI Metaverse Branch
 
-Run `npm install` then `npm run dev` for development, or `npm run build` and
-`npm run preview` for a production preview. Publish the **entire `dist/` folder**
-to a static host, including `models/people/`. The walkthrough and its character
-assets load over HTTP(S); WebXR headset mode requires a secure context (HTTPS
-or localhost) and a compatible headset/browser.
+A two-storey bank branch you can walk through in the browser, on a computer, a phone or a
+VR headset. Visitors learn how a branch works and practise everyday banking with pretend
+money, in English, Hindi or Marathi.
 
-## What you can do
+**Open it: https://krish2nd.github.io/sbi-metaverse-branch/**
 
-- Walk a two-storey branch by day, at sunset, at night or in the rain, with a sea and
-  city view that runs down to a curved horizon.
-- Practise banking with pretend money: withdraw at a counter or ATM, deposit cash, open
-  an account, update a passbook and work out a loan EMI.
-- Play three safety missions and earn a practice certificate.
-- Sit on any free chair, sofa or bench, greet people and wave. Walls, furniture, trees and
-  moving cars are solid.
-- Leave and come back: the visit is kept on the device and goes on where it stopped.
-- Riya walks along in the customer areas, waits outside private rooms and the branch, and
-  stays behind when you ask her to.
-- Ask Riya in English, Hindi or Marathi. By default her answers are matched on the device
-  and nothing typed is sent anywhere. Voice input uses the browser's own speech service.
-- Give Riya a real AI model, with no server of ours: either your own free Google AI key,
-  kept in your browser, or Qwen3.5 2B running on your computer's graphics card. Questions
-  about fraud, lost cards, PINs and EMI always get the prepared answer.
-- Visit with up to five friends by sharing a link: see each other walk, chat and wave.
-  Browsers connect directly; public relays only introduce them. Some office and mobile
-  networks block this.
-- Turn on larger text, captions or simple mode in Help.
+> Unofficial demo. It is not affiliated with or endorsed by State Bank of India. No real
+> account, card or money is involved. Rates, limits and rules are for practice and can be
+> out of date.
 
-Practice code is in `src/bank/`, scenery in `src/sbi/horizon.ts`, indoor light in
-`src/sbi/rooms.ts`, outer walls in `src/sbi/facade.ts`, picture finishing in
-`src/sbi/effects.ts`, AI in `src/ai/`, shared visits in `src/together/`.
+## Contents
 
-## Look and feel
+- [Why it exists](#why-it-exists)
+- [Features](#features)
+- [Controls](#controls)
+- [Privacy](#privacy)
+- [How it is built](#how-it-is-built)
+- [Run, test and publish](#run-test-and-publish)
+- [How it grew](#how-it-grew)
+- [Known limits](#known-limits)
+- [Credits](#credits)
 
-The design system is `src/index.css`: white panels, one blue, and dark panels at night
-(`.is-night`). Text is set in [Anek](https://github.com/EkType/Anek) (SIL Open Font License
-1.1, licence in `public/fonts/OFL.txt`), which covers English, Hindi and Marathi. Icons are
-from [Phosphor](https://phosphoricons.com) (MIT), copied into `src/sbi/icons.ts`. The
-start screen picture is a still from the app itself.
+## Why it exists
 
-## Character Assets
+Many people find a branch confusing: which counter, which slip, what to ask, and whom to
+trust on the phone. Here they can make every mistake for free. Three rules shape the app:
 
-The guide, player, staff, security and visitors use licensed, rigged Microsoft
-Rocketbox GLBs with shared captured animations. They are served locally with no
-account or external runtime download. The cast and clip selection are defined
-in `src/sbi/avatar.ts`. Models are loaded once per scene and cloned with unique
-skeleton poses and shared textures and geometry. An unavailable file does not
-block entry; the branch provides a Retry control rather than drawing a dummy.
+1. **Nothing is forced.** There is no fixed route. A visitor can wander, talk, sit, play a
+   mission or only look at the sea. A complete step-by-step counter visit was left out of
+   the 3D world on purpose, to keep it flexible.
+2. **Nothing needs an account or a server.** It is a static site. What a visitor does stays
+   on their own device.
+3. **Safety answers are never improvised.** Questions about fraud, lost cards, PINs and EMI
+   always get a prepared answer, also when a real AI model is switched on.
 
-See `public/models/people/CREDITS.txt` for source versions, attribution and license
-files. For a new cast model, preserve Rocketbox's +Z forward alignment, metric
-scale and skeleton names when exporting the GLB.
+## Features
 
-## GitHub Pages
+### The branch
 
-`.github/workflows/pages.yml` builds and publishes the app on every push to `main`.
-Unofficial demo: not affiliated with or endorsed by State Bank of India.
+- **Ground floor:** reception, token machine, counters 1 to 5, desks for accounts, loans,
+  customer service, insurance and YONO, ATMs, cash deposit machine, kiosks, passbook
+  printer, writing desk, leaflet stands, water cooler, lounges, washrooms, cash office and
+  vault.
+- **First floor:** three relationship managers, the branch manager, operations, loan
+  processing, conference hall, wealth lounge and washrooms. Lifts and stairs lead up.
+- **Private rooms** stay shut until Riya gives permission or the guided tour goes there.
+- **Digital help screen** in the hall that can be touched or typed on.
+- **Solid world:** walls, furniture, people, trees, railings and moving cars stop you.
 
-## Install on a phone
+### Your own avatar
 
-The site is an installable web app. Android (Chrome): tap **Install app** on the start
-screen. iPhone (Safari): **Share → Add to Home Screen**. After the first full load it
-also opens offline. `vite.config.ts` builds `dist/sw.js` from `src/sw.js`.
+- Eleven people, thirteen choices for the top, and nine for the trousers or skirt, plus a
+  "Surprise" button.
+- Your name appears to friends, in the welcome when you come back, and on paper slips.
+- While you choose, the camera turns round so that you see yourself from the front, standing
+  or seated. Friends see the change at once.
+- **Sitting:** any free chair, sofa or bench. **Greeting:** people you greet answer you.
+  Waving works standing or seated: from a chair you stay seated, raise your hand and say hi.
+
+### Things to pick up and use
+
+- **Water cooler:** take a paper cup. It holds three sips, and the level goes down.
+- **Leaflet stands:** four leaflets, about safe banking, savings, home loans and family
+  insurance. Read one, carry it with you or put it back.
+- **Writing desk:** fill in a pay-in or withdrawal slip with name, account number, amount in
+  figures and in words, and a signature. Mistakes are explained. Hand the slip over at
+  counter 2 (deposit) or counter 1 (withdrawal), and the practice balance changes.
+- What you hold is visible in your hand, and a bar at the top offers to drink or read.
+
+### Staff who talk
+
+- Everybody at a desk has a name, a voice and answers about their own work: nominations,
+  PAN and cash, torn notes, loan papers, credit scores, lockers, insurance and more.
+- You can tap a suggested question or type your own. If it belongs to another desk, they
+  send you there and can walk you to it.
+- The answers are written in advance and work without a connection.
+
+### Map
+
+- A small map on larger screens shows both floors, you, Riya, your friends and the route.
+- The full map has 37 places. Tap one, or any free floor, and you walk there around the
+  furniture, through doors and by lift. Any step of your own ends the walk.
+- For a private room the map says so and offers to ask for permission.
+
+### Riya, the guide
+
+- She answers in English, Hindi or Marathi, by text or voice, and can walk you to places.
+- She walks along in customer areas, waits outside private rooms, waits when you fall behind
+  on the way, and stays where she is when you say "wait here".
+- By default her answers are matched on the device. For open questions you can add a real
+  model: your own free Google AI key, kept in your browser, or Qwen3.5 2B running on your
+  computer's graphics card.
+- A guided tour shows both floors.
+
+### Practice banking
+
+- Counter visit, ATM, cash deposit machine, kiosk, account opening with a sample passbook,
+  and a loan calculator with EMI.
+- Three safety missions: withdraw ₹500 safely, spot a fake bank call, and block a lost card.
+  Finishing them earns a practice certificate.
+
+### Visiting together
+
+- Up to six people share one visit through a link. They see each other walk, sit, wave and
+  chat, each with their own avatar and name.
+
+### The world outside
+
+- Day, sunset, night and rain. A sea with a bridge, a skyline and a curved horizon.
+- **Trees:** the ones you can get close to are full 3D models. Palms along the promenade have
+  a curved, ringed trunk and real leaf outlines. Trees further away are pictures of the same
+  models taken from eight sides and three heights, so they keep their shape from the street,
+  from a window and from the air.
+- Moving cars, street lamps, shops and buildings with lit windows at night.
+
+### Comfort and access
+
+- **Come back later:** the visit goes on where it stopped, with the same place, seat and
+  conversation.
+- Larger text, captions and a simple mode under Help and settings.
+- A layout made for phones, upright or sideways, with thumb controls.
+- Installable: Chrome on Android offers **Install app**; on iPhone use **Share, Add to Home
+  Screen**. After the first full load it also opens offline.
+- VR headset mode, and a phone mode in which you look around by moving the phone.
+- **My models:** place your own `.glb` or `.gltf` file in the branch.
+- Graphics adapt to the speed of the device.
+
+## Controls
+
+| Action | Computer | Phone |
+| --- | --- | --- |
+| Walk, run, jump | `W` `A` `S` `D`, `Shift`, `Space` | Left thumb, run and jump buttons |
+| Look around | Click the scene, then move the mouse | Drag; pinch to zoom |
+| Use, sit, talk | `E` or click | Tap, or the hand button |
+| Drink or read what you hold | `F` | The bar at the top |
+| Wave | `H` | Waving hand button |
+| Map | `M` | Map button |
+| Ask Riya | `G` | Speech bubble |
+| Practice banking | `B` | Menu |
+| Day, sunset, night | `N` | Menu |
+| Views: walk, avatar, film, from outside | `1` `2` `3` `4` | Menu |
+| Close, stop walking | `Esc` | Close or Stop button |
+
+## Privacy
+
+- Practice balance, avatar, slips, conversation and position are kept in the browser's own
+  storage. **Start over** in the menu goes back to the front of the branch.
+- Typed questions are not sent anywhere unless you add your own Google AI key; then they go
+  to Google. The other model runs entirely on your computer.
+- Voice input uses the browser's own speech service, which may work online.
+- In a shared visit the browsers connect directly; public relays only introduce them, and
+  each person's network address is visible to the others' browsers.
+- Models you place are read on your device and never uploaded.
+
+## How it is built
+
+React 19, three.js 0.170, Tailwind CSS 4 and Vite 7. There is no backend and there are no
+built-in keys. The building, its materials and most scenery are made in code.
+
+| Folder | What is in it |
+| --- | --- |
+| `src/App.tsx` | The engine loop, input, camera, toolbar, menus and panels |
+| `src/index.css` | The design system: white panels, one blue, dark panels at night (`.is-night`) |
+| `src/bank/` | Practice banking, Riya's prepared answers (`riya.ts`), staff answers (`staff.ts`), leaflets, slips |
+| `src/sbi/` | The 3D world and everything that moves in it |
+| `src/ai/` | The optional AI models and the facts they are given |
+| `src/together/` | Shared visits: messages, friends, panel |
+| `src/components/` | Phone controls, avatar panel, map, own models, install button |
+| `qa/` | Tests; see `qa/README.md` |
+| `tools/` | Scripts that made the portraits, the clothes mask and the distant trees |
+
+Files worth knowing in `src/sbi/`:
+
+- `world.ts` builds the branch and lists every place (`hotspots`); `places.ts` puts them on
+  the map; `nav.ts` finds routes; `autowalk.ts` walks them for the visitor.
+- `player.ts`, `avatar.ts`, `look.ts` (people and clothes), `limbs.ts` (arm poses) and
+  `held.ts` (cup, leaflet, slip) are the visitor.
+- `guide.ts` and `manners.ts` are Riya; `npcs.ts` is staff and visitors.
+- `horizon.ts` (sea, skyline, sky), `street.ts`, `city.ts`, `palms.ts` and `farTrees.ts` are
+  outdoors; `rooms.ts`, `facade.ts` and `effects.ts` are light, outer walls and finish.
+- `lean.ts` and `quality.ts` lower the load on weak devices.
+
+**To add a leaflet**, add an entry to `src/bank/leaflets.ts`. **To add a question for staff**,
+add it to that job in `src/bank/staff.ts`. Both need the three languages. **To add a place to
+the map**, add its hotspot id to `src/sbi/places.ts`; `qa/walk.test.ts` checks that people can
+walk there.
+
+The people are licensed, rigged Microsoft Rocketbox models with captured movements, served
+with the site. A file that does not load never blocks entry; a Retry button appears. For a
+new person keep Rocketbox's forward direction (+Z), metric size and bone names.
+
+## Run, test and publish
+
+```bash
+npm install
+npm run dev       # development
+npm run build     # production build in dist/
+npm run preview   # look at the production build
+```
+
+- Publish the **whole `dist/` folder**, including `models/`. Headset mode and installing need
+  HTTPS or localhost.
+- `.github/workflows/pages.yml` builds and publishes on every push to `main`.
+- `vite.config.ts` writes `dist/sw.js` from `src/sw.js`, for offline use.
+
+## How it grew
+
+1. **First version:** the branch with GitHub Pages publishing.
+2. **Installable**, with offline support.
+3. **Phones first:** new touch layout, realistic cars and trees, a help screen that works.
+4. **A real outside and real tasks:** sea, skyline, sunset and rain; practice banking and
+   safety missions; Riya in Hindi and Marathi; captions, larger text and simple mode.
+5. **Together and smarter:** shared visits, optional AI models, richer walls and light.
+6. **New look:** one typeface, one blue, clear icons, fewer buttons, new start screen.
+7. **A world that behaves:** visits that continue, solid objects, sitting, greeting, and a
+   Riya who knows when to follow and when to wait.
+8. **More to do:** your own avatar, things to pick up, staff who talk, the map, greeting from
+   a chair, and natural trees all the way to the horizon.
+
+## Known limits
+
+- Shared visits do not connect on some office and mobile networks.
+- The model that runs on your own computer needs a recent graphics card and a large download.
+- Voices and speech input depend on the browser; Marathi and Hindi voices are missing on some
+  devices.
+- Prepared answers follow public rules as known in December 2026. Always check with a branch.
+
+## Credits
+
+- **People and movements:** Microsoft Rocketbox Avatar Library (MIT), converted with
+  rocketbox-threejs (MIT). See `public/models/people/CREDITS.txt`.
+- **Cars:** "Generic passenger car pack" by Comrade1280 (CC BY 4.0), adapted.
+- **Trees:** made with EZ-Tree by Daniel Greenheck (MIT), bark from Poly Haven (CC0). The palms
+  are our own, with an AI-generated leaf picture. See `public/models/street/CREDITS.txt`.
+- **Typeface:** [Anek](https://github.com/EkType/Anek) by Ek Type (SIL Open Font License 1.1,
+  `public/fonts/OFL.txt`). **Icons:** [Phosphor](https://phosphoricons.com) (MIT).
+- **Shared visits:** [Trystero](https://github.com/dmotz/trystero) (MIT). **AI on your
+  computer:** [WebLLM](https://github.com/mlc-ai/web-llm) with Qwen3.5 2B (Apache 2.0).

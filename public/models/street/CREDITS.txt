@@ -16,6 +16,14 @@ https://github.com/dgreenheck/ez-tree
 Bark: "Bark Brown 02" from Poly Haven (CC0), https://polyhaven.com/a/bark_brown_02
 Leaf images: from the EZ-Tree package (MIT Licence, below).
 
+palm-leaf.webp
+The leaf of the palms along the sea. AI-generated image, cut out for this
+project. The palms themselves are built in src/sbi/palms.ts.
+
+far-trees.webp
+Distant trees: pictures of the trees in trees.glb (MIT Licence, below) and of
+the project's own palm, taken from eight sides with tools/bake-trees.cjs.
+
 MIT License
 
 Copyright (c) 2024 Daniel Greenheck

@@ -29,11 +29,18 @@ export class NavGrid {
       for (let ix = 0; ix < this.nx; ix++) {
         const wx = GX0 + (ix + 0.5) * CELL;
         const wz = GZ0 + (iz + 0.5) * CELL;
-        let ok = !overlapsAt(this.hash, wx, floorY, wz, 0.36, 1.55, 0.25);
+        let ok = this.free(wx, wz);
         // Never route into elevator shaft interiors
         if (wx < -17.55 && wx > -20 && wz > -4.6 && wz < 0.6) ok = false;
         this.walk[iz * this.nx + ix] = ok ? 1 : 0;
       }
+  }
+
+  /** Room to stand here. The street is lower than the hall, so a hedge outside is no step. */
+  private free(x: number, z: number): boolean {
+    if (overlapsAt(this.hash, x, this.floorY, z, 0.36, 1.55, 0.25)) return false;
+    const street = this.floorY < 1 && (z > 12.3 || z < -14.3 || Math.abs(x) > 20.3);
+    return !street || !overlapsAt(this.hash, x, -0.45, z, 0.36, 2, 0.5);
   }
 
   private toCell(v: number, origin: number): number {
@@ -70,10 +77,16 @@ export class NavGrid {
       for (let ix = 0; ix < this.nx; ix++) {
         const wx = GX0 + (ix + 0.5) * CELL;
         const wz = GZ0 + (iz + 0.5) * CELL;
-        let ok = !overlapsAt(this.hash, wx, this.floorY, wz, 0.36, 1.55, 0.25);
+        let ok = this.free(wx, wz);
         if (wx < -17.55 && wx > -20 && wz > -4.6 && wz < 0.6) ok = false;
         this.walk[iz * this.nx + ix] = ok ? 1 : 0;
       }
+  }
+
+  /** Whether there is floor to stand on within `reach` metres of a point. */
+  nearWalkable(x: number, z: number, reach: number): boolean {
+    const c = this.nearestWalkable(this.toCell(x, GX0), this.toCell(z, GZ0));
+    return !!c && Math.hypot(GX0 + (c[0] + 0.5) * CELL - x, GZ0 + (c[1] + 0.5) * CELL - z) < reach;
   }
 
   private nearestWalkable(ix: number, iz: number): [number, number] | null {

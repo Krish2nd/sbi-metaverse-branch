@@ -1,6 +1,6 @@
 import { checkAnswer, hideNumbers } from "../src/ai/facts";
 import { riya } from "../src/bank/riya";
-import { Allowance, cleanText, inviteLink, newCode, readCode, readHello, readPose } from "../src/together/protocol";
+import { Allowance, cleanText, inviteLink, newCode, readCode, readHello, readPose, wireHello } from "../src/together/protocol";
 
 const ok = (c: unknown, m: string) => {
   if (!c) throw new Error(m);
@@ -45,7 +45,11 @@ export function run(): void {
   for (const c of ["", "ABC", "ABCDEFG1", "<script>", "ABCDEFGHJ"]) ok(readCode(c) === null, `bad code ${c}`);
   ok(cleanText("a\u202eb\u0000c\n d", 20) === "a b c d", "control characters");
   ok([...cleanText("😀".repeat(50), 20)].length === 20, "whole characters");
-  ok(readHello(null).name === "Visitor" && readHello({ name: { x: 1 }, look: 99 }).look < 4, "strange greeting");
+  ok(readHello(null).name === "Visitor" && readHello({ name: { x: 1 }, look: 99 }).look.who < 4, "strange greeting");
+  ok(readHello({ name: "A", look: 2 }).look.who === 2, "greeting from an older page");
+  const me = { name: "Asha", look: { who: 9, top: 5, bottom: 2 } };
+  ok(JSON.stringify(readHello(wireHello(me))) === JSON.stringify(me) && Number(wireHello(me).look) < 4, "greeting there and back");
+  ok(readHello({ name: "A", who: 400, top: -1, bottom: "x" }).look.who === 0, "impossible look");
   for (const p of [null, [1, 2, 3], [NaN, 0, 0, 0], [0, 0, 0, "x"], [1e9, 0, 0, 0], [0, 99, 0, 0], { length: 4 }]) ok(readPose(p) === null, `bad pose ${JSON.stringify(p)}`);
   ok(readPose([1, 0, 2, 7])?.[0] === 1, "good pose");
   const a = new Allowance(3, 1);

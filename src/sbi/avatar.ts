@@ -1,8 +1,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { LEAN, shrink } from "./lean";
+import { ArmLayer, reach } from "./limbs";
+import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
 
+/** What the arms do on top of the body: greet, talk with the hands, hold something, or drink. */
+export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | null;
 export type AnimState = "idle" | "walk" | "run" | "sit" | "type" | "talk" | "point" | "wave";
 type Role = "guide" | "player" | "staff" | "manager" | "security" | "customer";
 type Gender = "female" | "male";
@@ -12,6 +16,8 @@ interface AvatarOptions {
   female: boolean;
   pose?: AnimState;
   seat?: "desk" | "bench";
+  /** A visitor's own choice of person and clothes. */
+  look?: Look;
 }
 
 const models = {
@@ -25,7 +31,8 @@ const models = {
   maleCustomers: ["Male_Adult_02.mid", "Male_Adult_04.mid", "Male_Adult_08.mid"],
 } as const;
 
-function modelFor({ role, female }: AvatarOptions, seed: number) {
+function modelFor({ role, female, look }: AvatarOptions, seed: number) {
+  if (look) return CAST[look.who].file;
   if (role === "guide" || role === "player") return models[role][0];
   if (role === "security") return (female ? models.femaleSecurity : models.maleSecurity)[0];
   if (role === "manager") return female ? models.femaleStaff[0] : models.maleStaff[0];
@@ -52,6 +59,11 @@ function speechShape(c: string): number {
   return -1;
 }
 
+const tmpA = new THREE.Vector3();
+const tmpB = new THREE.Vector3();
+const tmpC = new THREE.Vector3();
+const tmpD = new THREE.Vector3();
+
 export class Avatar {
   readonly group = new THREE.Group();
   readonly file: string;
@@ -72,6 +84,18 @@ export class Avatar {
   private lineEnd = 0;
   private jaws = 0;
   private readonly weights = new Float32Array(visemes.length);
+  /** What the arms do. The body goes on standing, walking or sitting. */
+  arms: ArmState = null;
+  /** The wrist, for something that is held. Follows the hand in the space of `group`. */
+  readonly grip = new THREE.Vector3();
+  private layers?: Record<"wave" | "talk", ArmLayer | undefined>;
+  private arm?: [upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, finger: THREE.Object3D];
+  /** The arm bones as the clip left them, put back before the next frame. */
+  private readonly before = new Map<THREE.Object3D, THREE.Quaternion>();
+  private moved = false;
+  private holding = 0;
+  private lift = 0;
+  private wardrobe?: Wardrobe;
 
   constructor(readonly opts: AvatarOptions, private readonly seed: number) {
     this.file = `${modelFor(opts, seed)}.glb`;
@@ -89,7 +113,14 @@ export class Avatar {
     this.group.visible = v;
   }
 
-  attach(rig: Rig, clips: ClipSet, contact: THREE.Mesh | null): void {
+  /** Changes the colours of the clothes. */
+  wear(look: Look): void {
+    this.opts.look = look;
+    this.wardrobe?.wear(look);
+  }
+
+  attach(rig: Rig, clips: ClipSet, contact: THREE.Mesh | null, wear?: THREE.Texture): void {
+    if (this.opts.look && wear) this.wardrobe = new Wardrobe(rig.skinnedMeshes, wear, this.opts.look);
     this.animator = new AvatarAnimator(rig, { inPlace: true, fade: 0.24 });
     this.rig = rig;
     this.clips = clips;
@@ -99,6 +130,8 @@ export class Avatar {
     }
     if (this.opts.seat) rig.scene.position.z = this.opts.seat === "desk" ? -0.035 : 0.01;
     this.group.add(rig.scene);
+    const bones = ["UpperArm", "Forearm", "Hand", "Finger2"].map((n) => rig.getBone(`Bip01 R ${n}`));
+    if (bones.every((b) => b)) this.arm = bones as unknown as typeof this.arm;
     try {
       this.update(this.intent, performance.now() / 1000, 0);
       if (contact) this.group.add(contact);
@@ -138,7 +171,9 @@ export class Avatar {
 
     // Add eye contact after the captured motion, without accumulating the previous frame's turn.
     this.head?.quaternion.multiply(this.prevLook.invert());
+    if (this.moved) for (const [bone, q] of this.before) bone.quaternion.copy(q);
     animator.update(dt);
+    this.updateArms(rig, clips, animator, dt);
     this.yaw = THREE.MathUtils.damp(this.yaw, THREE.MathUtils.clamp(headYaw, -0.62, 0.62), 8, dt);
     this.look.setFromAxisAngle(this.headUp, this.yaw);
     this.head?.quaternion.multiply(this.look);
@@ -149,6 +184,51 @@ export class Avatar {
     rig.setMorph("AK_09_EyeBlinkLeft", blink);
     rig.setMorph("AK_10_EyeBlinkRight", blink);
     if (this.opts.role === "guide") this.updateGuideFace(rig, now, dt);
+  }
+
+  private updateArms(rig: Rig, clips: ClipSet, animator: AvatarAnimator, dt: number): void {
+    const arms = this.arms;
+    this.moved = false;
+    const held = arms === "hold" || arms === "read" || arms === "drink";
+    if (!arms && !this.holding && !this.layers?.wave?.weight && !this.layers?.talk?.weight) return;
+    if (!this.layers) {
+      const layer = (name: string, which: RegExp) => {
+        const clip = clips.clipFor(name, rig);
+        return clip ? new ArmLayer(rig.scene, animator.bind(clip), which) : undefined;
+      };
+      this.layers = {
+        wave: layer("wave", /R[ _](Clavicle|UpperArm|Forearm|Hand|Finger)/),
+        talk: layer("talk", /[LR][ _](Clavicle|UpperArm|Forearm|Hand|Finger)/),
+      };
+      for (const l of [this.layers.wave, this.layers.talk]) for (const b of l?.bones ?? []) this.before.set(b, new THREE.Quaternion());
+      for (const b of this.arm ?? []) this.before.set(b, new THREE.Quaternion());
+    }
+    for (const [bone, q] of this.before) q.copy(bone.quaternion);
+    this.moved = true;
+    this.layers.wave?.apply(arms === "wave", dt);
+    this.layers.talk?.apply(arms === "talk", dt);
+
+    if (!this.arm || !this.head) return;
+    const [upper, fore, hand, finger] = this.arm;
+    const g = this.group;
+    this.holding = THREE.MathUtils.clamp(this.holding + (held ? dt : -dt) / 0.35, 0, 1);
+    this.lift = THREE.MathUtils.damp(this.lift, arms === "drink" ? 1 : arms === "read" ? 0.45 : 0, 6, dt);
+    g.updateWorldMatrix(true, true);
+    if (this.holding) {
+    // Places are measured from the head, so they fit any height, standing or sitting. +z is ahead.
+    const face = g.worldToLocal(tmpA.setFromMatrixPosition(this.head.matrixWorld));
+    const near = tmpB.set(face.x - 0.17, face.y - 0.47, face.z + 0.33);
+    const mouth = tmpC.set(face.x - 0.05, face.y - 0.055, face.z + 0.225);
+    near.lerp(mouth, this.lift);
+    // From where the hand is in the walk to where it should be
+    const now = g.worldToLocal(tmpD.setFromMatrixPosition(hand.matrixWorld));
+    now.lerp(near, this.holding * this.holding * (3 - 2 * this.holding));
+    const pole = tmpA.set(-0.75, -0.9, -0.15).normalize().transformDirection(g.matrixWorld);
+    reach(upper, fore, hand, g.localToWorld(now), pole);
+    }
+    // In the palm, half way to the knuckles
+    this.grip.setFromMatrixPosition(hand.matrixWorld).lerp(tmpA.setFromMatrixPosition(finger.matrixWorld), 0.95);
+    g.worldToLocal(this.grip);
   }
 
   private updateGuideFace(rig: Rig, now: number, dt: number): void {
@@ -170,6 +250,7 @@ export class Avatar {
 
   dispose(): void {
     this.animator?.dispose();
+    this.wardrobe?.dispose();
     this.rig?.dispose();
     this.group.removeFromParent();
   }
@@ -196,6 +277,7 @@ export class AvatarLibrary {
   private readonly motion = new Map<Gender, Promise<ClipSet>>();
   private readonly shadowGeometry = new THREE.PlaneGeometry(0.9, 0.84).rotateX(-Math.PI / 2);
   private readonly shadowMaterial = contactMaterial();
+  private wear?: Promise<THREE.Texture | undefined>;
   private inFlight?: Promise<number>;
   private batch = new Set<Avatar>();
 
@@ -262,6 +344,9 @@ export class AvatarLibrary {
           }
           const gender = clipSkeletonFor(template) ?? (actors[0].opts.female ? "female" : "male");
           const clips = await this.clips(gender);
+          const wear = actors.some((a) => a.opts.look)
+            ? await (this.wear ??= loadWear(this.url("wear.webp")).catch(() => (this.wear = undefined)))
+            : undefined;
           if (this.abort.signal.aborted) return;
           for (const actor of actors) {
             if (!this.actors.includes(actor)) continue; // left while loading
@@ -269,7 +354,7 @@ export class AvatarLibrary {
             if (shadow) shadow.position.y = 0.015;
             const rig = template.clone();
             try {
-              actor.attach(rig, clips, shadow);
+              actor.attach(rig, clips, shadow, wear);
             } catch (error) {
               rig.dispose();
               throw error;
@@ -290,6 +375,7 @@ export class AvatarLibrary {
     this.actors.length = 0;
     this.templates.clear();
     this.motion.clear();
+    void this.wear?.then((t) => t?.dispose());
     this.shadowGeometry.dispose();
     this.shadowMaterial.map?.dispose();
     this.shadowMaterial.dispose();

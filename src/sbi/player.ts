@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { freeSpot, moveBody, resolveVertical, PersonalSpace, type PhysicsBody, type SpatialHash } from "./physics";
-import type { Avatar, AvatarLibrary } from "./avatar";
+import type { Avatar, AvatarLibrary, ArmState } from "./avatar";
+import { CAST, FIRST_LOOK, type Look } from "./look";
 import type { Seat } from "./types";
 
 /** Eye height of someone sitting on a chair. */
@@ -14,6 +15,8 @@ export interface InputState {
   r: number;
   run: boolean;
   jump: boolean;
+  /** A quicker walk, used when the map leads the way. */
+  brisk?: boolean;
 }
 
 export class Player {
@@ -41,9 +44,16 @@ export class Player {
   private before = { x: 0, z: 0 };
   private hold = false;
   private waveUntil = 0;
+  /** What the right hand does with the thing it holds. */
+  arm: ArmState = null;
+  private readonly people: AvatarLibrary;
+  private readonly scene: THREE.Object3D;
+  private next: Avatar | null = null;
 
-  constructor(scene: THREE.Object3D, people: AvatarLibrary) {
-    this.avatar = people.create({ role: "player", female: false }, 5);
+  constructor(scene: THREE.Object3D, people: AvatarLibrary, look: Look = FIRST_LOOK) {
+    this.people = people;
+    this.scene = scene;
+    this.avatar = people.create({ role: "player", female: CAST[look.who].female, look }, 5);
     this.avatar.group.visible = false;
     scene.add(this.avatar.group);
     this.body = {
@@ -53,6 +63,30 @@ export class Player {
       height: this.height,
       grounded: true,
     };
+  }
+
+  /** Changes the person or the clothes. The old body stays until the new one has loaded. */
+  become(look: Look): void {
+    const now = this.next ?? this.avatar;
+    if (now.opts.look?.who === look.who) return now.wear(look);
+    if (this.next) this.people.remove(this.next);
+    const next = (this.next = this.people.create({ role: "player", female: CAST[look.who].female, look }, 5));
+    next.group.visible = false;
+    this.scene.add(next.group);
+    void this.people.load().then(() => {
+      if (this.next !== next) return;
+      this.next = null;
+      const old = this.avatar;
+      next.group.position.copy(old.group.position);
+      next.group.rotation.copy(old.group.rotation);
+      next.group.visible = old.group.visible;
+      this.avatar = next;
+      this.people.remove(old);
+    });
+  }
+
+  get waving(): boolean {
+    return performance.now() / 1000 < this.waveUntil;
   }
 
   setAvatarVisible(v: boolean): void {
@@ -114,6 +148,7 @@ export class Player {
     g.position.copy(this.pos);
     g.rotation.y += angle(seat.rotY - g.rotation.y) * (1 - Math.exp(-dt * 12));
     const up = !!s?.up;
+    this.avatar.arms = this.waving ? "wave" : this.arm;
     this.avatar.update(up ? "idle" : "sit", performance.now() / 1000, dt, up ? 0 : THREE.MathUtils.clamp(angle(this.yaw + Math.PI - seat.rotY), -0.6, 0.6), 0);
   }
 
@@ -131,7 +166,7 @@ export class Player {
       mx /= ml;
       mz /= ml;
     }
-    const speed = input.run ? 4.35 : 1.85;
+    const speed = input.run ? 4.35 : input.brisk ? 2.5 : 1.85;
     const targetVX = mx * speed;
     const targetVZ = mz * speed;
     const k = Math.min(1, (this.grounded ? 14 : 4) * dt);
@@ -173,10 +208,18 @@ export class Player {
     const yaw = moving ? Math.atan2(this.pos.x - beforeX, this.pos.z - beforeZ) : Math.atan2(fx, fz);
     const turn = yaw - this.avatar.group.rotation.y;
     this.avatar.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
-    this.avatar.update(moving ? (input.run && pace > 2.2 ? "run" : "walk") : performance.now() / 1000 < this.waveUntil ? "wave" : "idle", performance.now() / 1000, dt, 0, pace);
+    // Standing with empty hands the whole body waves, otherwise only the arm.
+    const waving = this.waving;
+    const freely = waving && !moving && !this.arm;
+    this.avatar.arms = waving && !freely ? "wave" : this.arm;
+    this.avatar.update(moving ? (input.run && pace > 2.2 ? "run" : "walk") : freely ? "wave" : "idle", performance.now() / 1000, dt, 0, pace);
   }
 
+  /** Put somewhere else, more than a step away. */
+  onJump: () => void = () => {};
+
   teleport(x: number, y: number, z: number, yaw?: number): void {
+    if (Math.hypot(x - this.pos.x, y - this.pos.y, z - this.pos.z) > 3) this.onJump();
     this.seat = this.slide = null;
     this.pos.set(x, y, z);
     this.vel.set(0, 0, 0);

@@ -19,7 +19,7 @@ function serviceWorker(): Plugin {
     generateBundle() {
       const files = ["models/people", "models/street", "icons", "fonts", "art"]
         .flatMap((dir) => readdirSync(path.join(__dirname, "public", dir)).map((name) => `${dir}/${name}`))
-        .filter((file) => /\.(glb|png|jpg|woff2)$/.test(file))
+        .filter((file) => /\.(glb|png|jpg|webp|woff2)$/.test(file))
         .concat("manifest.webmanifest")
         .sort();
       const template = readFileSync(path.join(__dirname, "src/sw.js"), "utf8");

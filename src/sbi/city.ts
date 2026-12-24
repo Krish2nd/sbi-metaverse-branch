@@ -3,7 +3,7 @@ import { buildGreenery } from "./greenery";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { addSeat, Placer, placeCollider } from "./props";
 import { drop } from "./horizon";
-import { StreetModels, type CarModel, type CarSpot } from "./street";
+import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./street";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
 
@@ -28,7 +28,7 @@ export interface CitySystem {
   signalPhase: () => "VEH_GREEN" | "VEH_AMBER" | "PED_WALK";
   nightState: (day: boolean) => void;
   /** Realistic cars and trees. Simple built-in shapes stand in when they cannot be loaded. */
-  loadModels: () => Promise<boolean>;
+  loadModels: (more: TreeSpot[]) => Promise<boolean>;
   setLeafShadows: (on: boolean) => void;
   setSkyLight(env: THREE.Texture | null, sky: number): void;
   /** Share of the grass tufts to draw, 0 to 1. */
@@ -618,7 +618,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   for (const o of [...fallbackCars, ...fallbackTrees]) o.visible = false;
   const loaded = { cars: false, trees: false };
   let loadingModels: Promise<boolean> | null = null;
-  const loadModels = (): Promise<boolean> => {
+  const loadModels = (more: TreeSpot[]): Promise<boolean> => {
     if (loadingModels) return loadingModels;
     const attempt = async (what: "cars" | "trees", simple: THREE.Object3D[], run: () => Promise<void>) => {
       if (loaded[what]) return;
@@ -636,7 +636,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     ];
     loadingModels = Promise.all([
       attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
-      attempt("trees", fallbackTrees, () => street.loadTrees(treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), GY)),
+      attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
     ]).then(() => {
       loadingModels = null;
       return loaded.cars && loaded.trees;

@@ -40,11 +40,14 @@ import {
   EAST,
   WEST,
 } from "./props";
+import type { Job } from "../bank/staff";
 import type { BranchEvents, Collider, Door, Hotspot, Seat, TourStop } from "./types";
 
 export const GF_Y = 0;
 export const FF_Y = 5.1;
 export const BASE_GROUND = GY;
+/** Middle of the writing desk in the hall. */
+const WRITING = [2.6, -3.6] as const;
 const BX0 = -19.8,
   BX1 = 19.8,
   BZ0 = -13.8,
@@ -59,7 +62,12 @@ export interface StaffPost {
   style: "guide" | "suit" | "formal" | "security" | "manager";
   female?: boolean;
   waveOnApproach?: boolean;
+  /** Their work, for the questions they answer. */
+  job?: Job;
 }
+
+/** Something the visitor can take or use. */
+export type Thing = "water" | "leaflets" | "forms";
 
 export interface World {
   root: THREE.Group;
@@ -815,7 +823,7 @@ export function buildWorld(events: BranchEvents): World {
   for (const wx of [8.4, 10.6, 12.8, 15.0]) {
     workstation(env, wx, 0, -13.35, NORTH, "GF", 1.8);
     taskChair(env, wx, 0, -12.53, NORTH, "GF");
-    staffPosts.push({ x: wx, y: 0, z: -12.53, rotY: NORTH, state: "type", style: "formal", female: staffPosts.length % 2 === 1 });
+    staffPosts.push({ x: wx, y: 0, z: -12.53, rotY: NORTH, state: "type", style: "formal", female: staffPosts.length % 2 === 1, job: "cash" });
   }
   printerMFP(env, 5.27, 0, -11.2, EAST, "GF");
   printerMFP(env, 5.27, 0, -9.9, EAST, "GF");
@@ -852,7 +860,7 @@ export function buildWorld(events: BranchEvents): World {
       b.box(m.plasticDark, 0.36, 0.025, 0.13, 17.08, 1.11, z - 0.45, { group: "GF" });
       b.box(m.steel, 0.34, 0.24, 0.3, 16.95, 1.22, z + 0.58, { group: "GF" });
       taskChair(env, 18.05, 0, i === 4 ? z - 0.62 : z, WEST, "GF");
-      staffPosts.push({ x: 18.05, y: 0, z: i === 4 ? z - 0.62 : z, rotY: WEST, state: "sit", style: "formal", female: i % 2 === 0 });
+      staffPosts.push({ x: 18.05, y: 0, z: i === 4 ? z - 0.62 : z, rotY: WEST, state: "sit", style: "formal", female: i % 2 === 0, job: `teller${i + 1}` as Job });
       hangingSign(env, 1.95, 0.44, mats.sign(labels[i][0], labels[i][1], { logo: false, fs: 0.75 }), 16.2, 3.25, z, WEST, 4.85, "GF");
     }
     b.solid(16.4, 1.12, -3.05, 0.12, 1.56, 10.8, "counter glass");
@@ -890,7 +898,7 @@ export function buildWorld(events: BranchEvents): World {
 
   workstation(env, -7.2, 0, 9.2, NORTH, "GF", 3.2);
   taskChair(env, -7.2, 0, 10.02, NORTH, "GF");
-  staffPosts.push({ x: -7.2, y: 0, z: 10.02, rotY: NORTH, state: "idle", style: "formal", female: true, waveOnApproach: true });
+  staffPosts.push({ x: -7.2, y: 0, z: 10.02, rotY: NORTH, state: "idle", style: "formal", female: true, waveOnApproach: true, job: "reception" });
   hangingSign(env, 3.2, 0.56, mats.sign("MAY I HELP YOU", "Reception • Guidance • Enquiry", { logo: true, fs: 0.8 }), -7.2, 3.3, 9.2, SOUTH, 4.85, "GF");
 
   tokenMachine(env, 3.8, 0, 10.6, SOUTH, "GF");
@@ -918,6 +926,41 @@ export function buildWorld(events: BranchEvents): World {
   brochureRack(env, -19.5, 0, 9.2, EAST, "GF");
   brochureRack(env, 6.2, 0, 10.6, NORTH, "GF");
 
+  // Things to take or use have a volume of their own, so they win from the place around them.
+  const thing = (kind: Thing, x: number, y: number, z: number, w: number, h: number, d: number): void => {
+    const proxy = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ visible: false }));
+    proxy.position.set(x, y + h / 2, z);
+    proxy.userData.thing = kind;
+    root.add(proxy);
+    interactables.push(proxy);
+  };
+  thing("water", -14.28, 0, -7.4, 0.66, 1.65, 0.9);
+  thing("water", -19.45, 5.1, 3.6, 0.66, 1.65, 0.9);
+  for (const z of [8.2, 9.2]) thing("leaflets", -19.5, 0, z, 0.6, 1.65, 0.86);
+  thing("leaflets", 6.2, 0, 10.6, 0.86, 1.65, 0.6);
+
+  // Writing desk with pay-in and withdrawal slips, at a height for standing
+  {
+    const [x, z] = WRITING;
+    b.box(m.wood, 2.1, 0.05, 0.66, x, 1.04, z, { group: "GF" });
+    b.box(m.granite, 2.16, 0.02, 0.7, x, 1.075, z, { group: "GF" });
+    for (const s of [-0.98, 0.98]) b.box(m.woodDark, 0.06, 1.02, 0.6, x + s, 0.51, z, { group: "GF" });
+    b.box(m.sbiBlue, 1.9, 0.5, 0.03, x, 0.76, z - 0.24, { group: "GF" });
+    b.box(m.wood, 2.1, 0.3, 0.03, x, 1.23, z - 0.32, { group: "GF" });
+    for (const [dx, mat] of [[-0.72, m.sbiBlue], [-0.38, m.paper], [0.38, m.paper], [0.72, m.redPaint]] as const) {
+      b.box(m.plasticDark, 0.28, 0.012, 0.18, x + dx, 1.09, z - 0.1, { group: "GF" });
+      b.box(m.paper, 0.25, 0.03, 0.15, x + dx, 1.11, z - 0.1, { group: "GF" });
+      b.box(mat, 0.25, 0.002, 0.03, x + dx, 1.127, z - 0.155, { group: "GF" });
+    }
+    for (const dx of [-0.55, 0.55]) {
+      b.box(m.plasticDark, 0.06, 0.02, 0.06, x + dx, 1.095, z + 0.16, { group: "GF" });
+      b.box(m.sbiBlue, 0.012, 0.012, 0.15, x + dx + 0.04, 1.112, z + 0.12, { group: "GF" });
+    }
+    hangingSign(env, 1.9, 0.42, mats.sign("FORMS & SLIPS", "Fill in, then go to the counter", { logo: false, fs: 0.75 }), x, 3.25, z, SOUTH, 4.85, "GF");
+    b.solid(x, 0, z, 2.16, 1.38, 0.7, "writing desk");
+    thing("forms", x, 0, z, 2.2, 1.5, 0.8);
+  }
+
   const lobbyBoard = makeTickerCanvas(1024, 512);
   const tvBoard = makeTickerCanvas(1024, 480);
   flushSign(3.4, 1.5, new THREE.MeshBasicMaterial({ map: lobbyBoard.tex }), -3.3, 2.05, -8.5, 0, 1, "GF", m.plasticDark);
@@ -930,10 +973,11 @@ export function buildWorld(events: BranchEvents): World {
     [8.6, 1.8, "CUSTOMER SERVICE", "Enquiry • Complaints • Forms"],
     [12.6, 1.8, "INSURANCE & INVESTMENT", "SBI Life • Mutual Funds • SIP"],
   ];
-  for (const [px, pz, title, sub] of podDefs) {
+  const podJobs: Job[] = ["acc_open", "loan", "cservice", "insur"];
+  for (const [i, [px, pz, title, sub]] of podDefs.entries()) {
     workstation(env, px, 0, pz, SOUTH, "GF", 1.8);
     taskChair(env, px, 0, pz - 0.82, SOUTH, "GF");
-    staffPosts.push({ x: px, y: 0, z: pz - 0.82, rotY: SOUTH, state: "type", style: "formal", female: title.length % 2 === 0, waveOnApproach: true });
+    staffPosts.push({ x: px, y: 0, z: pz - 0.82, rotY: SOUTH, state: "type", style: "formal", female: i > 1, waveOnApproach: true, job: podJobs[i] });
     visitorChair(env, px - 0.48, 0, pz + 0.82, NORTH, "GF");
     visitorChair(env, px + 0.48, 0, pz + 0.82, NORTH, "GF");
     hangingSign(env, 2.4, 0.52, mats.sign(title, sub, { logo: true, fs: title.length > 16 ? 0.6 : 0.8 }), px, 3.3, pz, SOUTH, 4.85, "GF");
@@ -943,7 +987,7 @@ export function buildWorld(events: BranchEvents): World {
   b.box(m.granite, 3.3, 0.05, 0.85, 10.6, 0.975, -8.1, { group: "GF" });
   b.solid(10.6, 0, -8.1, 3.2, 1.0, 0.78, "YONO assistance desk");
   taskChair(env, 12.85, 0, -8.1, WEST, "GF");
-  staffPosts.push({ x: 12.85, y: 0, z: -8.1, rotY: WEST, state: "sit", style: "formal", female: false, waveOnApproach: true });
+  staffPosts.push({ x: 12.85, y: 0, z: -8.1, rotY: WEST, state: "sit", style: "formal", female: false, waveOnApproach: true, job: "yono" });
   flushSign(4.2, 0.7, mats.sign("YONO • DIGITAL ASSISTANCE", "Open Savings Account on YONO • UPI", { logo: true, fs: 0.72 }), 10.6, 2.35, -8.5, 0, 1, "GF");
   flushSign(2.9, 1.05, mats.sign("The Banker to Every Indian", "STATE BANK OF INDIA", { logo: true, fs: 0.72 }), 14.55, 2.35, -8.5, 0, 1, "GF");
   flushSign(0.85, 1.28, mats.poster("FIXED DEPOSITS", "Bank on trust.", "7.25% p.a."), -11.35, 1.75, -8.5, 0, 1, "GF");
@@ -1103,7 +1147,7 @@ export function buildWorld(events: BranchEvents): World {
     taskChair(env, cx, 5.1, -12.98, SOUTH, "FF");
     visitorChair(env, cx - 0.55, 5.1, -11.24, NORTH, "FF");
     visitorChair(env, cx + 0.55, 5.1, -11.24, NORTH, "FF");
-    staffPosts.push({ x: cx, y: 5.1, z: -12.98, rotY: SOUTH, state: "sit", style: "formal", female: cx > 0 && cx < 3, waveOnApproach: true });
+    staffPosts.push({ x: cx, y: 5.1, z: -12.98, rotY: SOUTH, state: "sit", style: "formal", female: cx > 0 && cx < 3, waveOnApproach: true, job: cx < 0 ? "rm1" : cx < 3 ? "rm2" : "rm3" });
     placeSafe(cx + 1.35, 5.1, -13.2, 0.6, 0.6, 1.4, (nx, nz) => planter(env, nx, 5.1, nz, "FF"));
   }
 
@@ -1112,7 +1156,7 @@ export function buildWorld(events: BranchEvents): World {
   taskChair(env, 12.0, 5.1, -12.98, SOUTH, "FF", m.leatherBlack);
   visitorChair(env, 10.8, 5.1, -11.24, NORTH, "FF");
   visitorChair(env, 13.2, 5.1, -11.24, NORTH, "FF");
-  staffPosts.push({ x: 12.0, y: 5.1, z: -12.98, rotY: SOUTH, state: "sit", style: "manager", female: true, waveOnApproach: true });
+  staffPosts.push({ x: 12.0, y: 5.1, z: -12.98, rotY: SOUTH, state: "sit", style: "manager", female: true, waveOnApproach: true, job: "mgr" });
   cabinetCredenza(env, 15.35, 5.1, -11.8, WEST, "FF", 1.8, 1.0);
   planter(env, 9.1, 5.1, -13.2, "FF");
   flushSign(2.4, 0.9, mats.sign("BRANCH MANAGER", "State Bank of India", { logo: true, fs: 0.78 }), 12.0, 7.3, -13.8, 0, 1, "FF");
@@ -1122,8 +1166,8 @@ export function buildWorld(events: BranchEvents): World {
   taskChair(env, 17.82, 5.1, -11.6, WEST, "FF");
   workstation(env, 17.0, 5.1, -9.8, WEST, "FF", 1.5);
   taskChair(env, 17.82, 5.1, -9.8, WEST, "FF");
-  staffPosts.push({ x: 17.82, y: 5.1, z: -11.6, rotY: WEST, state: "type", style: "formal", female: true });
-  staffPosts.push({ x: 17.82, y: 5.1, z: -9.8, rotY: WEST, state: "type", style: "formal", female: false });
+  staffPosts.push({ x: 17.82, y: 5.1, z: -11.6, rotY: WEST, state: "type", style: "formal", female: true, job: "ops" });
+  staffPosts.push({ x: 17.82, y: 5.1, z: -9.8, rotY: WEST, state: "type", style: "formal", female: false, job: "ops" });
   printerMFP(env, 16.7, 5.1, -13.4, SOUTH, "FF");
 
   // Credit & Loan processing office on FF (X 6.5..14.5)
@@ -1134,7 +1178,7 @@ export function buildWorld(events: BranchEvents): World {
       workstation(env, wx, 5.1, wz, rot, "FF", 1.8);
       const chairZ = northSide ? wz - 0.82 : wz + 0.82;
       taskChair(env, wx, 5.1, chairZ, rot, "FF");
-      staffPosts.push({ x: wx, y: 5.1, z: chairZ, rotY: rot, state: "type", style: "formal", female: (wx + wz) % 2 === 0 });
+      staffPosts.push({ x: wx, y: 5.1, z: chairZ, rotY: rot, state: "type", style: "formal", female: (wx + wz) % 2 === 0, job: "credit" });
     }
   }
   hangingSign(env, 3.4, 0.52, mats.sign("CREDIT & LOAN PROCESSING", "Home Loans • MSME Credit", { logo: true, fs: 0.72 }), 10.2, 7.8, -0.4, SOUTH, 9.0, "FF");
@@ -1231,6 +1275,8 @@ export function buildWorld(events: BranchEvents): World {
   hs("lounge", "Waiting Lounge", [-3.5, 0, 0.8], [-8.5, 1, 0.8], "Customer Waiting Lounge", "Cushioned seating arranged with clear aisles facing the teller counters, information screen and brochures.");
   hs("priority", "Priority Lounge", [-15.2, 0, 3.9], [-18.5, 1, 3.9], "Priority Lounge", "Comfortable sofas for senior citizens, Divyangjan, expectant mothers and priority customers — right beside the lifts.");
   hs("water", "Water & Notice Board", [-12.8, 0, -7.2], [-14.28, 1.3, -7.4], "Drinking Water & Notice Board", "Free drinking water and official branch notices (FD rates, KYC reminders, holidays and timings).");
+  hs("forms", "Writing Desk", [WRITING[0], 0, WRITING[1] + 1.05], [WRITING[0], 1.2, WRITING[1]], "Writing Desk", "Pay-in and withdrawal slips to fill in before you go to a counter.");
+  hs("leaflets", "Leaflets", [-18.3, 0, 8.7], [-19.5, 1.2, 8.7], "Leaflet Stand", "Leaflets about savings, home loans, insurance and safe banking.");
   const bayZArr = [-7.3, -5.1, -2.9, -0.7, 1.3];
   const tellerInfo: [string, string][] = [
     ["Cash Withdrawal Counter", "Withdraw cash with a cheque, withdrawal slip or debit card — counted on note-counting machines behind laminated security glass."],

@@ -1,7 +1,10 @@
 /** What visitors in a shared visit send each other. Everything received is checked here first. */
 
+import { CAST, readLook, type Look } from "../sbi/look";
+
 export const MAX_FRIENDS = 5;
-export const LOOKS = 4;
+/** How many people an older page knows. */
+const LOOKS = 4;
 
 /** Letters that are hard to mix up when a code is read out. */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -32,12 +35,23 @@ export const cleanText = (v: unknown, max: number): string =>
 
 export interface Hello {
   name: string;
-  look: number;
+  look: Look;
 }
+/**
+ * How a greeting travels. Visitors with an older page know only the first four people and
+ * read them from `look`, so that number always names a similar one.
+ */
+export const wireHello = (h: Hello): Record<string, string | number> => ({
+  name: h.name,
+  look: h.look.who < LOOKS ? h.look.who : (h.look.who % 2) + (CAST[h.look.who].female ? 0 : 2),
+  who: h.look.who,
+  top: h.look.top,
+  bottom: h.look.bottom,
+});
 export function readHello(v: unknown): Hello {
   const o = (typeof v === "object" && v ? v : {}) as Record<string, unknown>;
-  const look = Number.isInteger(o.look) ? Math.abs(o.look as number) % LOOKS : 0;
-  return { name: cleanText(o.name, 20) || "Visitor", look };
+  const old = Number.isInteger(o.look) ? Math.abs(o.look as number) % LOOKS : 0;
+  return { name: cleanText(o.name, 20) || "Visitor", look: readLook(o, o.who ?? old) };
 }
 
 /** Position, and the way the body faces. */

@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { FarTrees, PALM, type FarTree } from "./farTrees";
+import { LEAN } from "./lean";
+import { palmBark, palmGeometry } from "./palms";
+import type { TreeSpot } from "./street";
 import type { Collider } from "./types";
 
 export type SkyTime = "day" | "sunset" | "night";
@@ -88,6 +92,9 @@ export class Horizon {
   private readonly bridgeLights = new THREE.MeshLambertMaterial({ color: 0xe9e6da, emissive: 0xffd49a, emissiveIntensity: 0 });
   private readonly hillMats: THREE.MeshBasicMaterial[] = [];
   private readonly own: { dispose: () => void }[] = [];
+  /** City trees close enough to need the full model. The street loader adds them. */
+  readonly nearTrees: TreeSpot[] = [];
+  farTrees!: FarTrees;
 
   constructor(private readonly groundY: number, grass: THREE.Texture | null) {
     this.group.name = "horizon";
@@ -536,121 +543,24 @@ void main(){
   // ---------------- Palms, street trees and the promenade railing ----------------
   private addPlanting(): void {
     const r = rng(733);
-    const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
 
-    // Palm: a leaning trunk and arching fronds, with colour in the vertices
-    const pos: number[] = [];
-    const nor: number[] = [];
-    const col: number[] = [];
-    const idx: number[] = [];
-    const bend = (y: number) => 0.9 * (y / 7.5) ** 2;
-    for (let i = 0; i <= 6; i++) {
-      const y = (i / 6) * 7.5;
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * Math.PI * 2;
-        const rad = 0.2 - i * 0.014 + (i === 0 ? 0.08 : 0);
-        pos.push(bend(y) + Math.cos(a) * rad, y, Math.sin(a) * rad);
-        nor.push(Math.cos(a), 0, Math.sin(a));
-        col.push(0.31, 0.24, 0.17);
-        if (i < 6) {
-          const a0 = i * 6 + k;
-          const a1 = i * 6 + ((k + 1) % 6);
-          idx.push(a0, a0 + 6, a1, a1, a0 + 6, a1 + 6);
-        }
-      }
-    }
-    for (let f = 0; f < 13; f++) {
-      const a = (f / 13) * Math.PI * 2 + (f % 2) * 0.2;
-      const lift = f % 3 === 0 ? 0.95 : f % 3 === 1 ? 0.45 : 0.05;
-      const base = pos.length / 3;
-      for (let s = 0; s <= 5; s++) {
-        const u = s / 5;
-        const out = u * 2.9 * (1 - lift * 0.22);
-        const y = 7.5 + lift * u * 1.5 - u * u * (2.1 - lift * 0.5);
-        const wide = Math.sin(Math.PI * Math.min(0.94, u * 0.86 + 0.09)) * 0.46;
-        for (const e of [-1, 0, 1]) {
-          pos.push(bend(7.5) + Math.cos(a) * out - Math.sin(a) * wide * e, y - Math.abs(e) * 0.2, Math.sin(a) * out + Math.cos(a) * wide * e);
-          nor.push(-Math.sin(a) * e * 0.4, 0.9, Math.cos(a) * e * 0.4);
-          const g = 0.75 + 0.45 * u;
-          col.push(0.13 * g, 0.26 * g, 0.075 * g);
-        }
-        if (s < 5) for (const e of [0, 1]) {
-          const a0 = base + s * 3 + e;
-          idx.push(a0, a0 + 1, a0 + 3, a0 + 3, a0 + 1, a0 + 4);
-        }
-      }
-    }
-    const palm = this.keep(new THREE.BufferGeometry());
-    palm.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    palm.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-    palm.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    palm.setIndex(idx);
     const palms: [number, number, number][] = [];
     for (let z = -620; z <= 620; z += 13) {
       if (Math.abs(z - 33) < 12) continue;
       palms.push([shoreX(z) + 25 + r() * 2, z + r() * 4, 0.85 + r() * 0.4]);
     }
-    const palmMesh = new THREE.InstancedMesh(palm, this.keep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })), palms.length);
-    palms.forEach(([x, z, s], i) => {
-      m.compose(new THREE.Vector3(x, this.groundY - 0.05 - drop(x, z), z), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(s, s, s));
-      palmMesh.setMatrixAt(i, m);
+    // Palms along the walk are full models. Those further round the bay are pictures of them.
+    const far: FarTree[] = [];
+    const close: [number, number, number][] = [];
+    for (const [x, z, s] of palms) {
+      if (z > -95 && z < 125) close.push([x, z, s]);
+      else far.push({ x, y: this.groundY - 0.05 - drop(x, z), z, s, kind: PALM });
       this.block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 3, "palm");
-    });
+    }
+    this.addPalms(close, r);
 
-    // Street trees seen from a distance: a cluster of leafy lobes on a trunk. The shader
-    // breaks up each lobe's outline, so nothing reads as a ball.
-    const tree = (detail: number, count: number): THREE.BufferGeometry => {
-      const lobes: [number, number, number, number][] = [[0, 2.05, 0, 0.72], [0.62, 1.62, 0.2, 0.6], [-0.55, 1.6, 0.38, 0.62], [0.05, 1.5, -0.66, 0.6], [-0.3, 2.3, -0.25, 0.5], [0.34, 2.32, 0.3, 0.46], [0.02, 1.35, 0.55, 0.5]];
-      const tp: number[] = [];
-      const tn: number[] = [];
-      const tc: number[] = [];
-      for (const [lx, ly, lz, lr] of lobes.slice(0, count)) {
-        const ico = new THREE.IcosahedronGeometry(lr * (count < 7 ? 1.12 : 1), detail);
-        const a = ico.getAttribute("position");
-        for (let i = 0; i < a.count; i++) {
-          const v = new THREE.Vector3().fromBufferAttribute(a, i);
-          const out = new THREE.Vector3(v.x + lx * 0.7, v.y + (ly - 1.7) * 0.7 + 0.12, v.z + lz * 0.7).normalize();
-          const k = 1 + 0.13 * Math.sin(v.x * 11 + lx * 9) * Math.sin(v.y * 13 + ly) * Math.sin(v.z * 12 + lz * 7);
-          tp.push(lx + v.x * k, ly + v.y * k * 0.86, lz + v.z * k);
-          tn.push(out.x, out.y, out.z);
-          const g = 0.55 + 0.45 * THREE.MathUtils.clamp((ly + v.y - 0.9) / 1.6, 0, 1);
-          tc.push(g, g, g);
-        }
-        ico.dispose();
-      }
-      const trunk = new THREE.CylinderGeometry(0.06, 0.11, 1.5, 6, 1, true).toNonIndexed();
-      trunk.translate(0, 0.72, 0);
-      const tpos = trunk.getAttribute("position");
-      for (let i = 0; i < tpos.count; i++) {
-        tp.push(tpos.getX(i), tpos.getY(i), tpos.getZ(i));
-        tn.push(tpos.getX(i) * 9, 0, tpos.getZ(i) * 9);
-        tc.push(1.3, 0.75, 1.1);
-      }
-      trunk.dispose();
-      const crown = this.keep(new THREE.BufferGeometry());
-      crown.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3));
-      crown.setAttribute("normal", new THREE.Float32BufferAttribute(tn, 3));
-      crown.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3));
-      return crown;
-    };
-    const leafMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
-    leafMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vP;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = position;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", `#include <common>\nvarying vec3 vP;\n${NOISE_GLSL}`)
-        .replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-  if (vP.y > 0.95) {
-    float leaf = vnoise(vP.xy*15.0+vP.z*9.0)*0.55+vnoise(vP.zy*24.0-vP.x*13.0)*0.45;
-    float rim = abs(dot(normalize(vNormal), normalize(vViewPosition)));
-    if (leaf < 0.47-rim*0.32 && fwidth(vP.x)+fwidth(vP.y) < 0.12) discard;
-    diffuseColor.rgb *= 0.62+0.85*leaf;
-  }`
-        );
-    };
     const trees: [number, number, number][] = [];
     for (let x = 72; x < 900; x += 11 + x * 0.012) for (const z of [20, 46, -18, -42]) if (r() > 0.2) trees.push([x + r() * 3, z, 1.9 + r() * 1.1]);
     for (let i = 0; i < 900 && trees.length < 420; i++) {
@@ -662,34 +572,17 @@ void main(){
       const near = Math.max(Math.abs(x) - 82, Math.abs(z - 2) - 78);
       if (near > 6) trees.push([x, z, 1.8 + r() * 1.8]);
     }
-    const tint = new THREE.Color();
-    const leaf = this.keep(leafMat);
-    const plant = (list: typeof trees, geo: THREE.BufferGeometry) => {
-      const mesh = new THREE.InstancedMesh(geo, leaf, list.length);
-      list.forEach(([x, z, s], i) => {
-        m.compose(new THREE.Vector3(x, this.groundY - drop(x, z), z), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(s, s * 1.25, s));
-        mesh.setMatrixAt(i, m);
-        mesh.setColorAt(i, tint.setHSL(0.25 + r() * 0.06, 0.34, 0.2 + r() * 0.09));
-      });
-      return mesh;
-    };
-    // Simpler trees further out, and one block per direction so those behind the visitor are skipped.
-    const wedges: THREE.InstancedMesh[] = [];
-    for (const [from, to, detail, lobes] of [[0, 135, 2, 7], [135, 260, 1, 4], [260, Infinity, 0, 4]]) {
-      const geo = tree(detail, lobes);
-      for (let w = 0; w < 6; w++) {
-        const list = trees.filter(([x, z]) => {
-          const d = Math.hypot(x, z);
-          return d >= from && d < to && Math.floor(((Math.atan2(z, x) + Math.PI) / (Math.PI * 2)) * 5.999) === w;
-        });
-        if (list.length) wedges.push(plant(list, geo));
-      }
+    // The nearest ones are the same 3D trees as in the grounds, and the rest are pictures of those.
+    for (const [x, z, size] of trees) {
+      const near = Math.hypot(Math.max(0, x - 58, -86 - x), Math.max(0, z - 78, -42 - z));
+      const y = this.groundY - drop(x, z);
+      const s = size * 0.5;
+      if (near < (LEAN ? 30 : 46)) this.nearTrees.push({ x, y, z, s });
+      else far.push({ x, y, z, s, kind: Math.floor(r() * PALM) });
     }
-    for (const mesh of wedges) {
-      mesh.name = "distant trees";
-      this.group.add(mesh);
-      this.own.push(mesh);
-    }
+    this.farTrees = new FarTrees(far, r);
+    this.group.add(this.farTrees.group);
+    this.own.push(this.farTrees);
 
     // Railing along the promenade
     const rail: THREE.Matrix4[] = [];
@@ -707,12 +600,53 @@ void main(){
     const railMesh = new THREE.InstancedMesh(this.keep(new THREE.BoxGeometry(1, 1, 1)), this.keep(new THREE.MeshLambertMaterial({ color: 0xdfe5ea })), rail.length);
     rail.forEach((k, i) => railMesh.setMatrixAt(i, k));
 
-    for (const [mesh, name] of [[palmMesh, "palms"], [railMesh, "railing"]] as const) {
-      mesh.name = name;
-      mesh.frustumCulled = false;
-      this.group.add(mesh);
-      this.own.push(mesh);
+    railMesh.name = "railing";
+    railMesh.frustumCulled = false;
+    this.group.add(railMesh);
+    this.own.push(railMesh);
+  }
+
+  private addPalms(list: [number, number, number][], r: () => number): void {
+    const shape = palmGeometry();
+    const leaf = this.keep(new THREE.TextureLoader().load(new URL("./models/street/palm-leaf.webp", document.baseURI).href));
+    leaf.colorSpace = THREE.SRGBColorSpace;
+    leaf.anisotropy = 8;
+    const wood = this.keep(new THREE.MeshLambertMaterial({ map: this.keep(palmBark()), vertexColors: true }));
+    const crown = this.keep(new THREE.MeshLambertMaterial({ map: leaf, vertexColors: true, side: THREE.DoubleSide, alphaTest: 0.35, alphaToCoverage: true, color: new THREE.Color(1.22, 1.22, 1.22) }));
+    for (const mat of [wood, crown])
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = this.u.uTime;
+        // The crown has soft light of its own, which must not flip on the back of a leaf.
+        sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace(/normal \*= faceDirection;/g, ""));
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;").replace(
+          "#include <begin_vertex>",
+          `#include <begin_vertex>
+  { float g = instanceMatrix[3].z*0.7; float h = position.y*position.y*0.0016;
+    transformed.x += h*sin(uTime*0.9+g); transformed.z += h*0.7*cos(uTime*0.7+g);
+    float tip = max(0.0, length(position.xz-vec2(1.05,0.0))-0.6)*step(6.0,position.y); transformed.y += tip*0.05*sin(uTime*2.3+g+position.x*2.0+position.z); }`
+        );
+      };
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    // Half of them to each side, so that a view up the coast does not draw those behind.
+    for (const south of [false, true]) {
+      const some = list.filter(([, z]) => z > 15 === south);
+      const places = some.map(([x, z, s]) => {
+        // Palms by the sea lean towards it, more or less.
+        const turn = Math.PI + (r() - 0.5) * 2.6;
+        return m.clone().compose(new THREE.Vector3(x, this.groundY - drop(x, z), z), q.setFromAxisAngle(up, turn), new THREE.Vector3(s, s, s));
+      });
+      for (const [geo, mat] of [[shape.wood, wood], [shape.crown, crown]] as const) {
+        const mesh = new THREE.InstancedMesh(geo, mat, some.length);
+        places.forEach((p, i) => mesh.setMatrixAt(i, p));
+        mesh.computeBoundingSphere();
+        mesh.name = "palms";
+        this.group.add(mesh);
+        this.own.push(mesh);
+      }
     }
+    this.own.push(shape.wood, shape.crown);
   }
 
   // ---------------- Rain ----------------

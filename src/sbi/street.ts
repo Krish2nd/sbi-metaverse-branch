@@ -18,6 +18,8 @@ export interface CarSpot {
 
 export interface TreeSpot {
   x: number;
+  /** Ground height, when it is not that of the grounds. Such trees stand in the city and cast no shadow. */
+  y?: number;
   z: number;
   s: number;
 }
@@ -141,7 +143,7 @@ export class StreetModels {
     const src = await this.open("trees.glb");
     const kinds = src.children[0]?.children.length && src.children.length === 1 ? src.children[0].children : src.children;
     // Neighbouring trees share a draw but different areas can still be culled.
-    const area = (s: TreeSpot) => (s.x > 22 ? "east" : s.x < -22 ? "west" : s.z > 0 ? "front" : "back");
+    const area = (s: TreeSpot) => (s.y !== undefined ? `city${s.x > 0 ? 1 : 0}${s.z > 20 ? 1 : 0}` : s.x > 22 ? "east" : s.x < -22 ? "west" : s.z > 0 ? "front" : "back");
     const sets = new Map<string, TreeSpot[]>();
     spots.forEach((s, i) => {
       const key = `${i % kinds.length}|${area(s)}`;
@@ -168,13 +170,14 @@ export class StreetModels {
         const inst = new THREE.InstancedMesh(part.geometry, mat, list.length);
         list.forEach((s, i) => {
           turn.setFromAxisAngle(up, (s.x * 1.7 + s.z * 2.3) % (Math.PI * 2));
-          place.compose(new THREE.Vector3(s.x, groundY - 0.03, s.z), turn, new THREE.Vector3(s.s, s.s, s.s));
+          place.compose(new THREE.Vector3(s.x, (s.y ?? groundY) - 0.03, s.z), turn, new THREE.Vector3(s.s, s.s, s.s));
           inst.setMatrixAt(i, place.multiply(part.matrixWorld));
         });
         inst.computeBoundingSphere();
-        inst.castShadow = !leaf || this.leafShadows;
+        const city = list[0].y !== undefined;
+        inst.castShadow = !city && (!leaf || this.leafShadows);
         inst.receiveShadow = !leaf;
-        if (leaf) this.foliage.push(inst);
+        if (leaf && !city) this.foliage.push(inst);
         this.group.add(inst);
       });
     }

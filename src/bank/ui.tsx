@@ -29,10 +29,10 @@ export function LangPicker() {
   );
 }
 
-export function DeskSheet({ title, icon, onClose, onBack, children }: { title: string; icon: IconName; onClose: () => void; onBack?: () => void; children: ReactNode }) {
+export function DeskSheet({ title, icon, onClose, onBack, low, children }: { title: string; icon: IconName; onClose: () => void; onBack?: () => void; /** Leaves more of the scene free on a phone. */ low?: boolean; children: ReactNode }) {
   const { lang, t } = useLang();
   return (
-    <section role="dialog" aria-label={title} lang={lang} className="desk">
+    <section role="dialog" aria-label={title} lang={lang} className={`desk ${low ? "is-low" : ""}`}>
       <header className="desk-head">
         {onBack ? (
           <button onClick={onBack} aria-label={t("Back to practice", "अभ्यास पर वापस", "सरावाकडे परत")} className="icon-btn -ml-2">

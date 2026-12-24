@@ -16,6 +16,11 @@ Run from the project root:
 - `chat.guide.test.ts` — the real `Guide` answers follow-up questions from each thread's
   stored context and switches back correctly. Needs the canvas stub (see `buildWorld`).
 - `verify.ts` — A* success rate, guide follow/escort/tour, NPC overlap, crowd spread.
+- `bank.test.ts` — practice money, slips, EMI and Riya's prepared answers.
+- `open.test.ts` — the saved visit, greetings and shared-visit messages, old and new.
+- `seats.test.ts`, `solid.test.ts` — sitting down and getting up; walls, cars and people.
+- `manners.test.ts` — where Riya follows, waits and gives up waiting.
+- `walk.test.ts` — walks to every place on the map from several starting points.
 - `fixture.ts` — builds a small animated, textured `.glb` used by the upload tests.
 
 ## Browser tests (headless Chrome)
