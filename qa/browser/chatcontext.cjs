@@ -194,7 +194,7 @@ async function main() {
   console.log("8. reload: both conversations and their contexts restored from local storage");
 
   // Delete a conversation
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "🗑")?.click());
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Delete this conversation")?.click());
   await wait(400);
   s = await getChat(page);
   assert.equal(s.threadCount, 1);

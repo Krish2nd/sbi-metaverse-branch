@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "../components/Icon";
+import { FACE, loadFace } from "../sbi/face";
 import type { IconName } from "../sbi/icons";
 import { practice, rupees } from "./account";
 import { Atm } from "./desks";
@@ -35,13 +36,13 @@ function Decide({ q, onNext, branch }: { q: Question; onNext: (good: boolean) =>
       <p className="mb-3 text-lg font-semibold leading-snug">{t(...q.ask)}</p>
       <div className="space-y-2">
         {q.options.map((o, i) => (
-          <button key={i} disabled={pick !== null} onClick={() => { setPick(i); branch.beep(o.good ? "ok" : "no"); }} className={`desk-pick w-full text-left ${pick === null ? "" : o.good ? "!border-emerald-300 !bg-emerald-400/20" : i === pick ? "!border-rose-300 !bg-rose-400/20" : "opacity-60"}`}>
+          <button key={i} disabled={pick !== null} onClick={() => { setPick(i); branch.beep(o.good ? "ok" : "no"); }} className={`desk-pick w-full text-left ${pick === null ? "" : o.good ? "is-right" : i === pick ? "is-wrong" : "opacity-60"}`}>
             <span className="text-[15px] font-medium leading-snug">{t(...o.say)}</span>
           </button>
         ))}
       </div>
       {chosen && (
-        <div role="status" className={`mt-3 rounded-xl px-4 py-3 text-[15px] leading-relaxed ${chosen.good ? "bg-emerald-400/15 text-emerald-50" : "bg-rose-400/15 text-rose-50"}`}>
+        <div role="status" className={`mt-3 rounded-xl px-4 py-3 text-[15px] leading-relaxed ${chosen.good ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>
           <b>{chosen.good ? t("Right.", "सही।", "बरोबर.") : t("Not safe.", "सुरक्षित नहीं।", "सुरक्षित नाही.")}</b> {t(...chosen.why)}
           <button ref={next} className="btn btn-go mt-3 w-full" onClick={() => onNext(!!chosen.good)}>{t("Next", "आगे", "पुढे")}</button>
         </div>
@@ -51,7 +52,7 @@ function Decide({ q, onNext, branch }: { q: Question; onNext: (good: boolean) =>
 }
 
 function Progress({ at, of }: { at: number; of: number }) {
-  return <div className="mb-4 flex gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={of} aria-valuenow={at}>{Array.from({ length: of }, (_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i < at ? "bg-amber-400" : i === at ? "bg-amber-400/50" : "bg-white/15"}`} />)}</div>;
+  return <div className="mb-4 flex gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={of} aria-valuenow={at}>{Array.from({ length: of }, (_, i) => <span key={i} className={`h-1.5 flex-1 rounded-full ${i < at ? "bg-accent" : i === at ? "bg-accent/45" : "bg-fill-2"}`} />)}</div>;
 }
 
 function Result({ id, score, branch, again, notes }: { id: MissionId; score: number; branch: Branch; again: () => void; notes?: string[] }) {
@@ -61,10 +62,10 @@ function Result({ id, score, branch, again, notes }: { id: MissionId; score: num
   const nextUp = MISSIONS.find((m) => m.id !== id && (all[m.id] ?? 0) < PASS);
   return (
     <div className="text-center">
-      <p className="text-6xl font-black tabular-nums text-amber-300">{score}</p>
-      <p className="text-sm text-slate-300">{t("points out of 100", "100 में से अंक", "100 पैकी गुण")}</p>
+      <p className="text-7xl font-semibold tabular-nums text-link">{score}</p>
+      <p className="text-sm text-ink-2">{t("points out of 100", "100 में से अंक", "100 पैकी गुण")}</p>
       <p className="mt-3 text-lg font-semibold">{score >= 90 ? t("Excellent. You kept the money safe.", "बहुत बढ़िया। आपने पैसे सुरक्षित रखे।", "उत्तम. तुम्ही पैसे सुरक्षित ठेवले.") : score >= PASS ? t("Passed. A few answers are worth another look.", "पास। कुछ उत्तर फिर देखने लायक हैं।", "उत्तीर्ण. काही उत्तरे पुन्हा पाहा.") : t("Not yet. Try again with what you learned.", "अभी नहीं। जो सीखा उससे फिर कोशिश करें।", "अजून नाही. शिकलेले वापरून पुन्हा प्रयत्न करा.")}</p>
-      {!!notes?.length && <ul className="mt-3 space-y-1 text-[15px] text-slate-200">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+      {!!notes?.length && <ul className="mt-3 space-y-1 text-[15px] text-ink">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
       <div className="mt-5 space-y-2.5">
         {passed ? <button className="btn btn-go w-full" onClick={() => branch.open("hub")}>{t("Get your certificate", "प्रमाणपत्र लें", "प्रमाणपत्र घ्या")}</button> : nextUp && score >= PASS ? <button className="btn btn-go w-full" onClick={() => branch.open(nextUp.id)}>{t("Next", "अगला", "पुढे")}: {t(...nextUp.name)}</button> : null}
         <button className={`btn w-full ${score < PASS ? "btn-go" : ""}`} onClick={again}>{t("Play again", "फिर खेलें", "पुन्हा खेळा")}</button>
@@ -186,13 +187,13 @@ export function CallMission({ branch }: { branch: Branch }) {
   }, [at]);
   if (at === -1)
     return (
-      <div className="rounded-3xl bg-black/40 px-5 py-8 text-center">
-        <p className="text-sm text-slate-300">{t("Incoming call", "कॉल आ रहा है", "कॉल येत आहे")}</p>
-        <p className="mt-2 text-2xl font-bold">SBI KYC Dept</p>
-        <p className="text-[15px] text-slate-300">+91 98••• ••210</p>
-        <span className="call-ring mx-auto my-7 flex h-20 w-20 items-center justify-center rounded-full bg-sky-500"><Icon name="phone" className="h-9 w-9" /></span>
+      <div className="rounded-3xl bg-fill px-5 py-8 text-center">
+        <p className="text-sm text-ink-2">{t("Incoming call", "कॉल आ रहा है", "कॉल येत आहे")}</p>
+        <p className="mt-2 text-2xl font-semibold">SBI KYC Dept</p>
+        <p className="text-[15px] text-ink-2">+91 98••• ••210</p>
+        <span className="call-ring mx-auto my-7 flex h-20 w-20 items-center justify-center rounded-full bg-accent text-on-accent"><Icon name="phone" className="h-9 w-9" /></span>
         <button className="btn btn-go w-full" onClick={() => setAt(0)}>{t("Answer", "उठाएँ", "उचला")}</button>
-        <p className="mt-3 text-[13px] text-slate-400">{t("This is a pretend call. Turn the sound on to hear it.", "यह नकली अभ्यास कॉल है। सुनने के लिए आवाज़ चालू करें।", "हा सरावासाठीचा कॉल आहे. ऐकण्यासाठी आवाज सुरू करा.")}</p>
+        <p className="mt-3 text-[13px] text-ink-2">{t("This is a pretend call. Turn the sound on to hear it.", "यह नकली अभ्यास कॉल है। सुनने के लिए आवाज़ चालू करें।", "हा सरावासाठीचा कॉल आहे. ऐकण्यासाठी आवाज सुरू करा.")}</p>
       </div>
     );
   if (at === total) return <Result id="call" score={score} branch={branch} again={() => { setScore(0); setAt(-1); }} />;
@@ -210,8 +211,8 @@ export function CallMission({ branch }: { branch: Branch }) {
     <>
       <Progress at={at} of={total} />
       <p className="mb-3 text-lg font-semibold">{t("Real or fake?", "असली या नकली?", "खरे की बनावट?")}</p>
-      <div className="rounded-2xl border border-white/15 bg-black/30 p-4">
-        <p className="flex items-center gap-2 text-sm text-sky-200"><Icon name={j.icon} className="h-5 w-5" />{t(...j.from)}</p>
+      <div className="rounded-2xl bg-fill p-4">
+        <p className="flex items-center gap-2 text-sm text-ink-2"><Icon name={j.icon} className="h-5 w-5" />{t(...j.from)}</p>
         <p className="mt-2 text-lg leading-snug">{t(...j.text)}</p>
       </div>
       {guess === null ? (
@@ -219,7 +220,7 @@ export function CallMission({ branch }: { branch: Branch }) {
           {[true, false].map((v) => <button key={String(v)} className="btn" onClick={() => { setGuess(v); branch.beep(v === j.real ? "ok" : "no"); if (v === j.real) setScore((s) => s + 10); }}>{v ? t("Real", "असली", "खरे") : t("Fake", "नकली", "बनावट")}</button>)}
         </div>
       ) : (
-        <div role="status" className={`mt-4 rounded-xl px-4 py-3 text-[15px] leading-relaxed ${ok ? "bg-emerald-400/15" : "bg-rose-400/15"}`}>
+        <div role="status" className={`mt-4 rounded-xl px-4 py-3 text-[15px] leading-relaxed ${ok ? "bg-good-soft text-good" : "bg-bad-soft text-bad"}`}>
           <b>{ok ? t("Right.", "सही।", "बरोबर.") : j.real ? t("This one was real.", "यह असली था।", "हे खरे होते.") : t("This one was fake.", "यह नकली था।", "हे बनावट होते.")}</b> {t(...j.why)}
           <button autoFocus className="btn btn-go mt-3 w-full" onClick={() => { setGuess(null); setAt(at + 1); }}>{t("Next", "आगे", "पुढे")}</button>
         </div>
@@ -308,45 +309,48 @@ function drawCertificate(name: string, best: Scores, t: ReturnType<typeof useLan
   c.width = 1600;
   c.height = 1130;
   const g = c.getContext("2d")!;
-  const face = '"Noto Sans Devanagari", "Nirmala UI", "Segoe UI", Roboto, sans-serif';
-  const put = (s: string, y: number, size: number, weight: number, color: string) => {
+  const face = FACE;
+  const left = 590;
+  const put = (s: string, y: number, size: number, weight: number, color: string, x = left, room = 920) => {
     g.fillStyle = color;
     let px = size;
     do g.font = `${weight} ${px}px ${face}`;
-    while (g.measureText(s).width > 1380 && (px -= 2) > 18);
-    g.fillText(s, 800, y);
+    while (g.measureText(s).width > room && (px -= 2) > 14);
+    g.fillText(s, x, y);
   };
-  g.fillStyle = "#fffdf6";
+  const ink = "#12151c";
+  const quiet = "#596070";
+  g.fillStyle = "#ffffff";
   g.fillRect(0, 0, 1600, 1130);
-  g.fillStyle = "#0a2a66";
-  g.fillRect(0, 0, 1600, 26);
-  g.fillRect(0, 1104, 1600, 26);
-  g.strokeStyle = "#e0a526";
-  g.lineWidth = 4;
-  g.strokeRect(54, 74, 1492, 982);
-  g.textAlign = "center";
-  put(t("Practice certificate", "अभ्यास प्रमाणपत्र", "सराव प्रमाणपत्र"), 210, 76, 800, "#0a2a66");
-  put(t("Learn banking safely", "सुरक्षित बैंकिंग सीखें", "सुरक्षित बँकिंग शिका"), 275, 36, 500, "#8a5f00");
-  put(t("This is to say that", "यह प्रमाणित करता है कि", "हे प्रमाणित करते की"), 390, 32, 400, "#475569");
-  put(name, 490, 84, 700, "#111827");
-  put(t("completed all three safety missions", "ने सुरक्षा के तीनों मिशन पूरे किए", "यांनी सुरक्षेची तिन्ही मिशन पूर्ण केली"), 570, 34, 400, "#475569");
+  // A cropped keyhole, the shape of the branch sign
+  g.fillStyle = "#1558d6";
+  g.fillRect(0, 0, 470, 1130);
+  g.fillStyle = "#2f6ee6";
+  g.beginPath();
+  g.arc(300, 430, 380, 0, Math.PI * 2);
+  g.save();
+  g.clip();
+  g.fillRect(0, 0, 470, 1130);
+  g.restore();
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  g.arc(300, 410, 92, 0, Math.PI * 2);
+  g.fill();
+  g.fillRect(266, 410, 68, 720);
+  put(t("Practice certificate", "अभ्यास प्रमाणपत्र", "सराव प्रमाणपत्र"), 170, 44, 600, "#1558d6");
+  put(name, 330, 112, 600, ink);
+  put(t("completed all three safety missions", "ने सुरक्षा के तीनों मिशन पूरे किए", "यांनी सुरक्षेची तिन्ही मिशन पूर्ण केली"), 410, 40, 400, quiet);
   MISSIONS.forEach((m, i) => {
-    const x = 330 + i * 470;
-    g.fillStyle = "#eef3fb";
-    g.beginPath();
-    g.roundRect(x - 210, 640, 420, 190, 22);
-    g.fill();
-    g.fillStyle = "#0a2a66";
-    g.font = `800 76px ${face}`;
-    g.fillText(String(best[m.id] ?? 0), x, 733);
-    let px = 27;
-    g.fillStyle = "#334155";
-    do g.font = `500 ${px}px ${face}`;
-    while (g.measureText(t(...m.name)).width > 390 && --px > 14);
-    g.fillText(t(...m.name), x, 793);
+    const y = 560 + i * 104;
+    g.fillStyle = "#e2e5ec";
+    g.fillRect(left, y - 66, 920, 2);
+    put(t(...m.name), y, 38, 500, ink, left, 700);
+    g.textAlign = "right";
+    put(`${best[m.id] ?? 0} / 100`, y, 38, 600, ink, left + 920, 200);
+    g.textAlign = "left";
   });
-  put(new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }), 910, 30, 600, "#111827");
-  put(t("From an unofficial demo. Not issued by, or connected with, State Bank of India.", "एक अनौपचारिक डेमो से। भारतीय स्टेट बैंक द्वारा जारी नहीं और उससे संबंधित नहीं।", "एका अनौपचारिक डेमोमधून. भारतीय स्टेट बँकेने जारी केलेले नाही आणि तिच्याशी संबंधित नाही."), 1000, 25, 400, "#64748b");
+  put(new Date().toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }), 940, 34, 500, ink);
+  put(t("From an unofficial demo. Not issued by, or connected with, State Bank of India.", "एक अनौपचारिक डेमो से। भारतीय स्टेट बैंक द्वारा जारी नहीं और उससे संबंधित नहीं।", "एका अनौपचारिक डेमोमधून. भारतीय स्टेट बँकेने जारी केलेले नाही आणि तिच्याशी संबंधित नाही."), 1010, 26, 400, quiet);
   return c;
 }
 
@@ -359,12 +363,22 @@ function Certificate() {
   const canvas = useRef<HTMLCanvasElement | null>(null);
   const shown = name.trim() || "Practice User";
   useEffect(() => {
-    const c = drawCertificate(shown, best, t);
-    c.className = "w-full rounded-xl";
-    c.setAttribute("role", "img");
-    c.setAttribute("aria-label", t("Your practice certificate", "आपका अभ्यास प्रमाणपत्र", "तुमचे सराव प्रमाणपत्र"));
-    canvas.current = c;
-    holder.current?.replaceChildren(c);
+    let live = true;
+    const draw = () => {
+      if (!live) return;
+      const c = drawCertificate(shown, best, t);
+      c.className = "w-full rounded-[14px] shadow-[0_0_0_1px_var(--line)]";
+      c.setAttribute("role", "img");
+      c.setAttribute("aria-label", t("Your practice certificate", "आपका अभ्यास प्रमाणपत्र", "तुमचे सराव प्रमाणपत्र"));
+      canvas.current = c;
+      holder.current?.replaceChildren(c);
+    };
+    draw();
+    // The canvas does not wait for the page's typeface by itself.
+    void loadFace(shown).then(draw);
+    return () => {
+      live = false;
+    };
   }, [shown, best, lang]);
   return (
     <div className="mb-5">
@@ -402,23 +416,23 @@ export function Hub({ branch }: { branch: Branch }) {
     <>
       <div className="bank-card mb-5">
         <span className="text-sm">{acc.name || t("Practice account", "अभ्यास खाता", "सराव खाते")}</span>
-        <span className="text-3xl font-black tabular-nums">{rupees(acc.balance)}</span>
+        <span className="text-4xl font-semibold tabular-nums">{rupees(acc.balance)}</span>
         <span className="text-[13px] opacity-90">{t("Pretend money, kept only on this device", "नकली पैसा, केवल इसी डिवाइस पर", "खोटे पैसे, फक्त या उपकरणावर")}</span>
       </div>
       {passed && <Certificate />}
       <h3 className="desk-h3 !mt-0">{t("Safety missions", "सुरक्षा मिशन", "सुरक्षा मिशन")}</h3>
-      <div className="space-y-2.5">
+      <div className="-mx-2 space-y-0.5">
         {MISSIONS.map((m) => <Choice key={m.id} icon={m.icon} title={t(...m.name)} note={t(...m.note)} done={best[m.id] === undefined ? undefined : `${best[m.id]}/100`} onClick={() => branch.open(m.id)} />)}
       </div>
       <h3 className="desk-h3">{t("Bank for yourself", "खुद बैंकिंग करें", "स्वतः बँकिंग करा")}</h3>
-      <div className="space-y-2.5">
+      <div className="-mx-2 space-y-0.5">
         <Choice icon="ticket" title={t("Visit a counter", "काउंटर पर जाएँ", "काउंटरवर जा")} note={t("Slip, token, teller and receipt", "पर्ची, टोकन, टेलर और रसीद", "स्लिप, टोकन, टेलर आणि पावती")} onClick={() => branch.open("teller")} />
         <Choice icon="id" title={acc.opened ? t("Your passbook", "आपकी पासबुक", "तुमचे पासबुक") : t("Open an account", "खाता खोलें", "खाते उघडा")} note={t("Practice form and sample passbook", "अभ्यास फ़ॉर्म और नमूना पासबुक", "सराव फॉर्म आणि नमुना पासबुक")} onClick={() => branch.open("account")} />
         <Choice icon="percent" title={t("Loan calculator", "लोन कैलकुलेटर", "कर्ज कॅल्क्युलेटर")} note={t("EMI, interest and what fits your pay", "EMI, ब्याज और वेतन के अनुसार राशि", "EMI, व्याज आणि पगारानुसार रक्कम")} onClick={() => branch.open("loan")} />
         <Choice icon="cash" title="ATM" note={t("Withdraw, balance, mini statement", "निकासी, बैलेंस, मिनी स्टेटमेंट", "पैसे काढणे, शिल्लक, मिनी स्टेटमेंट")} onClick={() => branch.open("atm")} />
         <Choice icon="deposit" title={t("Cash deposit machine", "कैश डिपॉज़िट मशीन", "कॅश डिपॉझिट मशीन")} note={t("Load notes and check the count", "नोट डालें और गिनती जाँचें", "नोटा घाला आणि मोजणी तपासा")} onClick={() => branch.open("cdm")} />
       </div>
-      <button className="mt-5 text-sm font-semibold text-sky-300 underline underline-offset-4" onClick={() => { practice.reset(); scores.reset(); }}>{t("Start over: clear the account and scores", "फिर से शुरू करें: खाता और अंक मिटाएँ", "पुन्हा सुरुवात: खाते आणि गुण पुसा")}</button>
+      <button className="mt-5 text-sm font-semibold text-link underline underline-offset-4" onClick={() => { practice.reset(); scores.reset(); }}>{t("Start over: clear the account and scores", "फिर से शुरू करें: खाता और अंक मिटाएँ", "पुन्हा सुरुवात: खाते आणि गुण पुसा")}</button>
     </>
   );
 }

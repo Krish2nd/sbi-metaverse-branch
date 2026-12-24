@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { FACE, loadFace } from "./face";
+import { ICONS, type IconName } from "./icons";
 import { StereoCamera } from "three";
 import type { World } from "./world";
 import type { Player } from "./player";
@@ -19,51 +21,46 @@ interface Btn {
   w: number;
   h: number;
   label: string;
+  icon: IconName;
   action: VRAction;
 }
 
 const BUTTONS: Btn[] = [
-  { x: 14, y: 14, w: 238, h: 94, label: "🚩  START TOUR", action: "tour" },
-  { x: 262, y: 14, w: 236, h: 94, label: "☀️  DAY / NIGHT", action: "daynight" },
-  { x: 14, y: 120, w: 238, h: 94, label: "🏠  LOBBY", action: "lobby" },
-  { x: 262, y: 120, w: 236, h: 94, label: "🔊  AUDIO", action: "audio" },
-  { x: 14, y: 226, w: 484, h: 80, label: "✕   EXIT IMMERSIVE VIEW", action: "exit" },
+  { x: 20, y: 62, w: 232, h: 78, label: "Start tour", icon: "flag", action: "tour" },
+  { x: 260, y: 62, w: 232, h: 78, label: "Day or night", icon: "sun", action: "daynight" },
+  { x: 20, y: 148, w: 232, h: 78, label: "Go to lobby", icon: "door", action: "lobby" },
+  { x: 260, y: 148, w: 232, h: 78, label: "Sound", icon: "sound", action: "audio" },
+  { x: 20, y: 234, w: 472, h: 66, label: "Leave VR", icon: "close", action: "exit" },
 ];
 
 function drawMenu(ctx: CanvasRenderingContext2D, w: number, h: number, labels: { audio: string; day: string }): void {
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "rgba(4,18,46,0.94)";
+  ctx.fillStyle = "#ffffff";
   ctx.beginPath();
-  ctx.roundRect ? ctx.roundRect(6, 6, w - 12, h - 12, 26) : ctx.rect(6, 6, w - 12, h - 12);
+  ctx.roundRect(4, 4, w - 8, h - 8, 28);
   ctx.fill();
-  ctx.strokeStyle = "#f2b632";
-  ctx.lineWidth = 6;
-  ctx.stroke();
-  ctx.fillStyle = "#7fc0ff";
-  ctx.font = "bold 26px Arial";
+  ctx.fillStyle = "#12151c";
+  ctx.font = `600 27px ${FACE}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("SBI METAVERSE — VR MENU", 26, 30);
+  ctx.fillText("SBI Metaverse", 24, 39);
   for (const b of BUTTONS) {
-    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h);
-    g.addColorStop(0, "#1558d6");
-    g.addColorStop(1, "#0a3d91");
-    ctx.fillStyle = g;
+    const main = b.action === "tour";
+    ctx.fillStyle = main ? "#1558d6" : "#f1f3f7";
     ctx.beginPath();
-    ctx.roundRect ? ctx.roundRect(b.x, b.y, b.w, b.h, 16) : ctx.rect(b.x, b.y, b.w, b.h);
+    ctx.roundRect(b.x, b.y, b.w, b.h, 18);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.35)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 30px Arial";
-    ctx.textAlign = "center";
-    let text = b.label;
-    if (b.action === "audio") text = labels.audio;
-    if (b.action === "daynight") text = labels.day;
-    ctx.fillText(text, b.x + b.w / 2, b.y + b.h / 2 + 2);
+    ctx.fillStyle = main ? "#ffffff" : b.action === "exit" ? "#b3261e" : "#12151c";
+    const text = b.action === "audio" ? labels.audio : b.action === "daynight" ? labels.day : b.label;
+    ctx.font = `600 27px ${FACE}`;
+    const left = b.x + (b.w - ctx.measureText(text).width - 42) / 2;
+    ctx.save();
+    ctx.translate(left, b.y + b.h / 2 - 16);
+    ctx.scale(32 / 256, 32 / 256);
+    ctx.fill(new Path2D(ICONS[b.icon]));
+    ctx.restore();
+    ctx.fillText(text, left + 42, b.y + b.h / 2 + 5);
   }
-  ctx.textAlign = "left";
 }
 
 /**
@@ -102,7 +99,7 @@ export class VRExperience {
   private menuTex: THREE.CanvasTexture;
   private menuCtx: CanvasRenderingContext2D;
   private menuVisible = false;
-  private menuLabels = { audio: "🔊  AUDIO", day: "☀️  DAY / NIGHT" };
+  private menuLabels = { audio: "Sound", day: "Day or night" };
 
   // 360° gyro mode state
   private gyroAlpha = 0;
@@ -160,7 +157,7 @@ export class VRExperience {
       });
       c.addEventListener("connected", () => {
         c.visible = true;
-        this.cb.notice("🎮 Controller connected — point & trigger to interact");
+        this.cb.notice("Controller connected — point & trigger to interact");
       });
       c.addEventListener("disconnected", () => {
         c.visible = false;
@@ -189,6 +186,7 @@ export class VRExperience {
     );
     this.menu.visible = false;
     this.menu.name = "vrmenu";
+    void loadFace().then(() => this.refreshMenu());
     scene.add(this.menu);
 
     // Touch: hold to walk, quick tap to interact (360° mode)
@@ -245,7 +243,7 @@ export class VRExperience {
   async enterVR(): Promise<boolean> {
     const xr = (navigator as unknown as { xr?: { requestSession: (m: string, o?: object) => Promise<XRSession> } }).xr;
     if (!xr) {
-      this.cb.notice("🥽 WebXR is not available in this browser — use 360° VR instead");
+      this.cb.notice("WebXR is not available in this browser — use 360° VR instead");
       return false;
     }
     try {
@@ -261,10 +259,10 @@ export class VRExperience {
       this.menu.visible = true;
       if (document.pointerLockElement) document.exitPointerLock();
       this.cb.onStateChange();
-      this.cb.notice("🥽 VR session started — use thumbsticks to move & snap-turn, trigger to select");
+      this.cb.notice("VR session started — use thumbsticks to move & snap-turn, trigger to select");
       return true;
     } catch (err) {
-      this.cb.notice(`🥽 Could not start VR session (${(err as Error).message || "denied"})`);
+      this.cb.notice(`Could not start VR session (${(err as Error).message || "denied"})`);
       return false;
     }
   }
@@ -295,11 +293,11 @@ export class VRExperience {
       try {
         const res = await DOE.requestPermission();
         if (res !== "granted") {
-          this.cb.notice("📱 Gyro permission denied — 360° look unavailable");
+          this.cb.notice("Gyro permission denied — 360° look unavailable");
           return false;
         }
       } catch {
-        this.cb.notice("📱 Gyro permission unavailable on this browser");
+        this.cb.notice("Gyro permission unavailable on this browser");
         return false;
       }
     }
@@ -309,7 +307,7 @@ export class VRExperience {
     this.holdWalk = false;
     if (document.pointerLockElement) document.exitPointerLock();
     this.cb.onStateChange();
-    this.cb.notice("📱 360° VR on — hold screen to walk, tap to interact, look around to turn");
+    this.cb.notice("360° VR on — hold screen to walk, tap to interact, look around to turn");
     return true;
   }
 

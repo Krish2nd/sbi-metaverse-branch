@@ -7,7 +7,7 @@ process.chdir(root);
 const puppeteer = require(path.join(__dirname, "node_modules", "puppeteer"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const click = (page, needle) => page.evaluate((n) => {
-  const b = [...document.querySelectorAll("button")].find((x) => x.textContent.trim().includes(n));
+  const b = [...document.querySelectorAll("button")].find((x) => `${x.textContent}|${x.getAttribute("aria-label") ?? ""}`.includes(n));
   if (!b) throw Error("missing button " + n);
   b.click();
 }, needle);
@@ -63,21 +63,24 @@ async function main() {
   console.log(`keyboard: keys=${JSON.stringify(kb.keys)} input.f=${kb.input.f}`);
 
   // assets panel
-  await click(page, "Assets");
+  await click(page, "Menu");
+  await click(page, "My models");
   await wait(700);
   results.assetPanel = await page.evaluate(() => document.body.textContent.includes("Your 3D models"));
   await page.click('[aria-label="Close asset panel"]');
   console.log("asset panel opens:", results.assetPanel);
 
   // help panel + licence list
-  await click(page, "❓");
+  await click(page, "Menu");
+  await click(page, "Help and settings");
   await wait(700);
   results.licenceList = await page.evaluate(() => document.body.textContent.includes("Asset sources & licences") && document.body.textContent.includes("Poly Haven"));
-  await click(page, "❓");
+  await click(page, "Close help");
   console.log("licence/attribution list:", results.licenceList);
 
   // VR preview cycle
-  await click(page, "360° VR");
+  await click(page, "Menu");
+  await click(page, "Phone VR");
   await page.waitForFunction(() => document.body.textContent.includes("Exit 360° VR"), { timeout: 30000 });
   await click(page, "Exit 360° VR");
   await page.waitForFunction(() => !document.body.textContent.includes("Exit 360° VR"), { timeout: 30000 });

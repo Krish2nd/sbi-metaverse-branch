@@ -58,7 +58,7 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
             <input type="radio" name="ai" checked={open === o.id} onChange={() => choose(o.id)} />
             <span>
               <span className="block text-[15px] font-semibold">{o.name}</span>
-              <span className="block text-[13px] text-slate-300">{o.note}</span>
+              <span className="block text-[13px] text-ink-2">{o.note}</span>
             </span>
           </label>
         ))}
@@ -67,13 +67,13 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
       {open === "google" &&
         (ai.key ? (
           <div className="mt-5">
-            <p role="status" className="text-[15px] text-emerald-200">{t("On. Your key is saved on this device.", "चालू है। आपकी key इसी डिवाइस पर सहेजी है।", "सुरू आहे. तुमची key याच डिव्हाइसवर जतन आहे.")}</p>
+            <p role="status" className="text-[15px] text-good">{t("On. Your key is saved on this device.", "चालू है। आपकी key इसी डिवाइस पर सहेजी है।", "सुरू आहे. तुमची key याच डिव्हाइसवर जतन आहे.")}</p>
             <button className="btn mt-3 w-full" onClick={() => { aiStore.set({ mode: "off", key: "" }); setOpen("off"); }}>{t("Remove my key", "मेरी key हटाएँ", "माझी key काढा")}</button>
           </div>
         ) : (
           <form onSubmit={(e) => void save(e)} className="mt-5">
             <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-[15px] leading-relaxed">
-              <li>{t("Open", "खोलें:", "उघडा:")} <a className="font-semibold text-sky-300 underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> {t("and sign in. No card is needed.", "और साइन इन करें। कार्ड की ज़रूरत नहीं।", "आणि साइन इन करा. कार्ड लागत नाही.")}</li>
+              <li>{t("Open", "खोलें:", "उघडा:")} <a className="font-semibold text-link underline" href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">aistudio.google.com/apikey</a> {t("and sign in. No card is needed.", "और साइन इन करें। कार्ड की ज़रूरत नहीं।", "आणि साइन इन करा. कार्ड लागत नाही.")}</li>
               <li>{t("Create an API key and copy it.", "API key बनाएँ और कॉपी करें।", "API key तयार करा आणि कॉपी करा.")}</li>
               <li>{t("Paste it here.", "यहाँ पेस्ट करें।", "इथे पेस्ट करा.")}</li>
             </ol>
@@ -82,7 +82,7 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
               <input type="password" className="desk-field" value={key} autoComplete="off" spellCheck={false} onChange={(e) => { setKey(e.target.value); setTrouble(null); }} />
             </label>
             {trouble && (
-              <p role="alert" className="mt-2 text-sm text-red-300">
+              <p role="alert" className="mt-2 text-sm text-bad">
                 {trouble === "key"
                   ? t("Google did not accept this key. Copy it again and check that nothing is missing.", "Google ने यह key स्वीकार नहीं की। दोबारा पूरी कॉपी करें।", "Google ने ही key स्वीकारली नाही. पुन्हा पूर्ण कॉपी करा.")
                   : t("Google could not be reached. Check your internet connection and try again.", "Google से संपर्क नहीं हुआ। इंटरनेट जाँचकर फिर कोशिश करें।", "Google शी संपर्क झाला नाही. इंटरनेट तपासून पुन्हा प्रयत्न करा.")}
@@ -92,7 +92,7 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
           </form>
         ))}
       {open === "google" && (
-        <p className="mt-4 text-sm leading-relaxed text-slate-300">
+        <p className="mt-4 text-sm leading-relaxed text-ink-2">
           {t(
             "Your questions go straight from this browser to Google, which may use free-tier questions to improve its products. Long numbers are removed first. Use this only on your own device, and never type real account details.",
             "आपके सवाल इस ब्राउज़र से सीधे Google को जाते हैं, और Google मुफ़्त सेवा के सवालों से अपने उत्पाद सुधार सकता है। लंबे नंबर पहले हटा दिए जाते हैं। इसे केवल अपने डिवाइस पर चलाएँ और असली खाते की जानकारी न लिखें।",
@@ -109,18 +109,18 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
             <p role="alert">{t("This browser cannot run AI models. Use a recent Chrome or Edge on a computer with a graphics card.", "यह ब्राउज़र AI मॉडल नहीं चला सकता। ग्राफ़िक्स कार्ड वाले कंप्यूटर पर नया Chrome या Edge इस्तेमाल करें।", "हा ब्राउझर AI मॉडेल चालवू शकत नाही. ग्राफिक्स कार्ड असलेल्या संगणकावर नवीन Chrome किंवा Edge वापरा.")}</p>
           ) : local.status === "ready" ? (
             <>
-              <p role="status" className="text-emerald-200">{t("Ready. English questions are answered on this computer.", "तैयार। अंग्रेज़ी सवालों के उत्तर इसी कंप्यूटर पर बनते हैं।", "तयार. इंग्रजी प्रश्नांची उत्तरे याच संगणकावर तयार होतात.")}</p>
+              <p role="status" className="text-good">{t("Ready. English questions are answered on this computer.", "तैयार। अंग्रेज़ी सवालों के उत्तर इसी कंप्यूटर पर बनते हैं।", "तयार. इंग्रजी प्रश्नांची उत्तरे याच संगणकावर तयार होतात.")}</p>
               <button className="btn mt-3 w-full" onClick={() => choose("off")}>{t("Turn off", "बंद करें", "बंद करा")}</button>
             </>
           ) : local.status === "loading" || local.status === "checking" ? (
             <>
               <p role="status">{t("Getting the model ready:", "मॉडल तैयार हो रहा है:", "मॉडेल तयार होत आहे:")} {Math.round(local.progress * 100)}%</p>
-              <progress className="mt-2 h-2 w-full accent-amber-400" value={local.progress} max={1} />
+              <progress className="mt-2 h-2 w-full accent-(--accent)" value={local.progress} max={1} />
               <button className="btn mt-3 w-full" onClick={() => choose("off")}>{t("Cancel", "रद्द करें", "रद्द करा")}</button>
             </>
           ) : (
             <>
-              {local.status === "failed" && <p role="alert" className="mb-3 text-red-300">{t("The model could not start. The download may have been interrupted, or this computer has too little graphics memory (about 2.5 GB is needed).", "मॉडल शुरू नहीं हुआ। डाउनलोड रुक गया होगा, या ग्राफ़िक्स मेमोरी कम है (लगभग 2.5 GB चाहिए)।", "मॉडेल सुरू झाले नाही. डाउनलोड थांबले असेल किंवा ग्राफिक्स मेमरी कमी आहे (सुमारे 2.5 GB लागते).")}</p>}
+              {local.status === "failed" && <p role="alert" className="mb-3 text-bad">{t("The model could not start. The download may have been interrupted, or this computer has too little graphics memory (about 2.5 GB is needed).", "मॉडल शुरू नहीं हुआ। डाउनलोड रुक गया होगा, या ग्राफ़िक्स मेमोरी कम है (लगभग 2.5 GB चाहिए)।", "मॉडेल सुरू झाले नाही. डाउनलोड थांबले असेल किंवा ग्राफिक्स मेमरी कमी आहे (सुमारे 2.5 GB लागते).")}</p>}
               <p>{t("Your questions never leave this computer. A small model can still be wrong, so check anything important with the bank.", "आपके सवाल इस कंप्यूटर से बाहर नहीं जाते। छोटा मॉडल गलत भी हो सकता है, इसलिए ज़रूरी बात बैंक से जाँचें।", "तुमचे प्रश्न या संगणकाबाहेर जात नाहीत. लहान मॉडेल चुकू शकते, म्हणून महत्त्वाची गोष्ट बँकेकडून तपासा.")}</p>
               <button className="btn btn-go mt-3 w-full" onClick={load}>
                 {ai.mode === "device" && local.status !== "failed"

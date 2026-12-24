@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Icon from "./Icon";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -43,7 +44,7 @@ export default function InstallApp() {
 
   if (isStandalone()) return null;
   if (installed) {
-    return <p role="status" className="mt-2.5 text-xs text-emerald-300">Installed. Open it from your home screen.</p>;
+    return <p role="status" className="start-small mt-3">Installed. Open it from your home screen.</p>;
   }
   if (offer) {
     const install = async () => {
@@ -57,23 +58,23 @@ export default function InstallApp() {
     return (
       <button
         onClick={() => void install()}
-        className="mt-2.5 w-full rounded-2xl border border-white/25 bg-white/10 py-2.5 text-sm font-bold text-white transition hover:bg-white/20"
+        className="mt-3 inline-flex min-h-12 items-center gap-2 rounded-2xl px-4 text-base font-medium text-link hover:bg-fill sm:ml-2"
       >
-        📲 Install app
+        <Icon name="download" /> Install app
       </button>
     );
   }
   if (isIos()) {
     return (
-      <p className="mt-2.5 text-xs text-sky-100">
-        📲 To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.
+      <p className="start-small mt-3">
+        To install, tap <b>Share</b>, then <b>Add to Home Screen</b>.
       </p>
     );
   }
   if (isAndroid()) {
     return (
-      <p className="mt-2.5 text-xs text-sky-100">
-        📲 To install: open the browser menu <b>⋮</b>, then tap <b>Install app</b> or <b>Add to Home screen</b>.
+      <p className="start-small mt-3">
+        To install, open the browser menu <b>⋮</b>, then tap <b>Install app</b> or <b>Add to Home screen</b>.
       </p>
     );
   }

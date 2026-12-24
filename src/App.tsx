@@ -15,7 +15,7 @@ import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
 import InstallApp from "./components/InstallApp";
 import Icon from "./components/Icon";
-import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia } from "./components/MobileHud";
+import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
 import BankDesk, { deskAt, DESKS } from "./bank";
 import { accessStore, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
 import { deskFor, riya, type Desk } from "./bank/riya";
@@ -55,6 +55,9 @@ const CHIPS: Line[] = [
   ["Lockers", "लॉकर", "लॉकर"],
   ["Washrooms", "शौचालय कहाँ है?", "स्वच्छतागृह कुठे आहे?"],
 ];
+
+/** Marks a hint about a door the visitor may not open. */
+const LOCKED = "locked:";
 
 type Mode = "fp" | "tp" | "cinematic" | "orbit";
 
@@ -145,6 +148,10 @@ export default function App() {
   const [desk, setDesk] = useState<Desk | null>(null);
   const deskRef = useRef(desk);
   deskRef.current = desk;
+  // The browser's own bars match the panels.
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", sky === "night" && started ? "#17191e" : "#ffffff");
+  }, [sky, started]);
   const { t: tr } = useLang();
   const access = useSaved(accessStore);
   const setAccess = (k: keyof Access) => accessStore.set((a) => ({ ...a, [k]: !a[k] }));
@@ -173,6 +180,13 @@ export default function App() {
   const compactRef = useRef(compact);
   compactRef.current = compact;
   const [menuOpen, setMenuOpen] = useState(false);
+  // The movement keys are a reminder for the first half minute; Help lists them all.
+  const [showKeys, setShowKeys] = useState(true);
+  useEffect(() => {
+    if (!started) return;
+    const id = window.setTimeout(() => setShowKeys(false), 30000);
+    return () => window.clearTimeout(id);
+  }, [started]);
   const [running, setRunning] = useState(false);
   // Standing at the digital help screen: the camera faces the glass and taps go to its buttons.
   const [docked, setDockedState] = useState(false);
@@ -343,7 +357,7 @@ export default function App() {
           const g = G.current;
           if (!g) return;
           if (!g.world.canOpen(d)) {
-            showToast(`🔒 ${d.label} — restricted area. Join the guided tour or ask the AI guide for access.`);
+            showToast(`${d.label} is a restricted area. Join the guided tour or ask Riya for access.`);
             g.audio.beep(210, 0.22, 0.12);
           } else {
             showToast(`${d.open > 0.5 ? "Closing" : "Opening"} — ${d.label}`);
@@ -355,7 +369,7 @@ export default function App() {
           setServing(s);
           setQueueAhead(Math.max(0, t - s - 1));
           audio.tokenBeep();
-          showToast(`🎫 Token T-${String(t).padStart(3, "0")} issued — wait in the lounge`);
+          showToast(`Your token is T-${String(t).padStart(3, "0")}. Please wait in the lounge.`);
           pushMsg({
             from: "guide",
             text: `You received token T-${String(t).padStart(3, "0")}. Now serving is T-${String(s).padStart(3, "0")} — I'll announce when it's your turn!`,
@@ -368,13 +382,13 @@ export default function App() {
             setQueueAhead(Math.max(0, g.world.myToken - s - 1));
             if (s === g.world.myToken) {
               audio.announce(`Token number T-${String(s).padStart(3, "0")}, please proceed to the counter.`);
-              showToast(`🔔 Token T-${String(s).padStart(3, "0")} is being served — proceed to a counter!`);
+              showToast(`Token T-${String(s).padStart(3, "0")} is being served. Please go to a counter.`);
             }
           }
         },
         onSay: (text) => pushMsg({ from: "guide", text }),
         onAccess: (area) => {
-          showToast(`🔓 Permission granted: ${area.toUpperCase()} zone unlocked for your visit`);
+          showToast(`You now have permission to enter: ${area}`);
           pushMsg({ from: "guide", text: `Access granted — doors to the ${area} area are now unlocked for your guided visit.` });
         },
         onNotice: (t) => showToast(t),
@@ -459,16 +473,14 @@ export default function App() {
       const labels = new Map<string, HTMLDivElement>();
       for (const h of world.hotspots) {
         const el = document.createElement("div");
-        el.className =
-          "pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-full border border-white/30 bg-[#062a68]/85 px-2 py-0.5 text-[10px] font-semibold text-white shadow-md backdrop-blur-sm";
+        el.className = "place-label";
         el.textContent = h.name;
         el.style.display = "none";
         labelsEl.appendChild(el);
         labels.set(h.id, el);
       }
       const bubbleEl = document.createElement("div");
-      bubbleEl.className =
-        "pointer-events-none absolute left-0 top-0 max-w-[250px] -translate-x-1/2 -translate-y-full rounded-xl border border-[#0a3d91]/25 bg-white/95 px-2.5 py-1.5 text-[10px] leading-snug text-slate-800 shadow-xl backdrop-blur";
+      bubbleEl.className = "guide-bubble";
       bubbleEl.style.display = "none";
       labelsEl.appendChild(bubbleEl);
 
@@ -528,9 +540,9 @@ export default function App() {
 
       const together = new SharedVisit(scene, people);
       together.onEvent = (kind, name, text) => {
-        if (kind === "join") showToast(`👋 ${name} joined the visit`);
+        if (kind === "join") showToast(`${name} joined the visit`);
         else if (kind === "leave") showToast(`${name} left the visit`);
-        else if (kind === "wave") showToast(`👋 ${name} waves at you`);
+        else if (kind === "wave") showToast(`${name} waves at you`);
         else if (kind === "full") showToast("Someone else tried to join, but the visit is full");
         else if (extraRef.current !== "visit") showToast(`${name}: ${text}`);
         if (kind !== "leave") audio.beep(kind === "say" ? 940 : 740, 0.12, 0.07);
@@ -773,6 +785,8 @@ export default function App() {
         if (e.code === "Escape") {
           setDocked(false);
           setDesk(null);
+          setMenuOpen(false);
+          setHelpOpen(false);
         }
         if (e.code === "KeyN") actionsRef.current.day();
         if (e.code === "KeyB") actionsRef.current.practice();
@@ -1068,15 +1082,17 @@ export default function App() {
           raycaster.far = 4.2;
           const hits = raycaster.intersectObjects(world.interactables, false);
           let nh = "";
+          let atPlace = false;
           for (const hit of hits) {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
             if (h) {
-              nh = dockedRef.current && h.action === "screen" ? "" : `⌨️ E / tap — ${h.title}`;
+              nh = dockedRef.current && h.action === "screen" ? "" : h.title;
+              atPlace = h.id !== "ramp" && h.id !== "facade"; // these two take in the whole front
               break;
             }
             if (d) {
-              nh = world.canOpen(d) ? `🚪 E / tap — ${d.label}` : `🔒 ${d.label} — restricted`;
+              nh = world.canOpen(d) ? d.label : `${LOCKED}${d.label}`;
               break;
             }
           }
@@ -1095,7 +1111,8 @@ export default function App() {
             if (!el) continue;
             const dXZ = Math.hypot(h.pos.x - p.x, h.pos.z - p.z);
             const dy = Math.abs(h.floorY - (p.y < -0.2 ? GY + 0.45 : Math.abs(p.y - 5.1) < 2 ? 5.1 : 0));
-            if (dXZ > 14 || dy > 3.2 || curMode === "orbit" || dockedRef.current) {
+            // Standing at a place, the hint names it and tags of things behind would only cover it.
+            if (dXZ > (atPlace ? 3.2 : 14) || (atPlace && h.title === nh) || dy > 3.2 || curMode === "orbit" || dockedRef.current) {
               el.style.display = "none";
               continue;
             }
@@ -1107,18 +1124,16 @@ export default function App() {
             el.style.display = "block";
             el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
             el.style.top = `${(-proj.y * 0.5 + 0.5) * hh}px`;
-            const close = dXZ < 3.2;
-            el.style.background = close ? "rgba(242,182,50,0.95)" : "";
-            el.style.color = close ? "#062a68" : "";
-            if (crowded) shown.push({ el, d: dXZ, x: (proj.x * 0.5 + 0.5) * w, y: (-proj.y * 0.5 + 0.5) * hh, w: h.name.length * 6.6 + 24 });
+            el.classList.toggle("is-near", dXZ < 3.2);
+            shown.push({ el, d: dXZ, x: (proj.x * 0.5 + 0.5) * w, y: (-proj.y * 0.5 + 0.5) * hh, w: h.name.length * 7 + 24 });
           }
-          // On a phone, keep the nearest few labels and never let them overlap.
-          if (crowded) {
+          // Keep the nearest few labels and never let them overlap.
+          {
             const kept: typeof shown = [];
             for (const l of shown.sort((a, b) => a.d - b.d)) {
               const free =
-                kept.length < 4 &&
-                l.y > 90 &&
+                kept.length < (crowded ? 4 : 9) &&
+                l.y > (crowded ? 90 : 100) &&
                 l.x - l.w / 2 > 4 &&
                 l.x + l.w / 2 < w - 4 &&
                 kept.every((k) => Math.abs(k.x - l.x) > (k.w + l.w) / 2 + 6 || Math.abs(k.y - l.y) > 28);
@@ -1279,7 +1294,7 @@ export default function App() {
     setTimeout(() => {
       if (G.current !== g) return;
       g.guide.greet();
-      showToast(isTouchDevice ? "Walk up the ramp to the entrance. Tap the chat button to talk to your guide." : "Walk up the central ramp to the entrance — or press G to chat with your guide");
+      showToast(isTouchDevice ? "Walk up the ramp to the entrance. Tap the chat button to talk to Riya." : "Walk up the ramp to the entrance, or press G to talk to Riya");
     }, 700);
   };
 
@@ -1290,7 +1305,7 @@ export default function App() {
     setRain(rainy);
     g.applySky(time, rainy);
     g.audio.setRain(rainy);
-    g.vr.refreshMenu({ day: time === "day" ? "☀️  DAY  → SUNSET" : time === "sunset" ? "🌇  SUNSET → NIGHT" : "🌙  NIGHT → DAY" });
+    g.vr.refreshMenu({ day: time === "day" ? "Go to sunset" : time === "sunset" ? "Go to night" : "Go to day" });
   };
   const toggleDay = () => setSkyTo(sky === "day" ? "sunset" : sky === "sunset" ? "night" : "day", rain);
 
@@ -1299,14 +1314,14 @@ export default function App() {
     if (!g) return;
     const on = g.audio.toggle();
     setSound(on);
-    g.vr.refreshMenu({ audio: on ? "🔊  AUDIO ON" : "🔇  AUDIO OFF" });
+    g.vr.refreshMenu({ audio: on ? "Sound is on" : "Sound is off" });
   };
 
   const goLobby = () => {
     const g = G.current;
     if (!g) return;
     g.player.teleport(0, 0, 9.6, 0);
-    showToast("🏠 Teleported to the entrance lobby");
+    showToast("You are in the entrance lobby");
   };
 
   const startTourFromUi = () => {
@@ -1402,7 +1417,7 @@ export default function App() {
     const fl = g.player.pos.y > 2.5 ? 1 : 0;
     g.world.elevators.callTo(liftId, fl);
     g.audio.doorChime();
-    showToast(`Lift ${liftId + 1} called to your floor (${fl === 0 ? "G" : "1F"}) — step in when doors open!`);
+    showToast(`Lift ${liftId + 1} is coming to your floor. Step in when the doors open.`);
   };
 
   const guideMeTo = (h: Hotspot) => {
@@ -1414,7 +1429,7 @@ export default function App() {
     }
     g.guide.escortTo(h.stand, h.look, h.title);
     setPanel(null);
-    showToast(`🤖 Riya is walking to ${h.title} — follow her!`);
+    showToast(`Riya is walking to ${h.title}. Follow her.`);
   };
 
   const liftsForPanel = G.current ? G.current.world.elevators.cars : [];
@@ -1534,28 +1549,31 @@ export default function App() {
   const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk || !!extra);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
-  const restricted = hint.startsWith("🔒");
-  const hintName = restricted ? hint.replace(/^🔒 | — restricted$/gu, "") : hint.replace(/^.*? — /u, "");
+  const restricted = hint.startsWith(LOCKED);
+  const hintName = restricted ? hint.slice(LOCKED.length) : hint;
   const joinGuide = () => {
     const g = G.current;
     if (!g) return;
     const gp = g.guide.pos;
     g.player.teleport(gp.x + 1.4, gp.y, gp.z + 0.8, g.guide.yaw);
-    showToast("Teleported next to your guide");
+    showToast("You are next to Riya");
   };
   const statusPills = (
     <>
       {myToken != null && !docked && (
-        <div className="hud-pill border-emerald-300/40 bg-emerald-950/85 text-emerald-200">
-          🎫 T-{String(myToken).padStart(3, "0")} • Serving T-{String(serving).padStart(3, "0")} • {queueAhead} ahead
+        <div className="hud-pill">
+          <Icon name="ticket" solid className="h-5 w-5 shrink-0 text-link" />
+          <span>
+            Your token <b className="font-semibold">T-{String(myToken).padStart(3, "0")}</b>. Serving T-{String(serving).padStart(3, "0")}, {queueAhead} ahead.
+          </span>
         </div>
       )}
-      {toast && <div className="hud-toast">{toast}</div>}
+      {toast && <div role="status" className="hud-toast">{toast}</div>}
     </>
   );
 
   return (
-    <div className={`relative h-dvh w-screen overflow-hidden bg-slate-950 text-white ${access.large ? "large-text" : ""}`}>
+    <div className={`relative h-dvh w-screen overflow-hidden font-sans text-ink ${sky === "night" && started ? "is-night" : ""} ${access.large ? "large-text" : ""}`}>
       <div
         ref={mountRef}
         className="absolute inset-0"
@@ -1572,147 +1590,91 @@ export default function App() {
       {started && !immersive && (
         <>
           {compact ? (
-            <>
-              <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-2">
-                <div className="glass flex h-11 min-w-0 items-center gap-2.5 rounded-full pl-1.5 pr-4">
-                  <SbiLogo className="h-8 w-8 shrink-0" />
-                  <div className="min-w-0 leading-tight">
-                    <div className="truncate text-sm font-bold text-white">SBI Metaverse</div>
-                    <div className="truncate text-xs text-sky-200">{MODE_NAMES[mode]}</div>
-                  </div>
+            <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-2">
+              <div className="glass flex h-11 min-w-0 items-center gap-2.5 rounded-2xl pl-1.5 pr-4">
+                <SbiLogo className="h-8 w-8 shrink-0" />
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-[15px] font-semibold">SBI Metaverse</div>
+                  <div className="truncate text-[13px] text-ink-2">{MODE_NAMES[mode]}</div>
                 </div>
-                <div className="flex-1" />
-                <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
-                <RoundButton icon="grid" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
               </div>
-              <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${(desk || extra) && landscape ? "hidden" : "flex"}`}>
-                {tourUi.running && (
-                  <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
-                    <Icon name="flag" className="h-5 w-5 shrink-0 text-amber-300" />
-                    <div className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{tourUi.title}</div>
-                    <button onClick={joinGuide} className="h-9 rounded-xl bg-white/10 px-3 text-xs font-semibold active:bg-white/20">Join</button>
-                    <button onClick={() => G.current?.guide.nextStop()} className="h-9 rounded-xl bg-amber-400 px-3 text-xs font-bold text-amber-950 active:bg-amber-300">Next</button>
-                    <button onClick={() => G.current?.guide.stopTour(true)} aria-label="Stop tour" className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 active:bg-white/20">
-                      <Icon name="close" className="h-4 w-4" />
-                    </button>
-                  </div>
-                )}
-                {statusPills}
-                {peopleStatus !== "ready" && !toast && !docked && (
-                  <div role="status" className="hud-pill pointer-events-auto border-white/15 bg-slate-950/70 text-slate-100">
-                    {peopleStatus === "loading" ? "Loading people..." : "Some people could not load."}
-                    {peopleStatus === "partial" && <button className="ml-2 font-semibold text-sky-300 underline" onClick={loadPeople}>Retry</button>}
-                  </div>
-                )}
-              </div>
-            </>
+              <div className="flex-1" />
+              <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
+              <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
+            </div>
           ) : (
             <>
-          {peopleStatus !== "ready" && !docked && !desk && (
-            <div role="status" className="absolute bottom-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-lg bg-slate-950/90 px-3 py-2 text-xs text-slate-100">
-              {peopleStatus === "loading" ? "Loading branch characters..." : "Some characters could not load."}
-              {peopleStatus === "partial" && <button className="font-semibold text-sky-300 underline" onClick={loadPeople}>Retry</button>}
-            </div>
-          )}
-          {/* Top-left brand */}
-          <div className="absolute left-2.5 top-2.5 z-20 flex items-center gap-2 rounded-2xl border border-white/15 bg-[#062a68]/85 px-3 py-1.5 shadow-xl backdrop-blur-md">
-            <SbiLogo className="h-7 w-7 shrink-0" />
-            <div className="leading-tight">
-              <div className="text-xs font-black tracking-wide">SBI METAVERSE BRANCH</div>
-              <div className="text-[9px] font-medium text-sky-200">State Bank of India • Two-Storey Digital Flagship</div>
-            </div>
-            <span className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${sky === "day" ? "bg-amber-300 text-amber-900" : sky === "sunset" ? "bg-orange-400 text-orange-950" : "bg-indigo-300 text-indigo-950"}`}>
-              {sky.toUpperCase()}
-            </span>
-          </div>
-
-          {/* Top-center status */}
-          <div className="pointer-events-none absolute left-2.5 top-16 z-20 flex max-w-[36vw] flex-col items-start gap-1">{statusPills}</div>
-
-          {/* Top-right controls */}
-          <div className="absolute right-2.5 top-2.5 z-20 flex max-w-[62vw] flex-wrap items-center justify-end gap-1">
-            <Pill active={!!desk} onClick={() => actionsRef.current.practice()} label="🎓 Practice" title="Practice banking: missions, counter, ATM, loans (key B)" />
-            <Pill active={extra === "visit" || !!visitCode} onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} label="👥 Together" title="Walk around with friends" />
-            <Pill active={mode === "fp"} onClick={() => switchMode("fp")} label="🚶 POV" title="First-person POV (key 1)" />
-            {!access.simple && (<>
-            <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" />
-            <Pill active={mode === "cinematic"} onClick={() => switchMode("cinematic")} label="🎬 Cinema" title="Guided cinematic camera (key 3)" />
-            <Pill active={mode === "orbit"} onClick={() => switchMode("orbit")} label="🛰 Orbit" title="Orbit exterior view (key 4)" />
-            </>)}
-            <Pill active={sky !== "night"} onClick={toggleDay} label={sky === "day" ? "☀️" : sky === "sunset" ? "🌇" : "🌙"} title="Change the time: day, sunset, night (key N)" />
-            {!access.simple && <Pill active={rain} onClick={() => setSkyTo(sky, !rain)} label="🌧" title={rain ? "Stop the rain" : "Make it rain"} />}
-            <Pill active={sound} onClick={toggleSound} label={sound ? "🔊" : "🔇"} title="Ambient sound & voice" />
-            <Pill active={chatOpen} onClick={() => { setDesk(null); setChatOpen((v) => !v); }} label="🤖 Guide" title="Chat with AI guide (key G)" />
-            <Pill active={docked} onClick={() => (docked ? setDocked(false) : G.current?.dockScreen())} label="🖥 Help screen" title="Ask a question at the digital help screen" />
-            {!access.simple && (<>
-            <Pill active={liftOpen} onClick={() => setLiftOpen((v) => !v)} label="🛗 Lift" title="Elevator control panel" />
-            <Pill
-              active={false}
-              onClick={() => void G.current?.vr.enterVR()}
-              label="🥽 VR"
-              title={
-                vrAvail
-                  ? "Enter immersive WebXR VR (Quest / PCVR) — thumbstick move, snap-turn, trigger to interact"
-                  : "WebXR headset not detected here — use 📱 360° VR on a phone instead"
-              }
-             
-            />
-            <Pill
-              active={false}
-              onClick={() => void G.current?.vr.startStereo360()}
-              label="📱 360° VR"
-              title="Fullscreen gyro look + stereoscopic side-by-side (phone / cardboard). Hold to walk, tap to interact."
-             
-            />
-            <Pill active={assetsOpen} onClick={() => setAssetsOpen((v) => !v)} label="📦 Assets" title="Place your own 3D models (.glb / .gltf) — move, rotate, scale, collide" />
-            </>)}
-            <Pill active={helpOpen} onClick={() => setHelpOpen((v) => !v)} label="❓" title="Help, controls & graphics settings" />
-          </div>
-
-          {/* Tour banner */}
-          {tourUi.running && (
-            <div className="absolute left-1/2 top-20 z-20 flex w-[min(92vw,440px)] -translate-x-1/2 flex-col items-center gap-1.5 rounded-2xl border border-amber-300/35 bg-slate-950/85 px-3 py-2 shadow-xl backdrop-blur-md">
-              <div className="text-center text-[11px] font-bold text-amber-200">🤖 Guided Tour — {tourUi.title}</div>
-              <div className="flex flex-wrap justify-center gap-1.5">
-                <button onClick={() => G.current?.guide.nextStop()} className="rounded-lg bg-sky-600 px-2 py-1 text-[10px] font-bold hover:bg-sky-500">Next stop ▶</button>
-                <button
-                  onClick={joinGuide}
-                  className="rounded-lg bg-amber-500 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-400"
-                  title="Instantly teleport yourself next to the guide"
-                >
-                  Join Guide (teleport)
-                </button>
-                <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-red-700 px-2 py-1 text-[10px] font-bold hover:bg-red-600">Stop tour</button>
+              <div className="glass absolute left-3 top-3 z-20 flex h-12 items-center gap-2.5 rounded-2xl pl-2 pr-4">
+                <SbiLogo className="h-8 w-8 shrink-0" />
+                <span className="text-[17px] font-semibold">SBI Metaverse</span>
               </div>
-            </div>
-          )}
 
+              <div className="glass bar absolute right-3 top-3 z-20" role="toolbar" aria-label="Activities">
+                <button className={`tool tool-go ${desk ? "is-on" : ""}`} aria-pressed={!!desk} onClick={() => actionsRef.current.practice()} title="Missions, counter, ATM and loans (key B)">
+                  <Icon name="practice" solid /> Practice banking
+                </button>
+                <Tool icon="chat" label="Ask Riya" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { setDesk(null); setChatOpen((v) => !v); }} />
+                <Tool icon="users" label="Visit together" on={extra === "visit" || !!visitCode} title="Walk around with friends" onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} />
+                <button className="tool !px-2.5" aria-label={sound ? "Turn sound off" : "Turn sound on"} title={sound ? "Turn sound off" : "Turn sound on"} onClick={toggleSound}>
+                  <Icon name={sound ? "sound" : "mute"} />
+                </button>
+                <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
+                  <Icon name="more" />
+                </button>
+              </div>
+
+              {!access.simple && !docked && (
+                <div className="glass bar views absolute bottom-3 left-1/2 z-20 -translate-x-1/2" role="group" aria-label="View">
+                  {VIEWS.map((v, i) => (
+                    <button key={v.mode} className={`tool ${mode === v.mode ? "is-on" : ""}`} aria-pressed={mode === v.mode} aria-label={v.label} title={`${v.label} (key ${i + 1})`} onClick={() => switchMode(v.mode)}>
+                      <Icon name={v.icon} solid={mode === v.mode} />
+                      <span>{v.label}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </>
           )}
 
+          <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
+            {tourUi.running && (
+              <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
+                <Icon name="flag" solid className="h-5 w-5 shrink-0 text-link" />
+                <div className="min-w-0 flex-1 truncate text-[15px] font-medium">{tourUi.title}</div>
+                <button onClick={joinGuide} title="Go to Riya at once" className="btn btn-sm">Join</button>
+                <button onClick={() => G.current?.guide.nextStop()} title="Go to the next stop" className="btn btn-sm btn-go">Next</button>
+                <button onClick={() => G.current?.guide.stopTour(true)} aria-label="Stop tour" title="Stop tour" className="icon-btn">
+                  <Icon name="close" />
+                </button>
+              </div>
+            )}
+            {statusPills}
+            {peopleStatus !== "ready" && !toast && !docked && !desk && (
+              <div role="status" className="hud-pill pointer-events-auto">
+                {peopleStatus === "loading" ? "Loading people…" : "Some people could not load."}
+                {peopleStatus === "partial" && <button className="font-semibold text-link" onClick={loadPeople}>Retry</button>}
+              </div>
+            )}
+          </div>
+
           {mode === "fp" && !docked && !sheetOpen && !desk && (
-            <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/90 shadow-[0_0_4px_rgba(0,0,0,.6)]" />
+            <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_rgba(18,21,28,.4)]" />
           )}
 
           {/* What the visitor is looking at */}
-          {compact ? (
-            hint && !sheetOpen && !docked && (
-              <button onClick={() => G.current?.doInteractAt(0, 0)} className="hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full py-2 pl-3 pr-4 text-sm font-semibold text-white active:scale-95">
-                <Icon name={restricted ? "lock" : "tap"} className="h-5 w-5 shrink-0 text-amber-300" />
-                <span className="truncate">{hintName}</span>
-              </button>
-            )
-          ) : (
-            !docked && !desk && (
-              <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5">
-                {hint && <div className="rounded-full border border-amber-300/50 bg-slate-950/85 px-3 py-1 text-[11px] font-bold text-amber-200 backdrop-blur">{hint}</div>}
-                {!isTouchDevice && (
-                  <div className="rounded-full bg-slate-950/55 px-3 py-0.5 text-[10px] text-slate-200">
-                    WASD move • Shift run • Space jump • E interact • 1–4 cameras • G guide
-                  </div>
-                )}
-              </div>
-            )
+          {hint && !sheetOpen && !docked && !desk && (
+            <button onClick={() => G.current?.doInteractAt(0, 0)} className={`hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl py-2 pl-3 pr-4 text-[15px] font-medium ${compact ? "active:scale-95" : "pointer-events-none"}`}>
+              {restricted ? <Icon name="lock" solid className="h-5 w-5 shrink-0 text-ink-2" /> : compact || isTouchDevice ? <Icon name="tap" solid className="h-5 w-5 shrink-0 text-link" /> : <kbd>E</kbd>}
+              <span className="truncate">{hintName}</span>
+              {restricted && <span className="shrink-0 text-ink-2">Restricted</span>}
+            </button>
+          )}
+          {!compact && !isTouchDevice && showKeys && !docked && !chatOpen && !desk && (
+            <div className="glass pointer-events-none absolute bottom-3 left-3 z-20 flex h-12 items-center gap-4 rounded-2xl px-3.5 text-sm text-ink-2">
+              <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
+              <span className="hidden items-center gap-1.5 lg:flex"><kbd>Shift</kbd> run</span>
+              <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> use</span>
+            </div>
           )}
 
           {/* Touch joystick & actions */}
@@ -1769,8 +1731,9 @@ export default function App() {
             </>
           )}
 
-          {compact && menuOpen && (
+          {menuOpen && (
             <MobileMenu
+              short={!compact}
               mode={mode}
               sky={sky}
               rain={rain}
@@ -1835,123 +1798,101 @@ export default function App() {
 
           {/* Hotspot detail card */}
           {panel && (
-            <div className="hud-panel absolute bottom-20 right-2.5 z-30 w-[305px] rounded-2xl border border-white/20 bg-slate-950/92 p-3.5 shadow-2xl backdrop-blur-md">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">Banking service</span>
+            <div className="hud-panel at-corner absolute z-30">
+              <div className="mb-1 flex items-start justify-between gap-2">
+                <h3 className="panel-title pt-1.5">{panel.title}</h3>
                 <CloseButton onClick={() => setPanel(null)} label="Close details" />
               </div>
-              <h3 className="mb-1 text-sm font-extrabold text-white">{panel.title}</h3>
-              <p className="mb-2.5 text-[11px] leading-relaxed text-slate-300">{panel.body}</p>
+              <p className="mb-4 text-[15px] leading-relaxed text-ink-2">{panel.body}</p>
               {panel.area && !G.current?.world.hasAccess(panel.area) && (
-                <div className="mb-2 rounded-lg bg-red-500/15 px-2 py-1 text-[10px] font-semibold text-red-300">
-                  🔒 Permission-based zone — joining the guided tour or asking your guide grants access.
+                <div className="mb-4 flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-sm text-warn">
+                  <Icon name="lock" solid className="mt-0.5 h-[18px] w-[18px] shrink-0" />
+                  You need permission here. Join the guided tour or let Riya take you.
                 </div>
               )}
-              <div className="flex flex-wrap gap-1.5">
-                {panel.action === "token" && (
-                  <button
-                    onClick={() => {
-                      G.current?.world.issueToken();
-                    }}
-                    className="rounded-lg bg-sky-400 px-2.5 py-1.5 text-[11px] font-bold text-sky-950 hover:bg-sky-300"
-                  >
-                    🎫 Get Token
-                  </button>
-                )}
+              <div className="grid gap-2">
                 {deskAt(panel.id) && (
-                  <button onClick={() => openDesk(deskAt(panel.id)!, true)} className="rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-bold text-amber-950 hover:bg-amber-300">
+                  <button onClick={() => openDesk(deskAt(panel.id)!, true)} className="btn btn-go">
                     {tr(...DESKS[deskAt(panel.id)!].button)}
                   </button>
                 )}
-                {panel.action === "lift" && (
-                  <button onClick={() => { callLiftHere(0); callLiftHere(1); setLiftOpen(true); }} className="rounded-lg bg-sky-500 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sky-400">
-                    🛗 Call Lift Here
+                {panel.action === "token" && (
+                  <button onClick={() => G.current?.world.issueToken()} className={`btn ${deskAt(panel.id) ? "" : "btn-go"}`}>
+                    <Icon name="ticket" /> Get a token
                   </button>
                 )}
-                <button onClick={() => guideMeTo(panel)} className="rounded-lg bg-[#0a3d91] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-600">
-                  🤖 Walk Me There
-                </button>
-                <button
-                  onClick={() => {
-                    setChatOpen(true);
-                    sendChat(`Tell me about ${panel.title}`);
-                  }}
-                  className="rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-200 hover:bg-white/20"
-                >
-                  Ask Guide
-                </button>
+                {panel.action === "lift" && (
+                  <button onClick={() => { callLiftHere(0); callLiftHere(1); setLiftOpen(true); }} className="btn btn-go">
+                    <Icon name="lift" /> Call the lift here
+                  </button>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <button onClick={() => guideMeTo(panel)} className="btn !px-2 !text-[15px]">Walk me there</button>
+                  <button
+                    onClick={() => {
+                      setChatOpen(true);
+                      sendChat(`Tell me about ${panel.title}`);
+                    }}
+                    className="btn !px-2 !text-[15px]"
+                  >
+                    Ask Riya
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
           {/* Lift Panel */}
           {liftOpen && G.current && (
-            <div className="hud-panel absolute bottom-20 left-1/2 z-30 w-[min(92vw,360px)] -translate-x-1/2 rounded-2xl border border-white/20 bg-slate-950/92 p-3.5 shadow-2xl backdrop-blur-md">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="text-xs font-extrabold">🛗 Elevator Control Panel</div>
+            <div className="hud-panel at-centre absolute z-30">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="panel-title">Lifts</h2>
                 <CloseButton onClick={() => setLiftOpen(false)} label="Close lift panel" />
               </div>
-              <div className="space-y-2">
+              <div className="space-y-4">
                 {[0, 1].map((i) => {
                   const car = G.current!.world.elevators.cars[i];
                   const inCar = car && G.current!.world.elevators.isInsideCar(i, G.current!.player.pos);
+                  const send = (floor: 0 | 1) => {
+                    G.current?.world.elevators.selectFloor(i, floor);
+                    G.current?.audio.click();
+                  };
                   return (
-                    <div key={i} className="rounded-xl bg-white/5 p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold">
-                        <span>{car.name}</span>
-                        <span className="text-amber-300">{Math.abs(car.y) < 0.2 ? "Ground (G)" : Math.abs(car.y - 5.1) < 0.2 ? "Floor 1" : `Travelling (${car.y.toFixed(1)}m)`} • {car.state}</span>
+                    <div key={i}>
+                      <div className="mb-2 flex items-baseline justify-between">
+                        <span className="text-base font-medium">{car.name}</span>
+                        <span className="text-sm text-ink-2">
+                          {car.state === "moving" ? "Moving" : Math.abs(car.y) < 0.2 ? "Ground floor" : Math.abs(car.y - 5.1) < 0.2 ? "First floor" : "Between floors"}
+                        </span>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <button onClick={() => callLiftHere(i)} className="rounded-lg bg-[#0a3d91] px-2.5 py-1 text-[10px] font-bold hover:bg-blue-600">
-                          Call to my floor ({G.current!.player.pos.y > 2.5 ? "1F" : "G"})
-                        </button>
-                        <button
-                          onClick={() => {
-                            G.current?.world.elevators.selectFloor(i, 0);
-                            G.current?.audio.click();
-                          }}
-                          className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${inCar ? "bg-amber-400 text-amber-950" : "bg-white/10 text-slate-200"}`}
-                          title={inCar ? "Ride cab to Ground Floor" : "Send car to Ground Floor"}
-                        >
-                          G (Ground)
-                        </button>
-                        <button
-                          onClick={() => {
-                            G.current?.world.elevators.selectFloor(i, 1);
-                            G.current?.audio.click();
-                          }}
-                          className={`rounded-lg px-2.5 py-1 text-[10px] font-bold ${inCar ? "bg-amber-400 text-amber-950" : "bg-white/10 text-slate-200"}`}
-                          title={inCar ? "Ride cab to First Floor" : "Send car to First Floor"}
-                        >
-                          1 (First Floor)
-                        </button>
+                      <div className="grid grid-cols-[1fr_auto_auto] gap-2">
+                        <button onClick={() => callLiftHere(i)} className={`btn btn-sm !min-h-11 ${inCar ? "" : "btn-go"}`}>Call to my floor</button>
+                        <button onClick={() => send(0)} aria-label="Ground floor" title={inCar ? "Ride to the ground floor" : "Send the lift to the ground floor"} className={`btn btn-sm !min-h-11 !min-w-11 ${inCar ? "btn-go" : ""}`}>G</button>
+                        <button onClick={() => send(1)} aria-label="First floor" title={inCar ? "Ride to the first floor" : "Send the lift to the first floor"} className={`btn btn-sm !min-h-11 !min-w-11 ${inCar ? "btn-go" : ""}`}>1</button>
                       </div>
                     </div>
                   );
                 })}
               </div>
-              <p className="mt-2 text-[10px] text-slate-400">Doors stay open while anyone stands in the doorway (safety sensor). Walk inside and choose G or 1.</p>
+              <p className="mt-4 text-sm leading-snug text-ink-2">Walk in, then choose G or 1. The doors stay open while someone stands in them.</p>
             </div>
           )}
 
           {/* AI Guide chat */}
           {chatOpen && (
-            <div className="hud-panel hud-chat absolute bottom-20 left-2.5 z-30 flex h-[54vh] w-[330px] flex-col rounded-2xl border border-white/20 bg-slate-950/92 shadow-2xl backdrop-blur-md">
-              <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0a3d91] text-xs font-bold">R</div>
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold">Riya — SBI AI Guide</div>
-                  <div className="text-[10px] text-emerald-300">● {tr("context kept per conversation", "हर बातचीत अलग रहती है", "प्रत्येक संभाषण वेगळे राहते")}</div>
+            <div className="hud-panel hud-chat absolute z-30">
+              <div className="flex items-center gap-3 px-4 pb-2 pt-3">
+                <img src="./art/riya.jpg" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full" />
+                <div className="min-w-0 flex-1 leading-tight">
+                  <h2 className="text-[19px] font-semibold leading-tight">{tr("Riya", "रिया", "रिया")}</h2>
+                  <p className="truncate text-sm text-ink-2">{tr("Your branch guide", "आपकी शाखा गाइड", "तुमची शाखा गाइड")}</p>
                 </div>
-                <span className="ml-auto" />
                 <LangPicker />
-                <span className="shrink-0">
-                  <CloseButton onClick={() => setChatOpen(false)} label="Close chat" />
-                </span>
+                <CloseButton onClick={() => setChatOpen(false)} label="Close chat" />
               </div>
 
               {/* Conversation switcher: each thread keeps its own messages and guide topic. */}
-              <div className="flex items-center gap-1.5 border-b border-white/10 px-2 py-1.5">
+              <div className="flex items-center gap-1.5 px-4 pb-2">
                 <label className="sr-only" htmlFor="chat-thread-select">Conversation</label>
                 <select
                   id="chat-thread-select"
@@ -1959,88 +1900,80 @@ export default function App() {
                   data-thread-count={chat.threads.length}
                   value={chat.active}
                   onChange={(e) => switchThread(e.target.value)}
-                  title="Switch conversation — each one keeps its own history and context"
-                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-slate-900 px-1.5 py-1 text-[10px] font-semibold text-sky-100 outline-none focus:border-sky-400"
+                  title="Switch conversation. Each one keeps its own history."
+                  className="select flex-1"
                 >
                   {chat.threads.map((t) => (
                     <option key={t.id} value={t.id}>
-                      {t.title} · {t.messages.length} msg{t.messages.length === 1 ? "" : "s"}
+                      {t.title} ({t.messages.length})
                     </option>
                   ))}
                 </select>
-                <button
-                  onClick={startNewThread}
-                  title="New conversation — keeps the others and their context"
-                  className="whitespace-nowrap rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-sky-200 hover:bg-white/20"
-                >
-                  ＋ New
+                <button onClick={startNewThread} title="Start a new conversation" className="btn btn-sm !min-h-[38px]">
+                  <Icon name="plus" className="h-4 w-4" /> New
                 </button>
                 {chat.threads.length > 1 && (
-                  <button
-                    onClick={() => deleteThread(chat.active)}
-                    title="Delete this conversation"
-                    className="rounded-lg bg-red-600/70 px-2 py-1 text-[10px] font-bold text-white hover:bg-red-500"
-                  >
-                    🗑
+                  <button onClick={() => deleteThread(chat.active)} title="Delete this conversation" aria-label="Delete this conversation" className="icon-btn">
+                    <Icon name="trash" />
                   </button>
                 )}
               </div>
-              <div className={`chat-extra items-center justify-between gap-2 border-b border-white/10 px-3 py-1 text-[10px] ${chatThread.context ? "flex" : "hidden"}`}>
-                <span className="text-slate-400">Context</span>
-                <span
-                  data-chat-context={chatThread.context}
-                  className="truncate font-semibold text-amber-200"
-                  title="The guide follows up on this topic in this conversation"
-                >
-                  {chatThread.context || "nothing discussed yet"}
-                </span>
+              <div className="chat-extra flex gap-2 border-b border-line px-4 pb-3">
+                {tourUi.running ? (
+                  <button onClick={() => G.current?.guide.stopTour(true)} className="btn btn-sm flex-1">
+                    <Icon name="stop" className="h-4 w-4" /> {tr("Stop tour", "टूर रोकें", "टूर थांबवा")}
+                  </button>
+                ) : (
+                  <button onClick={startTourFromUi} className="btn btn-sm flex-1">
+                    <Icon name="flag" className="h-4 w-4" /> {tr("Start guided tour", "गाइड के साथ घूमें", "गाइडसोबत फिरा")}
+                  </button>
+                )}
+                <button onClick={() => openExtra("ai")} className="btn btn-sm flex-1">
+                  <Icon name="cpu" className="h-4 w-4" /> {aiMode === "off" ? tr("Use real AI", "असली AI चालू करें", "खरे AI सुरू करा") : tr("AI is on", "AI चालू है", "AI सुरू आहे")}
+                </button>
               </div>
-
-              <div className="chat-extra flex flex-wrap gap-1 border-b border-white/10 px-2 py-1.5">
-                <button onClick={startTourFromUi} className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">🚩 {tr("Start Guided Tour", "गाइड के साथ घूमें", "गाइडसोबत फिरा")}</button>
-                <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20">{tr("Stop Tour", "टूर रोकें", "टूर थांबवा")}</button>
-                <button onClick={() => openExtra("ai")} className="ml-auto rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-sky-200 hover:bg-white/20">{aiMode === "off" ? tr("Use real AI", "असली AI चालू करें", "खरे AI सुरू करा") : tr("AI is on", "AI चालू है", "AI सुरू आहे")}</button>
-              </div>
-              <div ref={chatLogRef} className="chat-log flex-1 space-y-2 overflow-y-auto px-3 py-2">
+              {/* The topic the guide follows up on, for screen readers and the tests. */}
+              <span className="sr-only" data-chat-context={chatThread.context}>{chatThread.context || "nothing discussed yet"}</span>
+              <div ref={chatLogRef} className="chat-log flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
                 {messages.map((m, i) => (
                   <div key={i} className={`flex flex-col ${m.from === "you" ? "items-end" : "items-start"}`}>
-                    <div className={`max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug ${m.from === "you" ? "bg-[#0a3d91] text-white" : "bg-white/10 text-slate-100"}`}>
+                    <div className={`max-w-[90%] rounded-[18px] px-3.5 py-2 text-[15px] leading-snug ${m.from === "you" ? "rounded-br-md bg-accent text-on-accent" : "rounded-bl-md bg-fill"}`}>
                       {m.text}
                     </div>
-                    {m.ai && <span className="mt-0.5 text-[10px] text-slate-400">{tr("AI answer. Check anything important with the bank.", "AI का उत्तर। ज़रूरी बात बैंक से जाँचें।", "AI चे उत्तर. महत्त्वाची गोष्ट बँकेकडून तपासा.")}</span>}
+                    {m.ai && <span className="mt-1 text-[13px] text-ink-2">{tr("AI answer. Check anything important with the bank.", "AI का उत्तर। ज़रूरी बात बैंक से जाँचें।", "AI चे उत्तर. महत्त्वाची गोष्ट बँकेकडून तपासा.")}</span>}
                     {m.actionHotspot && (
                       <button
                         onClick={() => {
                           const h = G.current?.world.hotspots.find((x) => x.id === m.actionHotspot);
                           if (h) guideMeTo(h);
                         }}
-                        className="mt-1 rounded-lg bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-300 hover:bg-sky-500/30"
+                        className="mt-1.5 inline-flex items-center gap-1.5 rounded-xl bg-soft px-3 py-1.5 text-sm font-medium text-link"
                       >
-                        🤖 {tr("Walk me there", "मुझे वहाँ ले चलें", "मला तिथे घेऊन चला")} →
+                        <Icon name="walk" className="h-[18px] w-[18px]" /> {tr("Walk me there", "मुझे वहाँ ले चलें", "मला तिथे घेऊन चला")}
                       </button>
                     )}
                     {m.desk && m.desk in DESKS && (
-                      <button onClick={() => openDesk(m.desk as Desk, true)} className="mt-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">
+                      <button onClick={() => openDesk(m.desk as Desk, true)} className="btn btn-go btn-sm mt-1.5">
                         {tr(...DESKS[m.desk as Desk].button)}
                       </button>
                     )}
                   </div>
                 ))}
                 {draft?.thread === chat.active && (
-                  <div role="status" className="max-w-[88%] rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] leading-snug text-slate-100">
+                  <div role="status" className="max-w-[90%] rounded-[18px] rounded-bl-md bg-fill px-3.5 py-2 text-[15px] leading-snug">
                     {draft.text || tr("Riya is thinking…", "रिया सोच रही है…", "रिया विचार करत आहे…")}
                   </div>
                 )}
               </div>
-              <div className="chat-topics flex flex-wrap gap-1 px-2 pb-1.5">
+              <div className="chat-topics flex flex-wrap gap-1.5 px-4 pb-2.5 pt-1">
                 {CHIPS.map((c) => say(langStore.get(), c)).map((q) => (
-                  <button key={q} onClick={() => sendChat(q)} className="rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[10px] text-sky-200 hover:bg-sky-400/25">
+                  <button key={q} onClick={() => sendChat(q)} className="rounded-full border border-line px-3 py-1 text-sm hover:bg-fill">
                     {q}
                   </button>
                 ))}
               </div>
               <form
-                className="flex gap-1.5 border-t border-white/10 p-2"
+                className="flex gap-1.5 px-3 pb-3 pt-1"
                 onSubmit={(e) => {
                   e.preventDefault();
                   const el = e.currentTarget.elements.namedItem("chatq") as HTMLInputElement;
@@ -2058,42 +1991,34 @@ export default function App() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") (e.target as HTMLInputElement).blur();
                   }}
-                  placeholder={tr(...((SR_SUPPORTED ? ["Type or tap 🎤 to speak…", "लिखें या 🎤 दबाकर बोलें…", "लिहा किंवा 🎤 दाबून बोला…"] : ["Ask the guide anything…", "गाइड से कुछ भी पूछें…", "गाइडला काहीही विचारा…"]) as Line))}
-                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-white outline-none focus:border-sky-400"
+                  placeholder={tr(...((SR_SUPPORTED ? ["Type or speak…", "लिखें या बोलें…", "लिहा किंवा बोला…"] : ["Ask Riya anything…", "गाइड से कुछ भी पूछें…", "गाइडला काहीही विचारा…"]) as Line))}
+                  autoComplete="off"
+                  className="field flex-1"
                 />
                 {SR_SUPPORTED && (
-                  <button type="button" onClick={() => toggleMic()} title="Voice input" className={`rounded-lg px-2 text-xs ${listening ? "bg-red-500 animate-pulse" : "bg-slate-700 hover:bg-slate-600"}`}>
-                    {listening ? "■" : "🎤"}
+                  <button type="button" onClick={() => toggleMic()} title="Voice input" aria-label={listening ? "Stop listening" : "Voice input"} className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${listening ? "animate-pulse bg-[#c92a20] text-white" : "bg-fill hover:bg-fill-2"}`}>
+                    <Icon name={listening ? "stop" : "mic"} />
                   </button>
                 )}
-                <button type="submit" className="rounded-lg bg-[#0a3d91] px-3 text-xs font-bold hover:bg-blue-700">➤</button>
+                <button type="submit" aria-label="Send" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent">
+                  <Icon name="send" />
+                </button>
               </form>
             </div>
           )}
 
-          {/* Help / settings modal */}
+          {/* Help and settings */}
           {helpOpen && (
-            <div className="hud-panel absolute left-1/2 top-1/2 z-40 w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/20 bg-slate-950/96 p-4 shadow-2xl">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="text-sm font-extrabold">Controls, Settings & Performance</div>
+            <div className="hud-panel at-right absolute z-40 text-[15px]">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="panel-title">Help and settings</h2>
                 <CloseButton onClick={() => setHelpOpen(false)} label="Close help" />
               </div>
-              <ul className="space-y-1 text-[11px] leading-relaxed text-slate-300">
-                <li>🚶 <b>1st person (1):</b> click scene to lock mouse, WASD walk, Shift run, Space jump, E interact.</li>
-                <li>🧍 <b>3rd person (2):</b> your avatar follows your view — drag mouse or touch to turn, scroll/pinch to zoom.</li>
-                <li>🎬 <b>Cinematic (3):</b> automated fly-through along walkable paths through the hall. 🛰 <b>Orbit (4):</b> free camera outside.</li>
-                <li>🖥 <b>Help screen:</b> walk up to the tall screen inside the hall and tap it, then touch a topic or type a question. Your guide can walk you to any place it shows.</li>
-                <li>🎓 <b>Practice banking (B):</b> visit a counter, use the ATM, work out a loan, open a sample account and play three safety missions. All of it uses pretend money kept on this device.</li>
-                <li>🌇 <b>Sky (N):</b> day, sunset and night, with rain on or off.</li>
-                <li>📱 <b>Touch:</b> left joystick moves while right thumb drags the view — both work at once. Two fingers pinch-zoom.</li>
-                <li>🛗 <b>Lifts:</b> take you between Ground (G) and First Floor (1); stairs on the west side work too.</li>
-                <li>🔒 <b>Restricted rooms:</b> Vault, Staff areas and Manager cabin require guided tour or escort permission.</li>
-                <li>📦 <b>Your own models:</b> open 📦 Assets (My models on a phone), drop a <b>.glb</b> or <b>.gltf</b> onto the scene, then move / rotate / scale it with the handles. Tick <b>Collide</b> to make it solid and to reroute the crowd around it. Files are read from your device and are never uploaded.</li>
-              </ul>
-              <div className="mt-3 space-y-2 rounded-xl bg-white/5 p-3 text-xs">
-                <label className="flex items-center justify-between">
+              <div className="space-y-3.5">
+                <label className="flex items-center justify-between gap-4">
                   <span>Camera sensitivity</span>
                   <input
+                    className="w-36"
                     type="range"
                     min={0.3}
                     max={2.5}
@@ -2115,12 +2040,12 @@ export default function App() {
                   [
                     ["large", "Larger text"],
                     ["captions", "Captions for speech"],
-                    ["simple", "Simple mode: fewer buttons"],
+                    ["simple", "Simple mode with fewer buttons"],
                   ] as const
                 ).map(([k, label]) => (
                   <label key={k} className="flex cursor-pointer items-center justify-between gap-2">
                     <span>{label}</span>
-                    <input type="checkbox" checked={access[k]} onChange={() => setAccess(k)} className="h-5 w-5 accent-amber-400" />
+                    <input type="checkbox" checked={access[k]} onChange={() => setAccess(k)} className="switch" />
                   </label>
                 ))}
                 <div className="flex items-center justify-between gap-2">
@@ -2132,29 +2057,77 @@ export default function App() {
                       setQualityMode(v);
                       G.current?.quality.setMode(v);
                     }}
-                    className="rounded-lg border border-white/20 bg-slate-900 px-2 py-1 text-xs"
+                    className="select"
                   >
-                    <option value="auto">Auto benchmark</option>
+                    <option value="auto">Automatic</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
-                    <option value="low">Low (60 FPS priority)</option>
+                    <option value="low">Low (smoothest)</option>
                   </select>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-emerald-300">
-                  <span>Measured performance</span>
-                  <span>{fpsInfo.fps} FPS • tier: {fpsInfo.tier}</span>
+                <div className="flex items-center justify-between text-ink-2">
+                  <span>Speed now</span>
+                  <span className="tabular-nums">{fpsInfo.fps} frames a second, {fpsInfo.tier}</span>
                 </div>
               </div>
-              <details className="mt-3 rounded-xl bg-white/5 p-3 text-[11px] text-slate-300">
-                <summary className="cursor-pointer font-semibold text-sky-200">Asset sources &amp; licences</summary>
-                <ul className="mt-2 space-y-1 leading-relaxed">
-                  <li>🧍 <b>People &amp; motion</b> — Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
-                  <li>🚗 <b>Cars</b> — <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
-                  <li>🌳 <b>Trees</b> — generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
-                  <li>👥 <b>Visiting together</b> — <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer</b> — <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
-                  <li>🏛 <b>Branch, roads &amp; furniture</b> — built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
-                  <li>📦 <b>Models you place</b> — your files, your licence. Check each asset's terms before uploading: <a className="underline" href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> and <a className="underline" href="https://ambientcg.com/" target="_blank" rel="noreferrer">ambientCG</a> are CC0; <a className="underline" href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> and <a className="underline" href="https://kenney.nl/assets" target="_blank" rel="noreferrer">Kenney</a> are CC0; Sketchfab, CGTrader, TurboSquid, Fab, Mixamo, MakeHuman and ActorCore assets are licensed per item and usually need attribution or a paid licence.</li>
-                  <li>🔎 No SBI branding or real-person likeness is included beyond the generic branding already in the scene — add approved files only.</li>
+              <h3 className="mb-2 mt-6 text-[17px] font-semibold">How to</h3>
+              <dl className="space-y-2.5 leading-snug [&_dd]:text-ink-2 [&_dt]:font-medium">
+                {!isTouchDevice && (
+                  <div>
+                    <dt>Walk</dt>
+                    <dd>Click the scene to look around with the mouse. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk, <kbd>Shift</kbd> runs, <kbd>Space</kbd> jumps and <kbd>E</kbd> uses what you look at.</dd>
+                  </div>
+                )}
+                {isTouchDevice && (
+                  <div>
+                    <dt>Walk</dt>
+                    <dd>Move with the left thumb and drag the view with the right. Pinch to zoom.</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Views</dt>
+                  {isTouchDevice ? (
+                    <dd>The menu has four: walk, see your avatar, watch a film of the branch, or circle it from outside.</dd>
+                  ) : (
+                    <dd><kbd>1</kbd> walk, <kbd>2</kbd> see your avatar, <kbd>3</kbd> watch a film of the branch, <kbd>4</kbd> circle it from outside.</dd>
+                  )}
+                </div>
+                <div>
+                  <dt>Practice banking</dt>
+                  <dd>{isTouchDevice ? "The menu" : <kbd>B</kbd>} opens the counter, ATM, loan calculator, account opening and three safety missions. The money is pretend and stays on this device.</dd>
+                </div>
+                <div>
+                  <dt>Riya and the help screen</dt>
+                  <dd>{isTouchDevice ? "The speech bubble" : <kbd>G</kbd>} opens the chat. You can also tap the tall screen in the hall, touch a topic or type a question. Riya can walk you to any place.</dd>
+                </div>
+                <div>
+                  <dt>Time and weather</dt>
+                  <dd>{isTouchDevice ? "Day, sunset, night and rain are in the menu." : <><kbd>N</kbd> changes between day, sunset and night. Rain is in the menu.</>}</dd>
+                </div>
+                <div>
+                  <dt>Lifts and stairs</dt>
+                  <dd>Both go between the ground and first floor. The stairs are on the west side.</dd>
+                </div>
+                <div>
+                  <dt>Restricted rooms</dt>
+                  <dd>The vault, staff areas and manager's cabin need the guided tour or Riya's permission.</dd>
+                </div>
+                <div>
+                  <dt>Your own models</dt>
+                  <dd>Open My models in the menu, or drop a .glb or .gltf file onto the scene. Files are read on your device and never uploaded.</dd>
+                </div>
+              </dl>
+              <details className="mt-6 border-t border-line pt-3 text-sm text-ink-2">
+                <summary className="cursor-pointer py-1 text-[15px] font-medium text-ink">Asset sources &amp; licences</summary>
+                <ul className="mt-2 space-y-2 leading-relaxed [&_b]:font-medium [&_b]:text-ink">
+                  <li><b>Typeface and icons.</b> <a className="underline" href="https://github.com/EkType/Anek" target="_blank" rel="noreferrer">Anek</a> by Ek Type (SIL Open Font License 1.1) and <a className="underline" href="https://phosphoricons.com" target="_blank" rel="noreferrer">Phosphor Icons</a> (MIT).</li>
+                  <li><b>People &amp; motion.</b> Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
+                  <li><b>Cars.</b> <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
+                  <li><b>Trees.</b> generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
+                  <li><b>Visiting together.</b> <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer.</b> <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
+                  <li><b>Branch, roads &amp; furniture.</b> built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
+                  <li><b>Models you place.</b> your files, your licence. Check each asset's terms before uploading: <a className="underline" href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> and <a className="underline" href="https://ambientcg.com/" target="_blank" rel="noreferrer">ambientCG</a> are CC0; <a className="underline" href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> and <a className="underline" href="https://kenney.nl/assets" target="_blank" rel="noreferrer">Kenney</a> are CC0; Sketchfab, CGTrader, TurboSquid, Fab, Mixamo, MakeHuman and ActorCore assets are licensed per item and usually need attribution or a paid licence.</li>
+                  <li>No SBI branding or real-person likeness is included beyond the generic branding already in the scene. Add approved files only.</li>
                 </ul>
               </details>
             </div>
@@ -2165,9 +2138,9 @@ export default function App() {
       {started && immersive && G.current?.vr.stereo && (
         <button
           onClick={() => G.current?.vr.stopStereo360()}
-          className="absolute right-3 top-3 z-50 rounded-xl border border-white/40 bg-red-600/95 px-3.5 py-2.5 text-xs font-black text-white shadow-2xl"
+          className="btn btn-stop absolute right-3 top-3 z-50"
         >
-          ✕ Exit 360° VR
+          <Icon name="close" /> Exit 360° VR
         </button>
       )}
 
@@ -2228,78 +2201,36 @@ export default function App() {
         </p>
       )}
 
+      {started && <div className="arrive" />}
       {!started && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gradient-to-br from-[#04122e] via-[#062a68] to-[#0f4bb3] p-4">
-          <div className="start-card my-auto w-[min(94vw,580px)] rounded-3xl border border-white/15 bg-white/5 p-5 text-center shadow-2xl backdrop-blur-xl sm:p-7">
-            <div>
-            <div className="start-logo mx-auto mb-3 flex h-20 w-20 items-center justify-center rounded-full bg-white shadow-2xl">
-              <SbiLogo className="h-16 w-16" />
+        <div className="start">
+          <div className="start-copy">
+            <div className="start-brand">
+              <SbiLogo className="h-9 w-9" />
+              SBI Metaverse Branch
             </div>
-            <h1 className="text-2xl font-black tracking-tight sm:text-3xl">SBI Metaverse Flagship</h1>
-            <p className="mt-1 text-xs font-bold uppercase tracking-[0.22em] text-amber-300">Two-Storey Digital Twin • State Bank of India</p>
-            <p className="start-text mx-auto mt-3 max-w-md text-xs leading-relaxed text-sky-100/90 sm:text-sm">
-              Explore a full-scale two-storey SBI campus with PBR materials, working elevators, stairs &amp; accessible ramp, 24×7 ATM suite,
-              teller counters, locker vault, washrooms, cabins and a living neighbourhood — guided by Riya, your AI avatar.
-            </p>
-            <ul className="start-short mt-5 grid grid-cols-4 gap-2 text-xs font-medium text-sky-100">
-              {(
-                [
-                  ["walk", "Walk around"],
-                  ["screen", "Ask the screen"],
-                  ["flag", "Take the tour"],
-                  ["cash", "Practise banking"],
-                ] as [IconName, string][]
-              ).map(([icon, label]) => (
-                <li key={label} className="flex flex-col items-center gap-1.5">
-                  <span className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-amber-300">
-                    <Icon name={icon} className="h-6 w-6" />
-                  </span>
-                  {label}
-                </li>
-              ))}
-            </ul>
-            <div className="start-full mt-4 grid grid-cols-2 gap-1.5 text-left text-[11px] font-medium text-sky-100 sm:grid-cols-3">
-              {[
-                "🚶 1st-person walkthrough",
-                "🧍 3rd-person avatar",
-                "🎬 Cinematic flythrough",
-                "🛰 Orbit campus view",
-                "🛗 Working lifts & stairs",
-                "🤖 Guided 15-stop tour",
-                "🎫 Token queue & PA",
-                "🎓 Practice banking",
-                "🖥 Digital help screen",
-                "🔒 Permission zones",
-                "🌇 Sunset, night & rain",
-                "🗣 हिन्दी • मराठी • English",
-                "🥽 WebXR headset VR",
-                "📱 360° stereo phone VR",
-                "👥 Visit with friends",
-              ].map((f) => (
-                <div key={f} className="rounded-lg bg-white/10 px-2 py-1.5">{f}</div>
-              ))}
+            <div className="start-main">
+              <h1 className="start-title">Step inside the bank. Practise with pretend money.</h1>
+              <p className="start-lead">
+                Walk through a two-storey branch in 3D. Use the ATM, visit a counter, work out a loan, and ask Riya in English, हिन्दी or मराठी.
+              </p>
+              {invited && (
+                <p className="mt-5 flex items-center gap-2.5 rounded-2xl bg-soft px-4 py-3 text-base font-medium text-link">
+                  <Icon name="users" solid className="h-6 w-6 shrink-0" /> A friend invited you to visit together.
+                </p>
+              )}
+              <button onClick={enter} disabled={booting || !!bootError} className="start-go">
+                {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+              </button>
+              <InstallApp />
+              {bootError && <p className="mt-3 text-sm text-bad">{bootError}</p>}
             </div>
-            </div>
-            <div>
-            {invited && <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold text-white">👋 A friend invited you to visit together.</p>}
-            <button
-              onClick={enter}
-              disabled={booting || !!bootError}
-              className="mt-5 w-full rounded-2xl bg-amber-400 py-3 text-base font-black text-amber-950 shadow-lg transition hover:bg-amber-300 disabled:opacity-60"
-            >
-              {bootError ? "Unable to load 3D" : booting ? "Preparing campus…" : "🏦 Enter the Branch"}
-            </button>
-            <InstallApp />
-            {bootError && <p className="mt-2 text-xs text-red-300">{bootError}</p>}
-            {!booting && !bootError && peopleStatus === "loading" && <p role="status" className="mt-2 text-xs text-sky-200">Loading branch characters...</p>}
-            <p className="mt-2.5 text-[10px] text-sky-200/80">
-              Sound &amp; guide voice start automatically — toggle 🔊 anytime. Simulated demo banking only; never enter real PINs.
-            </p>
-            <p className="mt-2 text-[11px] font-semibold text-amber-200">
-              Unofficial demo. Not affiliated with or endorsed by State Bank of India.
-            </p>
+            <div className="start-small space-y-1">
+              <p>Sound starts when you enter. Never type a real PIN here.</p>
+              <p className="font-medium text-ink">Unofficial demo. Not affiliated with or endorsed by State Bank of India.</p>
             </div>
           </div>
+          <img src="./art/welcome.jpg" alt="The branch at sunset, seen from across the street" className="start-art" />
         </div>
       )}
     </div>
@@ -2328,16 +2259,10 @@ const NO_SUBSCRIBE = () => () => {};
 
 const isTouchDevice = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
-function Pill({ active, onClick, label, title }: { active: boolean; onClick: () => void; label: string; title?: string }) {
+function Tool({ icon, label, on, title, onClick }: { icon: IconName; label: string; on: boolean; title: string; onClick: () => void }) {
   return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={`rounded-xl border px-2 py-1 text-[11px] font-bold shadow-lg backdrop-blur-md transition ${
-        active ? "border-amber-300 bg-amber-400 text-amber-950" : "border-white/15 bg-slate-900/75 text-slate-100 hover:bg-slate-800"
-      }`}
-    >
-      {label}
+    <button className={`tool ${on ? "is-on" : ""}`} aria-pressed={on} title={title} onClick={onClick}>
+      <Icon name={icon} solid={on} /> {label}
     </button>
   );
 }

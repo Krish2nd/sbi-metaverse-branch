@@ -27,6 +27,14 @@ Practice code is in `src/bank/`, scenery in `src/sbi/horizon.ts`, indoor light i
 `src/sbi/rooms.ts`, outer walls in `src/sbi/facade.ts`, picture finishing in
 `src/sbi/effects.ts`, AI in `src/ai/`, shared visits in `src/together/`.
 
+## Look and feel
+
+The design system is `src/index.css`: white panels, one blue, and dark panels at night
+(`.is-night`). Text is set in [Anek](https://github.com/EkType/Anek) (SIL Open Font License
+1.1, licence in `public/fonts/OFL.txt`), which covers English, Hindi and Marathi. Icons are
+from [Phosphor](https://phosphoricons.com) (MIT), copied into `src/sbi/icons.ts`. The
+start screen picture is a still from the app itself.
+
 ## Character Assets
 
 The guide, player, staff, security and visitors use licensed, rigged Microsoft

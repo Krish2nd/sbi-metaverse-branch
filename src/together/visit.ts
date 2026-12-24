@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FACE } from "../sbi/face";
 import { getRelaySockets, joinRoom, type MessageAction, type Room } from "trystero";
 import type { Avatar, AvatarLibrary } from "../sbi/avatar";
 import { Allowance, cleanText, MAX_FRIENDS, readHello, readPose, type Hello } from "./protocol";
@@ -244,8 +245,8 @@ export class SharedVisit {
     b.drawn = key;
     const c = document.createElement("canvas");
     const ctx = c.getContext("2d")!;
-    const nameFont = "700 34px system-ui, 'Noto Sans Devanagari', sans-serif";
-    const textFont = "500 32px system-ui, 'Noto Sans Devanagari', sans-serif";
+    const nameFont = `600 36px ${FACE}`;
+    const textFont = `400 34px ${FACE}`;
     ctx.font = textFont;
     const rows: string[] = [];
     for (const word of said ? said.split(" ") : []) {
@@ -270,14 +271,14 @@ export class SharedVisit {
     ctx.textBaseline = "middle";
     if (rows.length) {
       pill(0, 0, w, bubble, "#ffffff");
-      ctx.fillStyle = "#0b1b3a";
+      ctx.fillStyle = "#12151c";
       ctx.font = textFont;
       rows.forEach((r, i) => ctx.fillText(r, w / 2, 34 + i * 40, w - 24));
     }
-    pill((w - nameW - 40) / 2, h - 52, nameW + 40, 50, "#ffc53d");
-    ctx.fillStyle = "#3a2400";
+    pill((w - nameW - 40) / 2, h - 52, nameW + 40, 50, "#1558d6");
+    ctx.fillStyle = "#ffffff";
     ctx.font = nameFont;
-    ctx.fillText(b.name || "…", w / 2, h - 26);
+    ctx.fillText(b.name || "…", w / 2, h - 23);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     b.tag.material.map?.dispose();

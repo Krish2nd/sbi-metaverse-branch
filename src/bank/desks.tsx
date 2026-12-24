@@ -24,12 +24,12 @@ function Receipt({ title, rows }: { title: string; rows: [string, string][] }) {
   const { t } = useLang();
   return (
     <div className="paper receipt">
-      <p className="text-center text-sm font-bold">{title}</p>
-      <p className="mb-2 text-center text-xs text-slate-600">{t("Practice receipt. No real money.", "अभ्यास रसीद। असली पैसा नहीं।", "सराव पावती. खरे पैसे नाहीत.")}</p>
+      <p className="text-center text-sm font-semibold">{title}</p>
+      <p className="mb-2 text-center text-xs text-ink-2">{t("Practice receipt. No real money.", "अभ्यास रसीद। असली पैसा नहीं।", "सराव पावती. खरे पैसे नाहीत.")}</p>
       <dl className="space-y-1 text-sm">
         {rows.map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4">
-            <dt className="text-slate-600">{k}</dt>
+            <dt className="text-ink-2">{k}</dt>
             <dd className="text-right font-semibold">{v}</dd>
           </div>
         ))}
@@ -41,18 +41,18 @@ function Receipt({ title, rows }: { title: string; rows: [string, string][] }) {
 export function Entries({ txns }: { txns: Txn[] }) {
   const { t } = useLang();
   const entry = useEntry();
-  if (!txns.length) return <p className="text-sm text-slate-600">{t("No entries yet. Withdraw or deposit something first.", "अभी कोई एंट्री नहीं। पहले कुछ निकालें या जमा करें।", "अजून नोंद नाही. आधी काही काढा किंवा भरा.")}</p>;
+  if (!txns.length) return <p className="text-sm text-ink-2">{t("No entries yet. Withdraw or deposit something first.", "अभी कोई एंट्री नहीं। पहले कुछ निकालें या जमा करें।", "अजून नोंद नाही. आधी काही काढा किंवा भरा.")}</p>;
   return (
-    <ul className="divide-y divide-slate-300 text-sm">
+    <ul className="divide-y divide-line text-sm">
       {txns.map((x, i) => (
         <li key={i} className="flex items-baseline gap-3 py-1.5">
           <span className="min-w-0 flex-1">
             <span className="block font-medium">{entry(x.what)}</span>
-            <span className="block text-xs text-slate-600">{when(x.at)}</span>
+            <span className="block text-xs text-ink-2">{when(x.at)}</span>
           </span>
           <span className="text-right">
-            <span className={`block font-semibold ${x.amount < 0 ? "text-red-800" : "text-emerald-800"}`}>{x.amount < 0 ? "−" : "+"}{rupees(Math.abs(x.amount))}</span>
-            <span className="block text-xs text-slate-600">{rupees(x.balance)}</span>
+            <span className={`block font-semibold ${x.amount < 0 ? "font-semibold text-bad" : "text-good"}`}>{x.amount < 0 ? "−" : "+"}{rupees(Math.abs(x.amount))}</span>
+            <span className="block text-xs text-ink-2">{rupees(x.balance)}</span>
           </span>
         </li>
       ))}
@@ -99,7 +99,7 @@ export function TellerVisit({ branch }: { branch: Branch }) {
     return (
       <>
         <p className="desk-lead">{t("Fill in a slip, wait for your token and deal with the teller, just as you would at a branch.", "पर्ची भरें, टोकन का इंतज़ार करें और टेलर से काम कराएँ, ठीक असली शाखा की तरह।", "स्लिप भरा, टोकनची वाट पाहा आणि टेलरकडून काम करून घ्या, अगदी खऱ्या शाखेप्रमाणे.")}</p>
-        <div className="space-y-2.5">
+        <div className="-mx-2 space-y-0.5">
           <Choice icon="cash" title={t("Withdraw cash", "नकद निकालें", "रोख काढा")} note={t("Counter 1, withdrawal slip", "काउंटर 1, निकासी पर्ची", "काउंटर 1, पैसे काढण्याची स्लिप")} onClick={() => setJob("withdraw")} />
           <Choice icon="deposit" title={t("Deposit cash", "नकद जमा करें", "रोख भरा")} note={t("Counter 2, pay-in slip", "काउंटर 2, जमा पर्ची", "काउंटर 2, पैसे भरण्याची स्लिप")} onClick={() => setJob("deposit")} />
         </div>
@@ -115,16 +115,16 @@ export function TellerVisit({ branch }: { branch: Branch }) {
       <>
         <Steps at={0} names={steps} />
         <div className="paper">
-          <p className="mb-3 border-b border-slate-300 pb-2 text-center text-sm font-bold">{out ? t("Withdrawal slip", "निकासी पर्ची", "पैसे काढण्याची स्लिप") : t("Pay-in slip", "जमा पर्ची", "पैसे भरण्याची स्लिप")}</p>
+          <p className="mb-3 border-b border-line pb-2 text-center text-sm font-semibold">{out ? t("Withdrawal slip", "निकासी पर्ची", "पैसे काढण्याची स्लिप") : t("Pay-in slip", "जमा पर्ची", "पैसे भरण्याची स्लिप")}</p>
           <dl className="mb-3 space-y-1 text-sm">
-            <div className="flex justify-between"><dt className="text-slate-600">{t("Account", "खाता", "खाते")}</dt><dd className="font-semibold">{acc.number}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-600">{t("Date", "तारीख", "तारीख")}</dt><dd className="font-semibold">{new Date().toLocaleDateString("en-IN")}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-2">{t("Account", "खाता", "खाते")}</dt><dd className="font-semibold">{acc.number}</dd></div>
+            <div className="flex justify-between"><dt className="text-ink-2">{t("Date", "तारीख", "तारीख")}</dt><dd className="font-semibold">{new Date().toLocaleDateString("en-IN")}</dd></div>
           </dl>
           <label className="block text-sm font-semibold" htmlFor="slip-amount">{t("Amount in rupees", "राशि, रुपये में", "रक्कम, रुपयांमध्ये")}</label>
           <input id="slip-amount" inputMode="numeric" autoComplete="off" value={amount} onChange={(e) => { setAmount(e.target.value.replace(/\D/g, "").slice(0, 6)); setSigned(false); }} className="paper-field" placeholder="2000" aria-invalid={!!error} aria-describedby="slip-note" />
-          <p id="slip-note" className={`mt-1 min-h-5 text-sm ${error ? "font-semibold text-red-800" : "text-slate-600"}`}>{error || (n ? `${t("In words", "शब्दों में", "अक्षरी")}: ${inWords(n)} rupees only` : "")}</p>
+          <p id="slip-note" className={`mt-1 min-h-5 text-sm ${error ? "font-semibold text-bad" : "text-ink-2"}`}>{error || (n ? `${t("In words", "शब्दों में", "अक्षरी")}: ${inWords(n)} rupees only` : "")}</p>
           <button disabled={!n || !!error} onClick={() => { setSigned(true); branch.beep("key"); }} className="sign" aria-pressed={signed}>
-            {signed ? <span className="font-[cursive] text-xl italic text-[#1c3f94]">{acc.name || "Practice User"}</span> : t("Tap here to sign", "हस्ताक्षर के लिए यहाँ दबाएँ", "सहीसाठी इथे दाबा")}
+            {signed ? <span className="font-[cursive] text-xl italic text-link">{acc.name || "Practice User"}</span> : t("Tap here to sign", "हस्ताक्षर के लिए यहाँ दबाएँ", "सहीसाठी इथे दाबा")}
           </button>
         </div>
         <div className="mt-4 flex gap-2.5">
@@ -148,9 +148,9 @@ export function TellerVisit({ branch }: { branch: Branch }) {
     return (
       <>
         <Steps at={1} names={steps} />
-        <div className="rounded-2xl bg-black/30 p-5 text-center" aria-live="polite">
-          <p className="text-sm text-slate-300">{t("Your token", "आपका टोकन", "तुमचे टोकन")}</p>
-          <p className="text-5xl font-black tabular-nums text-amber-300">{tokenNo(token)}</p>
+        <div className="rounded-2xl bg-fill p-5 text-center" aria-live="polite">
+          <p className="text-sm text-ink-2">{t("Your token", "आपका टोकन", "तुमचे टोकन")}</p>
+          <p className="text-6xl font-semibold tabular-nums text-link">{tokenNo(token)}</p>
           <p className="mt-3 text-[15px]">{called ? t(`Please come to counter ${counter}.`, `कृपया काउंटर ${counter} पर आएँ।`, `कृपया काउंटर ${counter} वर या.`) : t(`Now serving ${tokenNo(branch.serving)}`, `अभी ${tokenNo(branch.serving)} की बारी है`, `सध्या ${tokenNo(branch.serving)} चालू आहे`)}</p>
         </div>
         {called ? (
@@ -173,7 +173,7 @@ export function TellerVisit({ branch }: { branch: Branch }) {
             ? t(`Your slip and signature match. Here is ${rupees(n)}. Please count it before you leave the counter.`, `पर्ची और हस्ताक्षर सही हैं। यह रहे ${rupees(n)}। काउंटर छोड़ने से पहले गिन लीजिए।`, `स्लिप आणि सही जुळतात. हे घ्या ${rupees(n)}. काउंटर सोडण्यापूर्वी मोजून घ्या.`)
             : t(`I have counted ${rupees(n)}. Please check that the amount and account number are right.`, `मैंने ${rupees(n)} गिन लिए हैं। कृपया राशि और खाता नंबर जाँच लीजिए।`, `मी ${rupees(n)} मोजले आहेत. कृपया रक्कम आणि खाते क्रमांक तपासा.`)}
         </Says>
-        <div className="rounded-2xl bg-black/30 p-4"><Notes list={list} /></div>
+        <div className="rounded-2xl bg-fill p-4"><Notes list={list} /></div>
         <button
           className="btn btn-go mt-4 w-full"
           onClick={() => {
@@ -205,7 +205,7 @@ export function TellerVisit({ branch }: { branch: Branch }) {
 // ---------------- Loan calculator ----------------
 const LOANS: { id: string; icon: IconName; name: [string, string, string]; amount: number; rate: number; years: number; max: number; maxYears: number }[] = [
   { id: "home", icon: "home", name: ["Home", "गृह", "गृह"], amount: 3000000, rate: 8.5, years: 20, max: 20000000, maxYears: 30 },
-  { id: "car", icon: "flag", name: ["Car", "कार", "कार"], amount: 800000, rate: 9, years: 5, max: 3000000, maxYears: 7 },
+  { id: "car", icon: "car", name: ["Car", "कार", "कार"], amount: 800000, rate: 9, years: 5, max: 3000000, maxYears: 7 },
   { id: "study", icon: "id", name: ["Study", "शिक्षा", "शिक्षण"], amount: 1000000, rate: 9.5, years: 10, max: 7500000, maxYears: 15 },
   { id: "self", icon: "user", name: ["Personal", "व्यक्तिगत", "वैयक्तिक"], amount: 300000, rate: 12, years: 4, max: 2000000, maxYears: 6 },
 ];
@@ -213,7 +213,7 @@ const LOANS: { id: string; icon: IconName; name: [string, string, string]; amoun
 function Slide({ label, value, text, min, max, step, onChange }: { label: string; value: number; text: string; min: number; max: number; step: number; onChange: (v: number) => void }) {
   return (
     <label className="block">
-      <span className="flex items-baseline justify-between text-sm"><span className="text-slate-300">{label}</span><span className="text-base font-bold tabular-nums text-white">{text}</span></span>
+      <span className="flex items-baseline justify-between text-sm"><span className="text-ink-2">{label}</span><span className="text-base font-semibold tabular-nums">{text}</span></span>
       <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={text} onChange={(e) => onChange(Number(e.target.value))} className="desk-range" />
     </label>
   );
@@ -249,22 +249,22 @@ export function LoanDesk() {
     <>
       <div className="mb-4 grid grid-cols-4 gap-1.5" role="group" aria-label={t("Loan type", "लोन का प्रकार", "कर्जाचा प्रकार")}>
         {LOANS.map((l) => (
-          <button key={l.id} aria-pressed={kind.id === l.id} onClick={() => { setKind(l); setAmount(l.amount); setRate(l.rate); setYears(l.years); }} className={`flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold ${kind.id === l.id ? "bg-amber-400 text-amber-950" : "bg-white/10 text-slate-100 hover:bg-white/15"}`}>
+          <button key={l.id} aria-pressed={kind.id === l.id} onClick={() => { setKind(l); setAmount(l.amount); setRate(l.rate); setYears(l.years); }} className={`flex flex-col items-center gap-1 rounded-xl py-2.5 text-xs font-semibold ${kind.id === l.id ? "bg-accent text-on-accent" : "bg-fill text-ink hover:bg-fill-2"}`}>
             <Icon name={l.icon} />
             {t(...l.name)}
           </button>
         ))}
       </div>
-      <div className="mb-4 flex items-center gap-4 rounded-2xl bg-black/30 p-4" aria-live="polite">
+      <div className="mb-4 flex items-center gap-4 rounded-2xl bg-fill p-4" aria-live="polite">
         <svg viewBox="0 0 100 100" className="h-24 w-24 shrink-0 -rotate-90" aria-hidden="true">
-          <circle cx="50" cy="50" r="42" fill="none" stroke="#fbbf24" strokeWidth="13" />
-          <circle cx="50" cy="50" r="42" fill="none" stroke="#60a5fa" strokeWidth="13" strokeDasharray={`${ring * share} ${ring}`} />
+          <circle cx="50" cy="50" r="42" fill="none" stroke="var(--accent)" strokeOpacity="0.28" strokeWidth="13" />
+          <circle cx="50" cy="50" r="42" fill="none" stroke="var(--accent)" strokeWidth="13" strokeDasharray={`${ring * share} ${ring}`} />
         </svg>
         <div className="min-w-0">
-          <p className="text-sm text-slate-300">{t("Monthly EMI", "मासिक EMI", "मासिक EMI")}</p>
-          <p className="text-3xl font-black tabular-nums">{rupees(each)}</p>
-          <p className="mt-1 text-[13px] text-sky-200">{t("Loan", "मूल राशि", "मूळ रक्कम")} {rupees(amount)}</p>
-          <p className="text-[13px] text-amber-200">{t("Interest", "ब्याज", "व्याज")} {rupees(interest)}</p>
+          <p className="text-sm text-ink-2">{t("Monthly EMI", "मासिक EMI", "मासिक EMI")}</p>
+          <p className="text-3xl font-semibold tabular-nums">{rupees(each)}</p>
+          <p className="mt-1 text-sm text-ink-2"><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent" />{t("Loan", "मूल राशि", "मूळ रक्कम")} {rupees(amount)}</p>
+          <p className="text-sm text-ink-2"><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-accent/30" />{t("Interest", "ब्याज", "व्याज")} {rupees(interest)}</p>
         </div>
       </div>
       <div className="space-y-3.5">
@@ -273,9 +273,9 @@ export function LoanDesk() {
         <Slide label={t("Time to repay", "चुकाने का समय", "परतफेडीची मुदत")} value={years} text={`${years} ${t(years === 1 ? "year" : "years", "साल", "वर्षे")}`} min={1} max={kind.maxYears} step={1} onChange={setYears} />
       </div>
       <h3 className="desk-h3">{t("Interest share of each year's payments", "हर साल के भुगतान में ब्याज का हिस्सा", "दर वर्षीच्या हप्त्यांत व्याजाचा वाटा")}</h3>
-      <div className="flex h-20 items-end gap-0.5 rounded-xl bg-black/30 p-2" role="img" aria-label={t(`Starts at ${Math.round(bars[0] * 100)}% interest and falls to ${Math.round(bars[bars.length - 1] * 100)}%`, `शुरू में ${Math.round(bars[0] * 100)}% ब्याज, अंत में ${Math.round(bars[bars.length - 1] * 100)}%`, `सुरुवातीला ${Math.round(bars[0] * 100)}% व्याज, शेवटी ${Math.round(bars[bars.length - 1] * 100)}%`)}>
+      <div className="flex h-20 items-end gap-0.5 rounded-xl bg-fill p-2" role="img" aria-label={t(`Starts at ${Math.round(bars[0] * 100)}% interest and falls to ${Math.round(bars[bars.length - 1] * 100)}%`, `शुरू में ${Math.round(bars[0] * 100)}% ब्याज, अंत में ${Math.round(bars[bars.length - 1] * 100)}%`, `सुरुवातीला ${Math.round(bars[0] * 100)}% व्याज, शेवटी ${Math.round(bars[bars.length - 1] * 100)}%`)}>
         {bars.map((b, i) => (
-          <span key={i} className="flex h-full flex-1 flex-col justify-end overflow-hidden rounded-sm bg-sky-400/70"><span className="block bg-amber-400" style={{ height: `${b * 100}%` }} /></span>
+          <span key={i} className="flex h-full flex-1 flex-col justify-end overflow-hidden rounded-sm bg-accent"><span className="block bg-[color-mix(in_srgb,var(--accent)_28%,var(--panel))]" style={{ height: `${b * 100}%` }} /></span>
         ))}
       </div>
       <h3 className="desk-h3">{t("What could you borrow?", "आप कितना लोन ले सकते हैं?", "तुम्हाला किती कर्ज मिळू शकेल?")}</h3>
@@ -283,14 +283,14 @@ export function LoanDesk() {
         <Slide label={t("Monthly take-home pay", "मासिक हाथ में वेतन", "हातात येणारा मासिक पगार")} value={income} text={rupees(income)} min={10000} max={500000} step={5000} onChange={setIncome} />
         <Slide label={t("Other EMIs each month", "अन्य मासिक EMI", "इतर मासिक EMI")} value={other} text={rupees(other)} min={0} max={200000} step={1000} onChange={setOther} />
       </div>
-      <p className={`mt-3 rounded-xl px-4 py-3 text-[15px] leading-snug ${can >= amount ? "bg-emerald-400/15 text-emerald-100" : "bg-amber-400/15 text-amber-100"}`} aria-live="polite">
+      <p className={`mt-3 rounded-xl px-4 py-3 text-[15px] leading-snug ${can >= amount ? "bg-good-soft text-good" : "bg-warn-soft text-warn"}`} aria-live="polite">
         {can >= amount
           ? t(`On this income a loan of up to about ${rupees(can)} fits.`, `इस आय पर लगभग ${rupees(can)} तक का लोन ठीक बैठता है।`, `या उत्पन्नावर सुमारे ${rupees(can)} पर्यंतचे कर्ज बसते.`)
           : can > 0
             ? t(`This income supports about ${rupees(can)}. Try a smaller loan or a longer time.`, `इस आय पर लगभग ${rupees(can)} का लोन हो सकता है। कम राशि या लंबी अवधि चुनें।`, `या उत्पन्नावर सुमारे ${rupees(can)} कर्ज बसते. कमी रक्कम किंवा जास्त मुदत निवडा.`)
             : t("The other EMIs already use half of this income.", "अन्य EMI में ही आधी आय चली जाती है।", "इतर EMI मध्येच निम्मे उत्पन्न जाते.")}
       </p>
-      <p className="mt-3 text-[13px] leading-relaxed text-slate-400">{t("Example rates only, not a bank offer. The estimate keeps all EMIs within half of your pay. A real bank also checks your credit score, age and papers.", "दरें केवल उदाहरण हैं, बैंक का प्रस्ताव नहीं। अनुमान में सभी EMI आपके वेतन के आधे तक रखी गई हैं। असली बैंक क्रेडिट स्कोर, उम्र और कागज़ात भी देखता है।", "दर फक्त उदाहरण आहेत, बँकेचा प्रस्ताव नाही. अंदाजात सर्व EMI पगाराच्या निम्म्यापर्यंत ठेवले आहेत. खरी बँक क्रेडिट स्कोअर, वय आणि कागदपत्रेही तपासते.")}</p>
+      <p className="mt-3 text-[13px] leading-relaxed text-ink-2">{t("Example rates only, not a bank offer. The estimate keeps all EMIs within half of your pay. A real bank also checks your credit score, age and papers.", "दरें केवल उदाहरण हैं, बैंक का प्रस्ताव नहीं। अनुमान में सभी EMI आपके वेतन के आधे तक रखी गई हैं। असली बैंक क्रेडिट स्कोर, उम्र और कागज़ात भी देखता है।", "दर फक्त उदाहरण आहेत, बँकेचा प्रस्ताव नाही. अंदाजात सर्व EMI पगाराच्या निम्म्यापर्यंत ठेवले आहेत. खरी बँक क्रेडिट स्कोअर, वय आणि कागदपत्रेही तपासते.")}</p>
     </>
   );
 }
@@ -301,16 +301,16 @@ export function Passbook({ acc }: { acc: Practice }) {
   const kinds = { savings: t("Savings", "बचत", "बचत"), current: t("Current", "चालू", "चालू"), student: t("Student", "विद्यार्थी", "विद्यार्थी") };
   return (
     <div className="paper passbook">
-      <div className="mb-3 flex items-center justify-between border-b-2 border-[#1c3f94] pb-2">
-        <span className="font-bold text-[#1c3f94]">{t("Practice passbook", "अभ्यास पासबुक", "सराव पासबुक")}</span>
-        <span className="text-xs text-slate-600">{t("Sample only", "केवल नमूना", "फक्त नमुना")}</span>
+      <div className="mb-3 flex items-center justify-between border-b-2 border-accent pb-2">
+        <span className="font-semibold text-link">{t("Practice passbook", "अभ्यास पासबुक", "सराव पासबुक")}</span>
+        <span className="text-xs text-ink-2">{t("Sample only", "केवल नमूना", "फक्त नमुना")}</span>
       </div>
       <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-slate-600">{t("Name", "नाम", "नाव")}</dt><dd className="font-semibold">{acc.name || "Practice User"}</dd>
-        <dt className="text-slate-600">{t("Account", "खाता", "खाते")}</dt><dd className="font-semibold">{acc.number}</dd>
-        <dt className="text-slate-600">{t("Type", "प्रकार", "प्रकार")}</dt><dd className="font-semibold">{kinds[acc.kind]}</dd>
-        {acc.nominee && (<><dt className="text-slate-600">{t("Nominee", "नामिती", "नॉमिनी")}</dt><dd className="font-semibold">{acc.nominee}</dd></>)}
-        <dt className="text-slate-600">{t("Balance", "शेष राशि", "शिल्लक")}</dt><dd className="font-semibold">{rupees(acc.balance)}</dd>
+        <dt className="text-ink-2">{t("Name", "नाम", "नाव")}</dt><dd className="font-semibold">{acc.name || "Practice User"}</dd>
+        <dt className="text-ink-2">{t("Account", "खाता", "खाते")}</dt><dd className="font-semibold">{acc.number}</dd>
+        <dt className="text-ink-2">{t("Type", "प्रकार", "प्रकार")}</dt><dd className="font-semibold">{kinds[acc.kind]}</dd>
+        {acc.nominee && (<><dt className="text-ink-2">{t("Nominee", "नामिती", "नॉमिनी")}</dt><dd className="font-semibold">{acc.nominee}</dd></>)}
+        <dt className="text-ink-2">{t("Balance", "शेष राशि", "शिल्लक")}</dt><dd className="font-semibold">{rupees(acc.balance)}</dd>
       </dl>
       <Entries txns={acc.txns.slice(0, 8)} />
     </div>
@@ -349,7 +349,7 @@ export function AccountDesk({ branch }: { branch: Branch }) {
             {([["savings", t("Savings", "बचत", "बचत"), t("For everyday money, earns interest", "रोज़ के खर्च के लिए, ब्याज मिलता है", "रोजच्या वापरासाठी, व्याज मिळते")], ["current", t("Current", "चालू", "चालू"), t("For business, many transactions", "व्यवसाय और अधिक लेनदेन के लिए", "व्यवसाय आणि जास्त व्यवहारांसाठी")], ["student", t("Student", "विद्यार्थी", "विद्यार्थी"), t("A first account for young people", "युवाओं का पहला खाता", "तरुणांचे पहिले खाते")]] as const).map(([id, a, b]) => (
               <label key={id} className={`desk-pick ${kind === id ? "is-on" : ""}`}>
                 <input type="radio" name="kind" checked={kind === id} onChange={() => setKind(id)} />
-                <span><span className="block font-semibold">{a}</span><span className="block text-[13px] text-slate-300">{b}</span></span>
+                <span><span className="block font-semibold">{a}</span><span className="block text-[13px] text-ink-2">{b}</span></span>
               </label>
             ))}
           </div>
@@ -368,7 +368,7 @@ export function AccountDesk({ branch }: { branch: Branch }) {
             ))}
           </div>
           {checked && !right && (
-            <p role="alert" className="mt-3 rounded-xl bg-amber-400/15 px-4 py-3 text-[15px] text-amber-100">
+            <p role="alert" className="mt-3 rounded-xl bg-warn-soft px-4 py-3 text-[15px] text-warn">
               {papers.includes("pin") || papers.includes("otp")
                 ? t("Never give a PIN or OTP to anyone, not even at a bank desk.", "PIN या OTP किसी को न दें, बैंक डेस्क पर भी नहीं।", "PIN किंवा OTP कोणालाही देऊ नका, बँक डेस्कवरही नाही.")
                 : t("One of the needed papers is missing.", "एक ज़रूरी कागज़ छूट गया है।", "एक आवश्यक कागद राहिला आहे.")}
@@ -493,7 +493,7 @@ export function Atm({ branch, onDone }: { branch: Branch; onDone?: (r: AtmResult
               <input aria-label={t("Other amount", "अन्य राशि", "इतर रक्कम")} inputMode="numeric" autoComplete="off" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder={t("Other amount", "अन्य राशि", "इतर रक्कम")} className="desk-field !mt-0" />
               <button className="btn btn-go" disabled={!custom}>OK</button>
             </form>
-            {error && <p role="alert" className="mt-2 text-[15px] font-semibold text-amber-200">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-[15px] font-semibold text-ink">{error}</p>}
             <button className="btn mt-2 w-full" onClick={() => go("menu")}>{t("Back", "वापस", "मागे")}</button>
           </>
         )}
@@ -522,7 +522,7 @@ export function Atm({ branch, onDone }: { branch: Branch; onDone?: (r: AtmResult
         {at === "balance" && (
           <>
             <p className="atm-text">{t("Your balance", "आपकी शेष राशि", "तुमची शिल्लक")}</p>
-            <p className="text-4xl font-black tabular-nums">{rupees(acc.balance)}</p>
+            <p className="text-4xl font-semibold tabular-nums">{rupees(acc.balance)}</p>
             <button className="btn mt-4 w-full" onClick={() => go("menu")}>{t("Back", "वापस", "मागे")}</button>
           </>
         )}
@@ -564,11 +564,11 @@ export function Cdm({ branch }: { branch: Branch }) {
       <p className="desk-lead">{t("Put your practice notes in the tray. The machine counts them and adds the money at once.", "अभ्यास के नोट ट्रे में रखें। मशीन गिनकर तुरंत पैसे जोड़ देती है।", "सरावाच्या नोटा ट्रेमध्ये ठेवा. मशीन मोजून लगेच रक्कम जमा करते.")}</p>
       <div className="space-y-2.5">
         {[500, 200, 100].map((n) => (
-          <div key={n} className="flex items-center gap-3 rounded-2xl bg-white/[0.07] p-3">
+          <div key={n} className="flex items-center gap-3 rounded-2xl bg-fill p-3">
             <span className={`note note-${n}`}>₹{n}</span>
             <span className="flex-1" />
             <button className="desk-round" aria-label={t(`One ₹${n} note less`, `₹${n} का एक नोट कम`, `₹${n} ची एक नोट कमी`)} disabled={!count[n]} onClick={() => { branch.beep("key"); setCount((c) => ({ ...c, [n]: c[n] - 1 })); }}>−</button>
-            <span className="w-7 text-center text-lg font-bold tabular-nums">{count[n]}</span>
+            <span className="w-7 text-center text-lg font-semibold tabular-nums">{count[n]}</span>
             <button className="desk-round" aria-label={t(`One ₹${n} note more`, `₹${n} का एक नोट ज़्यादा`, `₹${n} ची एक नोट जास्त`)} disabled={count[n] >= 50} onClick={() => { branch.beep("key"); setCount((c) => ({ ...c, [n]: c[n] + 1 })); }}>+</button>
           </div>
         ))}
@@ -591,12 +591,12 @@ export function Kiosk({ branch }: { branch: Branch }) {
     return (
       <>
         <div className="paper cheque">
-          <div className="flex justify-between text-xs"><span className="font-bold">{t("Sample cheque", "नमूना चेक", "नमुना चेक")}</span><span className="tabular-nums">D D M M Y Y Y Y</span></div>
-          <p className="mt-3 border-b border-slate-400 pb-0.5 text-sm">{t("Pay", "भुगतान करें", "अदा करा")} <b>Ravi Kumar</b></p>
-          <p className="mt-2 border-b border-slate-400 pb-0.5 text-sm">{t("Rupees", "रुपये", "रुपये")} <b>{inWords(2500)} only</b></p>
-          <div className="mt-3 flex items-end justify-between"><span className="text-xs">{acc.number}</span><span className="rounded border border-slate-500 px-2 py-0.5 font-bold">₹2,500</span></div>
+          <div className="flex justify-between text-xs"><span className="font-semibold">{t("Sample cheque", "नमूना चेक", "नमुना चेक")}</span><span className="tabular-nums">D D M M Y Y Y Y</span></div>
+          <p className="mt-3 border-b border-line pb-0.5 text-sm">{t("Pay", "भुगतान करें", "अदा करा")} <b>Ravi Kumar</b></p>
+          <p className="mt-2 border-b border-line pb-0.5 text-sm">{t("Rupees", "रुपये", "रुपये")} <b>{inWords(2500)} only</b></p>
+          <div className="mt-3 flex items-end justify-between"><span className="text-xs">{acc.number}</span><span className="rounded border border-ink-2 px-2 py-0.5 font-semibold">₹2,500</span></div>
         </div>
-        <ul className="mt-4 list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-slate-200">
+        <ul className="mt-4 list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-ink">
           <li>{t("Draw two lines in the top corner so it can only be paid into an account.", "ऊपर कोने में दो रेखाएँ खींचें, ताकि पैसा केवल खाते में जाए।", "वरच्या कोपऱ्यात दोन रेषा काढा, म्हणजे पैसे फक्त खात्यात जातात.")}</li>
           <li>{t("Leave no gap before or after the amount.", "राशि के आगे-पीछे खाली जगह न छोड़ें।", "रकमेच्या आधी किंवा नंतर मोकळी जागा सोडू नका.")}</li>
           <li>{t("Never sign a blank cheque.", "खाली चेक पर कभी हस्ताक्षर न करें।", "कोऱ्या चेकवर कधीही सही करू नका.")}</li>
@@ -606,8 +606,8 @@ export function Kiosk({ branch }: { branch: Branch }) {
     );
   return (
     <>
-      <div className="mb-3 rounded-2xl bg-black/30 p-4"><p className="text-sm text-slate-300">{t("Practice balance", "अभ्यास बैलेंस", "सराव शिल्लक")}</p><p className="text-3xl font-black tabular-nums">{rupees(acc.balance)}</p></div>
-      <div className="space-y-2.5">
+      <div className="mb-3 rounded-2xl bg-fill p-4"><p className="text-sm text-ink-2">{t("Practice balance", "अभ्यास बैलेंस", "सराव शिल्लक")}</p><p className="text-3xl font-semibold tabular-nums">{rupees(acc.balance)}</p></div>
+      <div className="-mx-2 space-y-0.5">
         <Choice icon="id" title={t("Print the passbook", "पासबुक प्रिंट करें", "पासबुक प्रिंट करा")} note={t("Every entry so far", "अब तक की सभी एंट्री", "आतापर्यंतच्या सर्व नोंदी")} onClick={() => { branch.beep("ok"); setAt("passbook"); }} />
         <Choice icon="ticket" title={t("How to write a cheque", "चेक कैसे लिखें", "चेक कसा लिहावा")} note={t("A sample with safety tips", "सुरक्षा सुझावों के साथ नमूना", "सुरक्षा सूचनांसह नमुना")} onClick={() => { branch.beep("key"); setAt("cheque"); }} />
         <Choice icon="cash" title={t("Use the ATM", "ATM का उपयोग करें", "ATM वापरा")} note={t("Withdraw or check the balance", "नकद निकालें या बैलेंस देखें", "रोख काढा किंवा शिल्लक पाहा")} onClick={() => branch.open("atm")} />

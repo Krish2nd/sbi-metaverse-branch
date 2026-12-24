@@ -7,7 +7,7 @@ import type { Desk } from "./riya";
 import { DeskSheet, type Branch } from "./ui";
 
 export const DESKS: Record<Desk, { title: Line; icon: IconName; button: Line; place?: string }> = {
-  hub: { title: ["Practice banking", "बैंकिंग का अभ्यास", "बँकिंगचा सराव"], icon: "flag", button: ["Practice banking", "बैंकिंग का अभ्यास करें", "बँकिंगचा सराव करा"] },
+  hub: { title: ["Practice banking", "बैंकिंग का अभ्यास", "बँकिंगचा सराव"], icon: "practice", button: ["Practice banking", "बैंकिंग का अभ्यास करें", "बँकिंगचा सराव करा"] },
   teller: { title: ["Counter visit", "काउंटर पर काम", "काउंटरवरील काम"], icon: "ticket", button: ["Visit a counter", "काउंटर पर जाएँ", "काउंटरवर जा"] },
   loan: { title: ["Loan calculator", "लोन कैलकुलेटर", "कर्ज कॅल्क्युलेटर"], icon: "percent", button: ["Open the loan calculator", "लोन कैलकुलेटर खोलें", "कर्ज कॅल्क्युलेटर उघडा"], place: "loan" },
   account: { title: ["Account opening", "खाता खोलना", "खाते उघडणे"], icon: "id", button: ["Fill in a practice form", "अभ्यास फ़ॉर्म भरें", "सराव फॉर्म भरा"], place: "acc_open" },
