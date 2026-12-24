@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { buildGreenery } from "./greenery";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { Placer, placeCollider } from "./props";
 import { drop } from "./horizon";
@@ -17,6 +18,8 @@ export interface CitySystem {
   loadModels: () => Promise<boolean>;
   setLeafShadows: (on: boolean) => void;
   setSkyLight(env: THREE.Texture | null, sky: number): void;
+  /** Share of the grass tufts to draw, 0 to 1. */
+  setTufts: (share: number) => void;
   dispose: () => void;
 }
 
@@ -240,10 +243,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
   ];
   for (const [tx, tz, s] of treeSpots) tree(tx, tz, s);
 
-  // Hedges along garden borders (grounded on soil)
-  for (const gr of gardens) {
-    b.box(m.hedge, gr.x1 - gr.x0 - 0.8, 0.55, 0.5, (gr.x0 + gr.x1) / 2, GY + 0.33, gr.z0 + 0.65, { group: G });
-  }
+  // Hedges along garden borders, and grass on the lawns
+  const greenery = buildGreenery(b, mats, GY, gardens, treeSpots);
+  group.add(greenery.group);
 
   // Garden benches on plaza (grounded GY, away from walking lanes)
   const bench = (bx: number, bz: number, rotY: number) => {
@@ -621,7 +623,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
 
   return {
     group,
+    setTufts: greenery.setTufts,
     update: (dt: number, t: number, _playerPos: THREE.Vector3) => {
+      greenery.update(t);
       cycleTime = (cycleTime + dt) % 22;
       pedGo = cycleTime >= 12.5 && cycleTime < 20;
       vehGo = cycleTime < 9;
@@ -661,7 +665,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
     signalPhase: () => phase,
     loadModels,
     setLeafShadows: (on: boolean) => street.setLeafShadows(on),
-    dispose: () => street.dispose(),
+    dispose: () => {
+      street.dispose();
+      greenery.dispose();
+    },
     setSkyLight: (env: THREE.Texture | null, sky: number) => street.setSkyLight(env, sky),
     nightState: (day: boolean) => {
       street.setDay(day);

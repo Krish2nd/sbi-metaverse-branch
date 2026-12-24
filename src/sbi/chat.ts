@@ -14,6 +14,8 @@ export interface ChatMessage {
   actionHotspot?: string;
   /** A practice activity that goes with the answer. */
   desk?: string;
+  /** Written by an AI model instead of taken from the prepared answers. */
+  ai?: boolean;
 }
 
 export interface ChatThread {
@@ -155,6 +157,7 @@ function parseThread(raw: unknown): ChatThread | null {
       text: m.text,
       ...(typeof m.actionHotspot === "string" ? { actionHotspot: m.actionHotspot } : {}),
       ...(typeof m.desk === "string" ? { desk: m.desk } : {}),
+      ...(m.ai === true ? { ai: true } : {}),
     }));
   if (messages.length === 0) messages.push({ from: "guide", text: GREETING });
   return {

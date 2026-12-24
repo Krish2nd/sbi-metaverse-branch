@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { buildMaterials, drawSbiLogo, makeCanvas, toTex, type MaterialLib } from "./materials";
 import { SpatialHash, overlapsAt } from "./physics";
+import { buildFacade, type Facade } from "./facade";
 import { buildCity, GY, type CitySystem } from "./city";
 import { ElevatorBank } from "./elevators";
 import { NavSystem } from "./nav";
@@ -82,6 +83,7 @@ export interface World {
   lastToken: number;
   myToken: number | null;
   horizon: Horizon;
+  facade: Facade;
   /** Sets the sky, sun and lamps. Returns the haze the scene fog should use. */
   setSky: (time: SkyTime, rain: boolean) => HorizonLook;
   isDay: () => boolean;
@@ -502,15 +504,8 @@ export function buildWorld(events: BranchEvents): World {
   wallRunZ(20.0, BZ0, BZ1, 0, gfTop, 0.4, [{ at: -11.2, w: 1.2, h: 2.2 }], m.wall, "GF");
   wallRunZ(20.0, BZ0, BZ1, 5.1, 8.95, 0.4, [], m.wall, "FF");
 
-  for (let wx = -16; wx <= 16; wx += 4) {
-    boxSolid(m.glassDark, wx - 1.1, wx + 1.1, 1.4, 3.4, -14.26, -14.2, "GF", "win", false, false);
-    boxSolid(m.glassDark, wx - 1.1, wx + 1.1, 6.25, 8.15, -14.26, -14.2, "FF", "win", false, false);
-    boxSolid(m.glassDark, wx - 1.1, wx + 1.1, 6.25, 8.15, 12.2, 12.26, "FF", "win", false, false);
-  }
-  for (let wz = -10.5; wz <= 8.5; wz += 3.8) {
-    boxSolid(m.glassDark, -20.26, -20.2, 6.25, 8.15, wz - 0.85, wz + 0.85, "FF", "win", false, false);
-    boxSolid(m.glassDark, 20.2, 20.26, 6.25, 8.15, wz - 0.85, wz + 0.85, "FF", "win", false, false);
-  }
+  const facade = buildFacade(b, mats, GY);
+  root.add(facade.group);
   const wrapBand = (y0: number, h: number, mat: THREE.Material) => {
     boxSolid(mat, -20.42, 20.42, y0, y0 + h, 12.2, 12.42, "FF", "band", false, false);
     boxSolid(mat, -20.42, 20.42, y0, y0 + h, -14.42, -14.2, "FF", "band", false, false);
@@ -528,8 +523,8 @@ export function buildWorld(events: BranchEvents): World {
     b.cyl(m.steelDark, 0.38, 0.38, 0.12, cx, 0.06, 13.35, { group: "EXT" });
   }
   for (const lx of [-4.5, 0, 4.5]) b.box(m.lightPanel, 1.3, 0.03, 0.45, lx, 5.385, 14.2, { group: "EXT", shadow: false });
-  flushSign(15, 2.0, mats.sign("STATE BANK OF INDIA", "The Banker to Every Indian  •  Digital Flagship Branch", { logo: true, fs: 0.92 }), 0, 7.35, 12.2, 0, 1, "EXT");
-  flushSign(6.4, 0.95, mats.sign("24 × 7 ATM", "Cash Deposit • Cheque Drop", { logo: true, fs: 0.8 }), 16, 3.6, 12.2, 0, 1, "EXT");
+  flushSign(15, 2.0, mats.sign("STATE BANK OF INDIA", "The Banker to Every Indian  •  Digital Flagship Branch", { logo: true, fs: 0.92 }), 0, 7.35, 12.33, 0, 1, "EXT");
+  flushSign(6.4, 0.95, mats.sign("24 × 7 ATM", "Cash Deposit • Cheque Drop", { logo: true, fs: 0.8 }), 16, 3.6, 12.24, 0, 1, "EXT");
 
   boxSolid(m.marble, -7.5, 7.5, GY, 0, 12.2, 14.2, "GF", "porch");
   boxSolid(m.granite, -7.5, -2.4, GY, -0.3, 14.9, 15.25, "GF", "step");
@@ -1302,7 +1297,7 @@ export function buildWorld(events: BranchEvents): World {
   // ---------------- Day/Night & ambient lighting ----------------
   let fullLightsOn = true;
   const INTERIOR = 0.72;
-  const OUTDOOR = ["asphalt", "paver", "grass", "hedge", "curb", "concrete", "facade0", "facade1", "facade2", "facade3", "facade4", "facade5"];
+  const OUTDOOR = ["asphalt", "paver", "grass", "hedgeLeaf", "tuft", "curb", "concrete", "facade0", "facade1", "facade2", "facade3", "facade4", "facade5", "extStone", "extPanel", "extPlinth", "extFrame", "extTrim"];
   let sky: SkyTime = "day";
   let raining = false;
   function setSky(time: SkyTime, rain: boolean): HorizonLook {
@@ -1318,9 +1313,10 @@ export function buildWorld(events: BranchEvents): World {
     sun.color.setHex(sunC);
     hemi.intensity = rain && time !== "night" ? 0.95 : hemiI;
     hemi.color.setHex(rain ? 0xb9c4cc : hemiC);
-    for (const s of nightSpots) s.intensity = time === "night" ? 620 : time === "sunset" ? 260 : 0;
+    for (const s of nightSpots) s.intensity = time === "night" ? 240 : time === "sunset" ? 120 : 0;
     porchLight.intensity = time === "night" ? 45 : lamps ? 22 : 0;
     city.nightState(!lamps);
+    facade.set(time, rain);
     // Wet paving is darker and picks up reflections.
     for (const [name, dry] of [["asphalt", 0.94], ["paver", 0.85]] as const) {
       const mat = mats.mats[name] as THREE.MeshStandardMaterial;
@@ -1469,6 +1465,7 @@ export function buildWorld(events: BranchEvents): World {
       return myToken;
     },
     horizon,
+    facade,
     setSky,
     isDay: () => day,
     setInteriorLightsFull,

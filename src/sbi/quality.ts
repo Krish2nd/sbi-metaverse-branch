@@ -4,6 +4,8 @@ export interface QualityCallbacks {
   onPixelRatio: (pr: number) => void;
   onShadows: (enabled: boolean, mapSize: number) => void;
   onInteriorLights: (full: boolean) => void;
+  /** Grass, and the finishing touches on the picture. */
+  onDetail: (tier: QualityTier) => void;
 }
 
 /** Adaptive benchmark and dynamic resolution / graphics complexity governor. */
@@ -39,6 +41,7 @@ export class QualityManager {
 
   applyTier(tier: QualityTier): void {
     this.tier = tier;
+    this.cb.onDetail(tier);
     // Shadow maps are re-rendered every frame for every caster, and this scene
     // has hundreds of them, so the map size is the single biggest lever on
     // frame cost. These values trade a little contact-shadow sharpness for a

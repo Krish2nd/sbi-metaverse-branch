@@ -9,6 +9,8 @@ export interface Reply {
   lang: Lang;
   hotspotId?: string;
   desk?: Desk;
+  /** Checked wording or a sum that no AI answer may replace. */
+  fixed?: boolean;
 }
 
 interface Intent {
@@ -18,6 +20,7 @@ interface Intent {
   desk?: Desk;
   /** Also used for English. Without it, the guide's own English answer is kept. */
   english?: boolean;
+  fixed?: boolean;
 }
 
 /**
@@ -35,6 +38,7 @@ const INTENTS: Intent[] = [
     hotspotId: "cservice",
     desk: "call",
     english: true,
+    fixed: true,
   },
   {
     test: /((lost|lose|stolen|block|missing|gum|kho|chori|haravl).*(card|kard))|((card|kard).*(lost|stolen|block|missing|gum|kho|chori|haravl))|(कार्ड.*(खो|गुम|चोरी|ब्लॉक|हरव|बंद))|((खो|गुम|चोरी|ब्लॉक|हरव).*कार्ड)/i,
@@ -46,6 +50,7 @@ const INTENTS: Intent[] = [
     hotspotId: "cservice",
     desk: "card",
     english: true,
+    fixed: true,
   },
   {
     test: /mission|learn|practi[cs]e|quiz|certificate|seekh|sikh|shik|सीख|अभ्यास|शिक|सराव|प्रमाणपत्र/i,
@@ -56,6 +61,7 @@ const INTENTS: Intent[] = [
     ],
     desk: "hub",
     english: true,
+    fixed: true,
   },
   {
     test: /(my|practice).*balance|balance.*(my|check|kitna|kiti)|बैलेंस|बैलंस|शेष|शिल्लक|kitna paisa|कितना पैसा|किती पैसे/i,
@@ -63,6 +69,7 @@ const INTENTS: Intent[] = [
     hotspotId: "atm1",
     desk: "atm",
     english: true,
+    fixed: true,
   },
   {
     test: /kyc|aadhaar|aadhar|address|केवाईसी|केवायसी|आधार|पता बदल|पत्ता|mobile number|मोबाइल नंबर|मोबाईल नंबर/i,
@@ -83,6 +90,7 @@ const INTENTS: Intent[] = [
     ],
     hotspotId: "atm1",
     english: true,
+    fixed: true,
   },
   {
     test: /statement|passbook|transaction history|पासबुक|स्टेटमेंट|विवरण|लेनदेन|व्यवहार/i,
@@ -256,6 +264,7 @@ function workOutEmi(q: string, lang: Lang): Reply | null {
   const total = rupees(each * months - loan);
   return {
     lang,
+    fixed: true,
     hotspotId: "loan",
     desk: "loan",
     text: say(lang, [
@@ -307,7 +316,7 @@ export function riya(question: string, preferred: Lang): Reply | null {
       `तुमच्या सराव खात्यात ${rupees(p.balance)} आहेत. मला फक्त हे सराव खाते दिसते. खरी शिल्लक पाहण्यासाठी ATM, YONO किंवा नेट बँकिंग वापरा.`,
     ]);
   }
-  return { text, lang, hotspotId: hit.hotspotId, desk: hit.desk };
+  return { text, lang, hotspotId: hit.hotspotId, desk: hit.desk, fixed: hit.fixed };
 }
 
 /** For English questions the branch guide answered: the activity that goes with the subject. */

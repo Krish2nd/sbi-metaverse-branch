@@ -196,6 +196,7 @@ export class AvatarLibrary {
   private readonly shadowGeometry = new THREE.PlaneGeometry(0.9, 0.84).rotateX(-Math.PI / 2);
   private readonly shadowMaterial = contactMaterial();
   private inFlight?: Promise<number>;
+  private batch = new Set<Avatar>();
 
   create(opts: AvatarOptions, seed: number): Avatar {
     const avatar = new Avatar(opts, seed);
@@ -203,8 +204,17 @@ export class AvatarLibrary {
     return avatar;
   }
 
+  /** Takes one character away. Its shared model stays loaded for the others. */
+  remove(avatar: Avatar): void {
+    const i = this.actors.indexOf(avatar);
+    if (i >= 0) this.actors.splice(i, 1);
+    avatar.dispose();
+  }
+
   load(): Promise<number> {
     if (!this.inFlight) this.inFlight = this.loadMissing().finally(() => { this.inFlight = undefined; });
+    // Someone who arrives while others load gets a turn of their own afterwards.
+    else if (this.actors.some((a) => !a.ready && !this.batch.has(a))) return this.inFlight.then(() => this.load());
     return this.inFlight;
   }
 
@@ -222,6 +232,7 @@ export class AvatarLibrary {
   }
 
   private async loadMissing(): Promise<number> {
+    this.batch = new Set(this.actors);
     const byFile = new Map<string, Avatar[]>();
     for (const actor of this.actors) {
       if (actor.ready) continue;
@@ -249,6 +260,7 @@ export class AvatarLibrary {
           const clips = await this.clips(gender);
           if (this.abort.signal.aborted) return;
           for (const actor of actors) {
+            if (!this.actors.includes(actor)) continue; // left while loading
             const shadow = actor.opts.seat ? null : new THREE.Mesh(this.shadowGeometry, this.shadowMaterial);
             if (shadow) shadow.position.y = 0.015;
             const rig = template.clone();

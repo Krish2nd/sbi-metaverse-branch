@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { build } from "esbuild";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -35,9 +36,31 @@ function serviceWorker(): Plugin {
   };
 }
 
+// The on-device model runs in a worker of its own, fetched only by visitors who switch it on.
+function modelWorker(): Plugin {
+  return {
+    name: "model-worker",
+    apply: "build",
+    async generateBundle() {
+      const out = await build({
+        entryPoints: [path.join(__dirname, "src/ai/riya-worker.ts")],
+        bundle: true,
+        minify: true,
+        format: "esm",
+        platform: "browser",
+        target: "es2022",
+        write: false,
+        external: ["url", "module", "path", "fs", "ws", "perf_hooks", "crypto"],
+        legalComments: "none",
+      });
+      this.emitFile({ type: "asset", fileName: "ai/riya-worker.js", source: out.outputFiles[0].contents });
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), viteSingleFile(), serviceWorker()],
+  plugins: [react(), tailwindcss(), viteSingleFile(), modelWorker(), serviceWorker()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

@@ -92,6 +92,7 @@ interface MenuProps {
   onSound: () => void;
   simple: boolean;
   onPractice: () => void;
+  onTogether: () => void;
   onTour: () => void;
   onScreen: () => void;
   onLift: () => void;
@@ -135,6 +136,7 @@ export function MobileMenu(p: MenuProps) {
       </div>
 
       <div className="mb-3 grid grid-cols-2 gap-2">
+        <Tile icon="users" label="Visit together" note="Invite friends" onClick={p.onTogether} />
         <Tile icon="flag" label="Guided tour" note="Both floors" onClick={p.onTour} />
         <Tile icon="screen" label="Help screen" note="Ask a question" onClick={p.onScreen} />
         <Tile icon="lift" label="Lifts" note="Call or ride" onClick={p.onLift} />

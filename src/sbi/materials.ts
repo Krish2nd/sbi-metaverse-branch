@@ -4,11 +4,12 @@ export const SBI_BLUE = "#0a3d91";
 export const SBI_DEEP = "#062a68";
 export const SBI_GOLD = "#f2b632";
 
-export function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+/** `read` keeps the canvas in ordinary memory, which makes reading its pixels back many times faster. */
+export function makeCanvas(w: number, h: number, read = false): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  const ctx = c.getContext("2d");
+  const ctx = c.getContext("2d", { willReadFrequently: read });
   if (!ctx) throw new Error("Canvas 2D context unavailable");
   return [c, ctx];
 }
@@ -59,9 +60,9 @@ function noiseOverlay(ctx: CanvasRenderingContext2D, w: number, h: number, amoun
   const d = id.data;
   for (let i = 0; i < d.length; i += 4) {
     const n = (r() - 0.5) * amount;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    d[i] += n; // the array itself keeps values within 0 to 255
+    d[i + 1] += n;
+    d[i + 2] += n;
   }
   ctx.putImageData(id, 0, 0);
 }
@@ -106,7 +107,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Porcelain vitrified floor tile (600x600mm per tile, 4 per texture repeat => 2.4m repeat) ---
   {
-    const [c, ctx] = makeCanvas(1024, 1024);
+    const [c, ctx] = makeCanvas(1024, 1024, true);
     const r = rng(7);
     const colors = ["#e9e5dc", "#e5e0d5", "#ebe7df", "#e2ddd2"];
     for (let i = 0; i < 4; i++)
@@ -147,7 +148,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Exterior granite pavers ---
   {
-    const [c, ctx] = makeCanvas(512, 512);
+    const [c, ctx] = makeCanvas(512, 512, true);
     const r = rng(21);
     for (let row = 0; row < 8; row++) {
       for (let col = -1; col < 5; col++) {
@@ -163,7 +164,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Tactile yellow paving ---
   {
-    const [c, ctx] = makeCanvas(256, 256);
+    const [c, ctx] = makeCanvas(256, 256, true);
     ctx.fillStyle = "#d8a728";
     ctx.fillRect(0, 0, 256, 256);
     ctx.fillStyle = "#ecc248";
@@ -179,23 +180,33 @@ export function buildMaterials(): MaterialLib {
 
   // --- Marble (Carrara) ---
   {
-    const [c, ctx] = makeCanvas(1024, 1024);
+    const [c, ctx] = makeCanvas(1024, 1024, true);
     ctx.fillStyle = "#efece5";
     ctx.fillRect(0, 0, 1024, 1024);
     const r = rng(99);
-    for (let i = 0; i < 42; i++) {
-      ctx.strokeStyle = `rgba(${110 + r() * 40 | 0},${115 + r() * 40 | 0},${122 + r() * 40 | 0},${0.06 + r() * 0.15})`;
-      ctx.lineWidth = 1 + r() * 4;
-      ctx.beginPath();
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (let i = 0; i < 26; i++) {
+      const k = r();
       let x = r() * 1024;
       let y = r() * 1024;
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 6; s++) {
-        x += (r() - 0.4) * 260;
-        y += (r() - 0.5) * 200;
-        ctx.lineTo(x, y);
+      const heading = 0.5 + r() * 0.5;
+      const path = new Path2D();
+      path.moveTo(x, y);
+      for (let s = 0; s < 7; s++) {
+        const len = 50 + r() * 90;
+        const a = heading + (r() - 0.5) * 1.3;
+        const mx = x + Math.cos(a - 0.3) * len * 0.5;
+        const my = y + Math.sin(a + 0.3) * len * 0.5;
+        x += Math.cos(a) * len;
+        y += Math.sin(a) * len;
+        path.quadraticCurveTo(mx, my, x, y);
       }
-      ctx.stroke();
+      // A wide faint halo with a fine line in it reads as a vein inside the stone
+      for (const [w, o] of [[22 + k * 26, 0.018], [9 + k * 8, 0.03], [1.2 + k * 1.6, 0.13]]) {
+        ctx.strokeStyle = `rgba(${118 + k * 24 | 0},${122 + k * 22 | 0},${130 + k * 18 | 0},${o})`;
+        ctx.lineWidth = w;
+        ctx.stroke(path);
+      }
     }
     noiseOverlay(ctx, 1024, 1024, 5, 12);
     std("marble", { map: track(toTex(c)), roughness: 0.18, metalness: 0.02, envMapIntensity: 1.0, uvScale: 1 / 2.0 });
@@ -237,7 +248,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Blue loop-pile carpet ---
   {
-    const [c, ctx] = makeCanvas(512, 512);
+    const [c, ctx] = makeCanvas(512, 512, true);
     ctx.fillStyle = "#1b3a6b";
     ctx.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 512; i += 64)
@@ -251,7 +262,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Acoustic ceiling tile ---
   {
-    const [c, ctx] = makeCanvas(512, 512);
+    const [c, ctx] = makeCanvas(512, 512, true);
     ctx.fillStyle = "#f2f1ee";
     ctx.fillRect(0, 0, 512, 512);
     noiseOverlay(ctx, 512, 512, 12, 61);
@@ -263,7 +274,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Concrete (precast architectural) ---
   {
-    const [c, ctx] = makeCanvas(512, 512);
+    const [c, ctx] = makeCanvas(512, 512, true);
     ctx.fillStyle = "#d3cfc7";
     ctx.fillRect(0, 0, 512, 512);
     noiseOverlay(ctx, 512, 512, 18, 91);
@@ -273,7 +284,7 @@ export function buildMaterials(): MaterialLib {
 
   // --- Wall plaster ---
   {
-    const [c, ctx] = makeCanvas(256, 256);
+    const [c, ctx] = makeCanvas(256, 256, true);
     ctx.fillStyle = "#efece6";
     ctx.fillRect(0, 0, 256, 256);
     noiseOverlay(ctx, 256, 256, 7, 14);
@@ -311,7 +322,6 @@ export function buildMaterials(): MaterialLib {
   std("leatherTan", { color: 0x7a4f2b, roughness: 0.5 });
   std("redPaint", { color: 0xc81e1e, roughness: 0.32, metalness: 0.3 });
   std("greenPaint", { color: 0x1f6e3a, roughness: 0.7 });
-  std("hedge", { color: 0x2f5d2e, roughness: 1 });
   std("trunk", { color: 0x5b4632, roughness: 1 });
   std("soil", { color: 0x3b2d20, roughness: 1 });
   std("yellowPaint", { color: 0xe6b419, roughness: 0.5 });
@@ -322,17 +332,17 @@ export function buildMaterials(): MaterialLib {
   // --- Grass & Asphalt ---
   {
     const [c, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = "#4d7a3a";
+    ctx.fillStyle = "#4a6a34";
     ctx.fillRect(0, 0, 512, 512);
     const r = rng(55);
     for (let i = 0; i < 9000; i++) {
-      ctx.fillStyle = `rgba(${45 + r() * 45 | 0},${95 + r() * 55 | 0},${32 + r() * 25 | 0},0.6)`;
+      ctx.fillStyle = `rgba(${48 + r() * 46 | 0},${78 + r() * 50 | 0},${30 + r() * 26 | 0},0.6)`;
       ctx.fillRect(r() * 512, r() * 512, 2, 3);
     }
     std("grass", { map: track(toTex(c)), roughness: 1, uvScale: 1 / 4 });
   }
   {
-    const [c, ctx] = makeCanvas(512, 512);
+    const [c, ctx] = makeCanvas(512, 512, true);
     ctx.fillStyle = "#37393d";
     ctx.fillRect(0, 0, 512, 512);
     noiseOverlay(ctx, 512, 512, 34, 71);

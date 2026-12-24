@@ -13,13 +13,19 @@ or localhost) and a compatible headset/browser.
 - Practise banking with pretend money: withdraw at a counter or ATM, deposit cash, open
   an account, update a passbook and work out a loan EMI.
 - Play three safety missions and earn a practice certificate.
-- Ask Riya in English, Hindi or Marathi. Her answers are matched on the device; there is
-  no server and nothing typed leaves the browser. Voice input uses the browser's own
-  speech service.
+- Ask Riya in English, Hindi or Marathi. By default her answers are matched on the device
+  and nothing typed is sent anywhere. Voice input uses the browser's own speech service.
+- Give Riya a real AI model, with no server of ours: either your own free Google AI key,
+  kept in your browser, or Qwen3.5 2B running on your computer's graphics card. Questions
+  about fraud, lost cards, PINs and EMI always get the prepared answer.
+- Visit with up to five friends by sharing a link: see each other walk, chat and wave.
+  Browsers connect directly; public relays only introduce them. Some office and mobile
+  networks block this.
 - Turn on larger text, captions or simple mode in Help.
 
 Practice code is in `src/bank/`, scenery in `src/sbi/horizon.ts`, indoor light in
-`src/sbi/rooms.ts`.
+`src/sbi/rooms.ts`, outer walls in `src/sbi/facade.ts`, picture finishing in
+`src/sbi/effects.ts`, AI in `src/ai/`, shared visits in `src/together/`.
 
 ## Character Assets
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -34,7 +34,13 @@ import {
   setActiveThread,
   type ChatState,
 } from "./sbi/chat";
+import AiPanel from "./ai/AiPanel";
+import { aiReady, aiStore, AiError, askAi, device } from "./ai/brain";
+import VisitPanel from "./together/VisitPanel";
+import { readCode } from "./together/protocol";
+import { SharedVisit } from "./together/visit";
 import { AvatarLibrary } from "./sbi/avatar";
+import { Effects } from "./sbi/effects";
 import { GY } from "./sbi/city";
 import type { SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
@@ -56,6 +62,7 @@ interface Msg {
   from: "you" | "guide";
   text: string;
   actionHotspot?: string;
+  ai?: boolean;
 }
 
 interface SRInstance {
@@ -173,6 +180,14 @@ export default function App() {
   const [screenAnswer, setScreenAnswer] = useState<{ question: string; text: string } | null>(null);
   const chatLogRef = useRef<HTMLDivElement>(null);
   const askInputRef = useRef<HTMLInputElement>(null);
+  /** The side sheets that are not banking activities. */
+  const [extra, setExtra] = useState<"visit" | "ai" | null>(null);
+  const [invited, setInvited] = useState<string | null>(() => (/visit=/i.test(location.hash) ? readCode(location.hash) : null));
+  const [visit, setVisit] = useState<SharedVisit | null>(null);
+  /** An AI answer being written, and the conversation it belongs to. */
+  const [draft, setDraft] = useState<{ thread: string; text: string } | null>(null);
+  const extraRef = useRef(extra);
+  extraRef.current = extra;
   const setDocked = (on: boolean) => {
     if (dockedRef.current === on) return;
     dockedRef.current = on;
@@ -247,20 +262,40 @@ export default function App() {
     // a reply that arrives after you switch chats still lands in its own thread.
     const threadId = chatRef.current.active;
     setChat((prev) => applyTitle(addMessage(prev, { from: "you", text }, threadId), threadId, text));
-    setTimeout(() => {
+    const history = chatRef.current.threads.find((t) => t.id === threadId)?.messages.slice(1) ?? [];
+    setTimeout(async () => {
       if (G.current !== g) return;
       const topic = contextOf(chatRef.current, threadId);
       g.guide.setContextTopic(topic);
       const own = riya(text, langStore.get());
-      const res = own ?? { ...g.guide.answer(text, g.player.pos), desk: deskFor(text), lang: "en" as const };
+      const res = own ?? { ...g.guide.answer(text, g.player.pos), desk: deskFor(text), lang: "en" as const, fixed: false };
       const nextContext = g.guide.getContextTopic();
-      setChat((prev) =>
-        applyContext(addMessage(prev, { from: "guide", text: res.text, actionHotspot: res.hotspotId, desk: res.desk }, threadId), threadId, nextContext)
-      );
       // Restore the guide to the conversation actually on screen.
-      const activeNow = chatRef.current.active;
-      g.guide.setContextTopic(activeNow === threadId ? nextContext : contextOf(chatRef.current, activeNow));
-      g.guide.speakLine(res.text, speechTag(res.lang));
+      const restore = () => {
+        const activeNow = chatRef.current.active;
+        g.guide.setContextTopic(activeNow === threadId ? nextContext : contextOf(chatRef.current, activeNow));
+      };
+      restore();
+      let answer = res.text;
+      let ai = false;
+      if (!res.fixed && aiReady(res.lang)) {
+        setDraft({ thread: threadId, text: "" });
+        try {
+          answer = await askAi(text, history, res.lang, g.world.serving, (part) => setDraft({ thread: threadId, text: part }));
+          ai = true;
+        } catch (e) {
+          const why = e instanceof AiError ? e.trouble : "failed";
+          if (why === "key") showToast("Google no longer accepts your key. Riya is using her prepared answers.");
+          else if (why === "busy") showToast("The free AI limit is used up for now. Riya is using her prepared answers.");
+        }
+        setDraft(null);
+        if (G.current !== g) return;
+      }
+      setChat((prev) =>
+        applyContext(addMessage(prev, { from: "guide", text: answer, actionHotspot: res.hotspotId, desk: res.desk, ...(ai ? { ai } : {}) }, threadId), threadId, nextContext)
+      );
+      restore();
+      g.guide.speakLine(answer, speechTag(res.lang));
     }, 350);
   };
 
@@ -352,6 +387,7 @@ export default function App() {
       });
       scene.add(world.root);
       const reflection = new HallReflection(world.mats.mats.floorTile as THREE.MeshStandardMaterial, pmrem);
+      let effectsRef: Effects | null = null;
       const applySky = (time: SkyTime, rain: boolean) => {
         const look = world.setSky(time, rain);
         haze.color.copy(look.haze);
@@ -359,6 +395,7 @@ export default function App() {
         renderer.setClearColor(look.haze);
         renderer.shadowMap.needsUpdate = true;
         void reflection.show(time);
+        if (effectsRef) effectsRef.glow = time === "night" ? 0.62 : time === "sunset" ? 0.4 : rain ? 0.3 : 0.1;
       };
       scene.environment = envRT.texture;
       applySky("day", false);
@@ -489,7 +526,23 @@ export default function App() {
         return interactRay(origin, dir);
       };
 
+      const together = new SharedVisit(scene, people);
+      together.onEvent = (kind, name, text) => {
+        if (kind === "join") showToast(`👋 ${name} joined the visit`);
+        else if (kind === "leave") showToast(`${name} left the visit`);
+        else if (kind === "wave") showToast(`👋 ${name} waves at you`);
+        else if (kind === "full") showToast("Someone else tried to join, but the visit is full");
+        else if (extraRef.current !== "visit") showToast(`${name}: ${text}`);
+        if (kind !== "leave") audio.beep(kind === "say" ? 940 : 740, 0.12, 0.07);
+      };
+      setVisit(together);
+      const effects = (effectsRef = new Effects(renderer));
+      effects.glow = 0.1;
       const quality = new QualityManager({
+        onDetail: (tier) => {
+          effects.setEnabled(tier === "high");
+          world.city.setTufts(tier === "high" ? 1 : tier === "medium" ? 0.4 : 0);
+        },
         onPixelRatio: (pr) => renderer.setPixelRatio(pr),
         onShadows: (enabled, size) => {
           renderer.shadowMap.enabled = enabled;
@@ -580,6 +633,8 @@ export default function App() {
         get frames() { return frames; },
         get loopErrors() { return loopErrors; },
         get quality() { return quality; },
+        get effects() { return effects; },
+        get visit() { return together; },
         get joy() { return joy; },
         get docked() { return dockedRef.current; },
         get camera() { return camera; },
@@ -942,6 +997,7 @@ export default function App() {
         npcs.setObstacles(crowdObstacles);
         npcs.update(dt, t, player.pos, world, world.city, vr.active ? player.pos : camera.position);
 
+        together.update(dt, player.pos, player.yaw);
         // Advance uploads' animations and keep their colliders in step.
         assets.update(dt);
         const p = player.pos;
@@ -1113,7 +1169,7 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
-        if (!vr.render(mount.clientWidth, mount.clientHeight)) renderer.render(scene, camera);
+        if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
           // skip the frame, and keep the loop alive.
@@ -1156,6 +1212,7 @@ export default function App() {
         controls.dispose();
         audio.stopSpeech();
         guide.dispose();
+        together.dispose();
         people.dispose();
         assets.dispose();
         scene.traverse((ob) => {
@@ -1165,6 +1222,8 @@ export default function App() {
         });
         world.city.dispose();
         world.horizon.dispose();
+        world.facade.dispose();
+        effects.dispose();
         reflection.dispose();
         world.helpScreen.dispose();
         world.mats.dispose();
@@ -1208,6 +1267,8 @@ export default function App() {
 
   const enter = () => {
     setStarted(true);
+    if (invited) setExtra("visit");
+    if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
     g.audio.ensure();
@@ -1368,6 +1429,7 @@ export default function App() {
 
   /** Opens a practice activity. From a list it also takes the visitor to the right place. */
   const openDesk = (d: Desk, travel = false) => {
+    setExtra(null);
     setPanel(null);
     setMenuOpen(false);
     setChatOpen(false);
@@ -1379,6 +1441,26 @@ export default function App() {
     const place = DESKS[d].place;
     if (travel && place) G.current?.visit(place);
     setDesk(d);
+  };
+  const openExtra = (what: "visit" | "ai") => {
+    openOnly(null);
+    setDocked(false);
+    setDesk(null);
+    if (document.pointerLockElement) document.exitPointerLock();
+    setExtra(what);
+  };
+  const goToFriend = (id: string) => {
+    const g = G.current;
+    const at = visit?.placeOf(id);
+    if (!g || !at) return;
+    // Stand in front of them, face to face, unless something is in the way.
+    const ahead = new THREE.Vector3(Math.sin(at.yaw), 0, Math.cos(at.yaw));
+    const chest = at.pos.clone().setY(at.pos.y + 1.1);
+    const reach = 1.5 * Math.min(1, raycastColliders(g.world.spatial, chest, chest.clone().addScaledVector(ahead, 1.5), 0.3));
+    g.player.teleport(at.pos.x + ahead.x * reach, at.pos.y, at.pos.z + ahead.z * reach, at.yaw);
+    g.player.pitch = 0;
+    if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("fp");
+    if (compact) setExtra(null);
   };
   const bankBranch: Branch = {
     serving,
@@ -1399,6 +1481,9 @@ export default function App() {
     open: (d) => openDesk(d, true),
   };
 
+  const visitCode = useSyncExternalStore(visit?.subscribe ?? NO_SUBSCRIBE, () => visit?.get().code ?? null);
+  const aiMode = useSaved(aiStore).mode;
+
   actionsRef.current = {
     day: toggleDay,
     sound: toggleSound,
@@ -1413,7 +1498,7 @@ export default function App() {
   useEffect(() => {
     const cam = G.current?.camera;
     if (!cam) return;
-    if (!desk || immersive) return cam.clearViewOffset();
+    if ((!desk && !extra) || immersive) return cam.clearViewOffset();
     const fit = () => {
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -1424,13 +1509,13 @@ export default function App() {
     fit();
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
-  }, [desk, compact, landscape, immersive]);
+  }, [desk, extra, compact, landscape, immersive]);
 
   // Keep the newest message in view.
   useEffect(() => {
     const el = chatLogRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, chatOpen]);
+  }, [messages, chatOpen, draft]);
 
   /** On a phone one sheet is open at a time. */
   const openOnly = (what: "menu" | "chat" | "lift" | "models" | "help" | null) => {
@@ -1442,10 +1527,11 @@ export default function App() {
     setPanel(null);
     if (what) {
       setDocked(false);
+      setExtra(null);
       setDesk(null);
     }
   };
-  const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk);
+  const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk || !!extra);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
   const restricted = hint.startsWith("🔒");
@@ -1499,7 +1585,7 @@ export default function App() {
                 <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
                 <RoundButton icon="grid" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
               </div>
-              <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${desk && landscape ? "hidden" : "flex"}`}>
+              <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${(desk || extra) && landscape ? "hidden" : "flex"}`}>
                 {tourUi.running && (
                   <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
                     <Icon name="flag" className="h-5 w-5 shrink-0 text-amber-300" />
@@ -1546,6 +1632,7 @@ export default function App() {
           {/* Top-right controls */}
           <div className="absolute right-2.5 top-2.5 z-20 flex max-w-[62vw] flex-wrap items-center justify-end gap-1">
             <Pill active={!!desk} onClick={() => actionsRef.current.practice()} label="🎓 Practice" title="Practice banking: missions, counter, ATM, loans (key B)" />
+            <Pill active={extra === "visit" || !!visitCode} onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} label="👥 Together" title="Walk around with friends" />
             <Pill active={mode === "fp"} onClick={() => switchMode("fp")} label="🚶 POV" title="First-person POV (key 1)" />
             {!access.simple && (<>
             <Pill active={mode === "tp"} onClick={() => switchMode("tp")} label="🧍 Avatar" title="Third-person avatar (key 2)" />
@@ -1697,6 +1784,7 @@ export default function App() {
               onRain={() => setSkyTo(sky, !rain)}
               onSound={toggleSound}
               onPractice={() => openDesk("hub")}
+              onTogether={() => openExtra("visit")}
               simple={access.simple}
               onTour={() => {
                 openOnly(null);
@@ -1729,6 +1817,19 @@ export default function App() {
               onAsk={(q) => G.current?.world.helpScreen.ask(q)}
               onClose={() => setDocked(false)}
               inputRef={askInputRef}
+            />
+          )}
+
+          {extra === "ai" && <AiPanel onClose={() => setExtra(null)} />}
+          {extra === "visit" && visit && (
+            <VisitPanel
+              visit={visit}
+              invited={invited}
+              onGoTo={goToFriend}
+              onClose={() => {
+                setExtra(null);
+                setInvited(null);
+              }}
             />
           )}
 
@@ -1898,6 +1999,7 @@ export default function App() {
               <div className="chat-extra flex flex-wrap gap-1 border-b border-white/10 px-2 py-1.5">
                 <button onClick={startTourFromUi} className="rounded-lg bg-amber-400 px-2 py-1 text-[10px] font-bold text-amber-950 hover:bg-amber-300">🚩 {tr("Start Guided Tour", "गाइड के साथ घूमें", "गाइडसोबत फिरा")}</button>
                 <button onClick={() => G.current?.guide.stopTour(true)} className="rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-slate-200 hover:bg-white/20">{tr("Stop Tour", "टूर रोकें", "टूर थांबवा")}</button>
+                <button onClick={() => openExtra("ai")} className="ml-auto rounded-lg bg-white/10 px-2 py-1 text-[10px] font-bold text-sky-200 hover:bg-white/20">{aiMode === "off" ? tr("Use real AI", "असली AI चालू करें", "खरे AI सुरू करा") : tr("AI is on", "AI चालू है", "AI सुरू आहे")}</button>
               </div>
               <div ref={chatLogRef} className="chat-log flex-1 space-y-2 overflow-y-auto px-3 py-2">
                 {messages.map((m, i) => (
@@ -1905,6 +2007,7 @@ export default function App() {
                     <div className={`max-w-[88%] rounded-xl px-2.5 py-1.5 text-[11px] leading-snug ${m.from === "you" ? "bg-[#0a3d91] text-white" : "bg-white/10 text-slate-100"}`}>
                       {m.text}
                     </div>
+                    {m.ai && <span className="mt-0.5 text-[10px] text-slate-400">{tr("AI answer. Check anything important with the bank.", "AI का उत्तर। ज़रूरी बात बैंक से जाँचें।", "AI चे उत्तर. महत्त्वाची गोष्ट बँकेकडून तपासा.")}</span>}
                     {m.actionHotspot && (
                       <button
                         onClick={() => {
@@ -1923,6 +2026,11 @@ export default function App() {
                     )}
                   </div>
                 ))}
+                {draft?.thread === chat.active && (
+                  <div role="status" className="max-w-[88%] rounded-xl bg-white/10 px-2.5 py-1.5 text-[11px] leading-snug text-slate-100">
+                    {draft.text || tr("Riya is thinking…", "रिया सोच रही है…", "रिया विचार करत आहे…")}
+                  </div>
+                )}
               </div>
               <div className="chat-topics flex flex-wrap gap-1 px-2 pb-1.5">
                 {CHIPS.map((c) => say(langStore.get(), c)).map((q) => (
@@ -2043,6 +2151,7 @@ export default function App() {
                   <li>🧍 <b>People &amp; motion</b> — Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
                   <li>🚗 <b>Cars</b> — <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
                   <li>🌳 <b>Trees</b> — generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
+                  <li>👥 <b>Visiting together</b> — <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer</b> — <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
                   <li>🏛 <b>Branch, roads &amp; furniture</b> — built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>
                   <li>📦 <b>Models you place</b> — your files, your licence. Check each asset's terms before uploading: <a className="underline" href="https://polyhaven.com/" target="_blank" rel="noreferrer">Poly Haven</a> and <a className="underline" href="https://ambientcg.com/" target="_blank" rel="noreferrer">ambientCG</a> are CC0; <a className="underline" href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> and <a className="underline" href="https://kenney.nl/assets" target="_blank" rel="noreferrer">Kenney</a> are CC0; Sketchfab, CGTrader, TurboSquid, Fab, Mixamo, MakeHuman and ActorCore assets are licensed per item and usually need attribution or a paid licence.</li>
                   <li>🔎 No SBI branding or real-person likeness is included beyond the generic branding already in the scene — add approved files only.</li>
@@ -2165,13 +2274,14 @@ export default function App() {
                 "🗣 हिन्दी • मराठी • English",
                 "🥽 WebXR headset VR",
                 "📱 360° stereo phone VR",
-                "📱 Multitouch mobile",
+                "👥 Visit with friends",
               ].map((f) => (
                 <div key={f} className="rounded-lg bg-white/10 px-2 py-1.5">{f}</div>
               ))}
             </div>
             </div>
             <div>
+            {invited && <p className="mt-4 rounded-xl bg-white/10 px-3 py-2 text-sm font-semibold text-white">👋 A friend invited you to visit together.</p>}
             <button
               onClick={enter}
               disabled={booting || !!bootError}
@@ -2213,6 +2323,8 @@ function SbiLogo({ className }: { className?: string }) {
     </svg>
   );
 }
+
+const NO_SUBSCRIBE = () => () => {};
 
 const isTouchDevice = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 

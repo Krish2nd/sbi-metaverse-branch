@@ -9,6 +9,8 @@ const PREFIX = "sbi-metaverse-";
 const CACHE = PREFIX + VERSION;
 const BASE = new URL(self.registration.scope);
 const PAGE = BASE.href;
+// The AI worker is large and optional, so it is kept only once it has been used.
+const AI_WORKER = new URL("ai/riya-worker.js", BASE).href;
 const cacheable = new Set(FILES.map((file) => new URL(file, BASE).href));
 
 self.addEventListener("install", (event) => {
@@ -48,6 +50,19 @@ async function page(event) {
   }
 }
 
+// Network first as well: it is updated together with the page.
+async function worker(event) {
+  try {
+    const response = await fetch(event.request);
+    event.waitUntil(save(AI_WORKER, response.clone()));
+    return response;
+  } catch (error) {
+    const cached = await (await caches.open(CACHE)).match(AI_WORKER);
+    if (cached) return cached;
+    throw error;
+  }
+}
+
 async function file(event) {
   const cached = await (await caches.open(CACHE)).match(event.request.url);
   if (cached) return cached;
@@ -61,5 +76,6 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || request.headers.has("range")) return;
   const url = new URL(request.url);
   if (request.mode === "navigate" && url.origin + url.pathname === PAGE) event.respondWith(page(event));
+  else if (request.url === AI_WORKER) event.respondWith(worker(event));
   else if (cacheable.has(request.url)) event.respondWith(file(event));
 });
