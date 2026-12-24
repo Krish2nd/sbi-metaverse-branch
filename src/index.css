@@ -1498,3 +1498,151 @@ button.desk-choice:hover {
     display: none;
   }
 }
+
+/* ---------------- WhatsApp banking ---------------- */
+.wa-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin-bottom: 16px;
+  border-radius: 13px;
+  background: var(--fill);
+  padding: 3px;
+}
+.wa-tabs button {
+  min-height: 42px;
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.wa-tabs button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.16);
+}
+.wa-log {
+  display: flex;
+  height: clamp(190px, 100dvh - 490px, 420px);
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-radius: 16px;
+  background: var(--fill);
+  padding: 14px;
+}
+.wa-log.is-tall {
+  height: clamp(230px, 100dvh - 380px, 480px);
+}
+.wa-log > :is(p, div) {
+  flex-shrink: 0;
+}
+.wa-me,
+.wa-them {
+  max-width: 88%;
+  border-radius: 14px;
+  padding: 9px 13px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.wa-them {
+  align-self: flex-start;
+  border-top-left-radius: 4px;
+  background: var(--panel);
+}
+.wa-me {
+  align-self: flex-end;
+  border-top-right-radius: 4px;
+  background: var(--good-soft);
+}
+.wa-note {
+  margin: auto;
+  max-width: 26ch;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink-2);
+}
+.wa-typing {
+  display: flex;
+  gap: 5px;
+  padding: 14px;
+}
+.wa-typing i {
+  height: 6px;
+  width: 6px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  animation: wa-dot 1s infinite alternate;
+}
+.wa-typing i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.wa-typing i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes wa-dot {
+  from {
+    opacity: 0.25;
+  }
+}
+.wa-sms,
+.wa-other {
+  border-radius: 14px;
+  background: var(--panel);
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.wa-sms {
+  display: flex;
+  gap: 10px;
+  color: var(--ink);
+}
+.wa-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 0;
+}
+.wa-quick:empty {
+  padding: 6px 0;
+}
+.wa-quick button {
+  min-height: 42px;
+  border-radius: 12px;
+  background: var(--soft);
+  padding: 6px 14px;
+  font-weight: 600;
+  color: var(--link);
+}
+.wa-type {
+  display: flex;
+  gap: 8px;
+}
+.wa-type input {
+  min-width: 0;
+  flex: 1;
+  border-radius: 13px;
+  background: var(--fill);
+  padding: 8px 14px;
+  font-size: 16px;
+}
+.wa > .btn {
+  margin-top: 12px;
+}
+.wa-steps {
+  margin-bottom: 18px;
+  display: grid;
+  gap: 10px;
+  padding-left: 20px;
+  list-style: decimal;
+  line-height: 1.5;
+}
+.wa-steps li::marker {
+  font-weight: 600;
+  color: var(--link);
+}

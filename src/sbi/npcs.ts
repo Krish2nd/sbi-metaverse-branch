@@ -25,7 +25,18 @@ export interface NPC {
   speed: number;
   line: [[number, number], [number, number]] | null;
   lineIdx: number;
-  crossPhase: number; // 0=walk along footpath, 1=wait at curb, 2=crossing on zebra
+  crossPhase: number; // 1 = to the kerb and wait, 2 = crossing on the zebra, 3 = along the footpath
+  /** Their own strip of the zebra crossing, so that no two people share a place. */
+  laneX: number;
+  /** At the place they were going to. A small nudge does not send them back to it. */
+  arrived: boolean;
+  walking: boolean;
+  /** Where they were when they last got on, and how long ago that was. */
+  onX: number;
+  onZ: number;
+  held: number;
+  /** Smoothed speed, for the walking animation. */
+  pace: number;
   crossFromZ: number;
   crossToZ: number;
   footTargetX: number;
@@ -109,6 +120,13 @@ export class NPCManager {
         line: null,
         lineIdx: 0,
         crossPhase: 1,
+        laneX: x,
+        arrived: false,
+        walking: false,
+        onX: x,
+        onZ: z,
+        held: 0,
+        pace: 0,
         crossFromZ: 24.5,
         crossToZ: 41.5,
         footTargetX: 4,
@@ -204,7 +222,7 @@ export class NPCManager {
       n.crossToZ = goingNorth ? 24.6 : 41.5;
       n.crossPhase = 1;
       n.timer = i * 1.5;
-      n.footTargetX = goingNorth ? 6 + i * 2 : -6 - i * 2;
+      n.footTargetX = [-4.4, -7.2, 7.2, 4.4][i];
     }
   }
 
@@ -292,6 +310,19 @@ export class NPCManager {
         n.saluteCooldown -= dt;
         if (t < n.saluteUntil) state = "wave";
       } else if (n.role === "customer") {
+        // Two people face to face in a narrow gap: after a while one turns round and goes elsewhere.
+        if (!n.route.length || Math.hypot(n.pos.x - n.onX, n.pos.z - n.onZ) > 0.4) {
+          n.onX = n.pos.x;
+          n.onZ = n.pos.z;
+          n.held = -Math.random() * 1.5;
+        } else if ((n.held += dt) > 2) {
+          n.held = -2;
+          const hx = Math.sin(n.yaw), hz = Math.cos(n.yaw);
+          const back = this.indoorTargets.filter((c) => (c.x - n.pos.x) * hx + (c.z - n.pos.z) * hz < -1);
+          const to = back[Math.floor(Math.random() * back.length)] ?? this.indoorTargets[Math.floor(Math.random() * this.indoorTargets.length)];
+          n.destination = to;
+          n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, to);
+        }
         if (n.route.length > 0) {
           const target = n.route[0];
           const dx = target.x - n.pos.x,
@@ -334,7 +365,8 @@ export class NPCManager {
             let crowd = 0;
             for (const o of this.npcs) {
               if (o === n || o.role !== "customer") continue;
-              if (Math.hypot(o.pos.x - c.x, o.pos.z - c.z) < 1.6) crowd++;
+              // Also those who are on their way there
+              if (Math.min(Math.hypot(o.pos.x - c.x, o.pos.z - c.z), Math.hypot(o.destination.x - c.x, o.destination.z - c.z)) < 1.6) crowd++;
             }
             const score = gap * 0.08 + crowd * 3.5;
             if (score < best) {
@@ -349,58 +381,44 @@ export class NPCManager {
       } else if (n.role === "pedestrian") {
         if (n.line) {
           const end = n.line[n.lineIdx];
-          const dx = end[0] - n.pos.x,
-            dz = end[1] - n.pos.z,
-            d = Math.hypot(dx, dz);
-          if (d < 0.5) {
-            n.lineIdx = n.lineIdx === 0 ? 1 : 0;
-          } else {
-            const sx = (dx / d) * n.speed * dt,
-              sz = (dz / d) * n.speed * dt;
-            moveBody(world.spatial, n.body, sx, sz, n.groundY, { stepHeight: 0.2, snapDown: 0.3 });
-            n.pos.y = n.groundY;
-            n.yaw = Math.atan2(dx, dz);
-            state = "walk";
+          if (this.walkTo(n, end[0], end[1], n.speed, dt, world)) n.lineIdx = n.lineIdx === 0 ? 1 : 0;
+          state = "walk";
+        } else if (n.crossPhase === 1) {
+          // To their own place at the kerb, where they face the road and wait for the green man
+          if (!this.walkTo(n, n.laneX, n.crossFromZ, n.speed, dt, world)) state = "walk";
+          else {
+            n.yaw = Math.atan2(0, n.crossToZ - n.crossFromZ);
+            state = "idle";
+            if (n.timer <= 0 && city.pedestrianGo()) {
+              n.crossPhase = 2;
+              n.arrived = false;
+            }
+          }
+        } else if (n.crossPhase === 2) {
+          state = "walk";
+          if (this.walkTo(n, n.laneX, n.crossToZ, 1.85, dt, world)) {
+            [n.crossFromZ, n.crossToZ] = [n.crossToZ, n.crossFromZ];
+            n.crossPhase = 3;
+            n.arrived = false;
+            n.timer = 14 + Math.random() * 16;
           }
         } else {
-          // Crosswalk user: 1 = waiting/walking to curb, 2 = crossing on zebra
-          if (n.crossPhase === 1) {
-            const dx = Math.sign(n.crossFromZ) * 0 + (n.crossFromZ > 30 ? 0.8 : -0.8) - n.pos.x;
-            const dz = n.crossFromZ - n.pos.z;
-            const d = Math.hypot(dx, dz);
-            if (d > 0.35) {
-              n.pos.x += (dx / d) * n.speed * dt;
-              n.pos.z += (dz / d) * n.speed * dt;
-              n.pos.y = GY;
-              n.yaw = Math.atan2(dx, dz);
-              state = "walk";
-            } else {
-              // at curb: face across road and wait for green pedestrian signal
-              const dirZ = Math.sign(n.crossToZ - n.pos.z);
-              n.yaw = Math.atan2(0, dirZ);
-              state = "idle";
-              if (city.pedestrianGo() && n.timer <= 0) {
-                n.crossPhase = 2;
-              }
-            }
-          } else {
-            const dirZ = Math.sign(n.crossToZ - n.pos.z);
-            n.pos.z += dirZ * n.speed * 2.3 * dt;
-            n.pos.y = GY;
-            n.yaw = Math.atan2(0, dirZ);
-            state = "walk";
-            if (Math.abs(n.pos.z - n.crossToZ) < 0.5) {
-              // swap direction for next crossing after walking off kerb slightly
-              const tmp = n.crossFromZ;
-              n.crossFromZ = n.crossToZ;
-              n.crossToZ = tmp;
-              n.crossPhase = 1;
-              n.timer = 7 + Math.random() * 14; // linger on footpath before wanting to cross again
-            }
+          // A look at the shops or the bank, out of the way of others, before crossing back
+          if (!this.walkTo(n, n.footTargetX, n.crossFromZ + (n.crossFromZ > 33 ? -0.5 : 0.9), n.speed, dt, world)) state = "walk";
+          else {
+            n.yaw = n.crossFromZ > 33 ? 0 : Math.PI;
+            state = "idle";
+          }
+          if (n.timer <= 0) {
+            n.crossPhase = 1;
+            n.arrived = false;
+            n.timer = 0;
           }
         }
       }
+      n.walking = state === "walk";
 
+      if (dt > 0) n.pace += (Math.hypot(n.pos.x - prevX, n.pos.z - prevZ) / dt - n.pace) * (1 - Math.exp(-dt * 9));
       n.avatar.group.position.copy(n.pos);
       const rotation = n.yaw - n.avatar.group.rotation.y;
       n.avatar.group.rotation.y += Math.atan2(Math.sin(rotation), Math.cos(rotation)) * (1 - Math.exp(-dt * 10));
@@ -417,8 +435,7 @@ export class NPCManager {
         const poseInterval = distSq < 225 ? 0 : distSq < 1225 ? 1 / 20 : 1 / 10;
         n.animationTime += dt;
         if (n.animationTime >= poseInterval) {
-          const pace = dt > 0 ? Math.hypot(n.pos.x - prevX, n.pos.z - prevZ) / dt : 0;
-          n.avatar.update(state === "walk" && pace < 0.1 ? "idle" : state, t, n.animationTime, n.headYaw, pace);
+          n.avatar.update(state === "walk" && n.pace < 0.18 ? "idle" : state, t, n.animationTime, n.headYaw, n.pace);
           n.animationTime = 0;
         }
         if (n.shadowCasting !== castShadows) {
@@ -431,6 +448,36 @@ export class NPCManager {
     this.separate(dt, world);
   }
 
+  /** One step towards a point. True once they are there, and until they are pushed well away. */
+  private walkTo(n: NPC, x: number, z: number, speed: number, dt: number, world: World): boolean {
+    const dx = x - n.pos.x, dz = z - n.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < (n.arrived ? 1.1 : 0.3)) {
+      n.arrived = true;
+      return true;
+    }
+    n.arrived = false;
+    const step = Math.min(d, speed * dt);
+    moveBody(world.spatial, n.body, (dx / d) * step, (dz / d) * step, n.groundY, { stepHeight: 0.2, snapDown: 0.3 });
+    n.pos.y = n.groundY;
+    n.yaw = Math.atan2(dx, dz);
+    return false;
+  }
+
+  /** Someone who walks towards a person steps to one side, the same side for both, so they pass. */
+  private passBy(n: NPC, toX: number, toZ: number, d: number): void {
+    if (!n.walking) return;
+    const hx = Math.sin(n.yaw), hz = Math.cos(n.yaw);
+    const ahead = (toX * hx + toZ * hz) / d;
+    if (ahead < 0.35) return;
+    // How far the other is to the left. Straight ahead counts as left: everyone keeps right.
+    const left = toX * hz - toZ * hx;
+    const side = left > -0.12 ? -1 : 1;
+    const push = 0.085 * ahead * Math.min(1, (1.25 - d) * 2);
+    n.pushX += hz * side * push;
+    n.pushZ -= hx * side * push;
+  }
+
   /**
    * Local avoidance. Nothing here stops a character from moving; it nudges
    * overlaps apart so bodies never interpenetrate, and makes walkers step
@@ -440,7 +487,7 @@ export class NPCManager {
    */
   private separate(dt: number, world: World): void {
     const R = 0.72; // shoulder-to-shoulder clearance between two bodies
-    const R2 = R * R;
+    const NEAR = 1.15; // from here on, someone who walks starts to step aside
     const mobile: NPC[] = [];
     for (const n of this.npcs) {
       n.pushX = 0;
@@ -456,13 +503,20 @@ export class NPCManager {
         const dx = a.pos.x - b.pos.x;
         const dz = a.pos.z - b.pos.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= R2 || d2 < 1e-6) continue;
+        if (d2 >= NEAR * NEAR || d2 < 1e-6) continue;
         const d = Math.sqrt(d2);
-        const w = (R - d) / d * 0.5;
-        const px = dx * w;
-        const pz = dz * w;
-        if (a.role !== "staff" && a.role !== "sitter") { a.pushX += px; a.pushZ += pz; }
-        if (b.role !== "staff" && b.role !== "sitter") { b.pushX -= px; b.pushZ -= pz; }
+        // Those on a chair are part of the furniture, which routes already lead around.
+        if (b.role !== "staff" && b.role !== "sitter") this.passBy(a, -dx, -dz, d);
+        if (a.role !== "staff" && a.role !== "sitter") this.passBy(b, dx, dz, d);
+        // Two people who stand still come to rest a little closer, instead of trembling at the limit.
+        const over = R - d - (a.walking || b.walking ? 0 : 0.06);
+        if (over <= 0) continue;
+        // Whoever walks makes room for whoever stands.
+        const share = a.walking === b.walking ? 0.5 : a.walking ? 0.9 : 0.1;
+        const px = (dx / d) * over;
+        const pz = (dz / d) * over;
+        if (a.role !== "staff" && a.role !== "sitter") { a.pushX += px * share; a.pushZ += pz * share; }
+        if (b.role !== "staff" && b.role !== "sitter") { b.pushX -= px * (1 - share); b.pushZ -= pz * (1 - share); }
       }
     }
     // Keep clear of the visitor and the guide.
@@ -471,11 +525,13 @@ export class NPCManager {
         const dx = n.pos.x - other.x;
         const dz = n.pos.z - other.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 >= R2 || d2 < 1e-6) continue;
+        if (Math.abs(n.pos.y - other.y) > 1.6 || d2 >= NEAR * NEAR || d2 < 1e-6) continue;
         const d = Math.sqrt(d2);
-        const w = (R - d) / d;
-        n.pushX += dx * w;
-        n.pushZ += dz * w;
+        this.passBy(n, -dx, -dz, d);
+        const over = R - d - (n.walking ? 0 : 0.06);
+        if (over <= 0) continue;
+        n.pushX += (dx / d) * over;
+        n.pushZ += (dz / d) * over;
       }
     }
     // Relaxation passes: the first moves most of the overlap, later ones settle

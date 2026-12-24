@@ -22,7 +22,7 @@ async function main() {
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Enter the Branch/.test(b.textContent) && !b.disabled), { timeout: 120000, polling: 200 });
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Enter the Branch/.test(b.textContent)).click());
   await wait(1200);
-  await page.evaluate(() => window.__sbi.quality.setMode("low"));
+  await page.evaluate(() => window.__sbi.quality.set("low"));
   // let several frames pass so the culling actually runs
   await wait(15000);
   const r = await page.evaluate(() => {

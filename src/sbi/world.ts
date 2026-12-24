@@ -1445,6 +1445,7 @@ export function buildWorld(events: BranchEvents): World {
     serving = s.serving;
     myToken = s.token;
     lastToken = Math.max(lastToken, serving, s.token ?? 0);
+    access.clear();
     for (const a of s.access) access.add(a);
   }
   function callToken(): void {

@@ -4,6 +4,7 @@ import { AccountDesk, Atm, Cdm, Kiosk, LoanDesk, TellerVisit } from "./desks";
 import { useLang, type Line } from "./lang";
 import { CallMission, CardMission, Hub, WithdrawMission } from "./missions";
 import type { Desk } from "./riya";
+import { WhatsAppDesk } from "./whatsapp";
 import { DeskSheet, type Branch } from "./ui";
 
 export const DESKS: Record<Desk, { title: Line; icon: IconName; button: Line; place?: string }> = {
@@ -17,6 +18,7 @@ export const DESKS: Record<Desk, { title: Line; icon: IconName; button: Line; pl
   withdraw: { title: ["Withdraw ₹500 safely", "₹500 सुरक्षित निकालें", "₹500 सुरक्षितपणे काढा"], icon: "cash", button: ["Play: withdraw ₹500 safely", "खेलें: ₹500 सुरक्षित निकालें", "खेळा: ₹500 सुरक्षितपणे काढा"], place: "atm1" },
   call: { title: ["Fake bank call", "नकली बैंक कॉल", "बनावट बँक कॉल"], icon: "phone", button: ["Play: spot the fake call", "खेलें: नकली कॉल पहचानें", "खेळा: बनावट कॉल ओळखा"], place: "lounge" },
   card: { title: ["Lost card", "खोया कार्ड", "हरवलेले कार्ड"], icon: "card", button: ["Play: block a lost card", "खेलें: खोया कार्ड ब्लॉक करें", "खेळा: हरवलेले कार्ड ब्लॉक करा"], place: "cservice" },
+  whatsapp: { title: ["WhatsApp banking", "व्हाट्सऐप बैंकिंग", "व्हॉट्सॲप बँकिंग"], icon: "whatsapp", button: ["Try WhatsApp banking", "व्हाट्सऐप बैंकिंग आज़माएँ", "व्हॉट्सॲप बँकिंग वापरून पाहा"], place: "yono" },
 };
 
 /** Which activity a place in the branch offers. */
@@ -30,7 +32,7 @@ export function deskAt(hotspotId: string): Desk | undefined {
 export default function BankDesk({ desk, branch, onClose }: { desk: Desk; branch: Branch; onClose: () => void }) {
   const { t } = useLang();
   const d = DESKS[desk];
-  const body = useMemo(() => ({ hub: Hub, teller: TellerVisit, loan: LoanDesk, account: AccountDesk, atm: Atm, cdm: Cdm, kiosk: Kiosk, withdraw: WithdrawMission, call: CallMission, card: CardMission })[desk], [desk]);
+  const body = useMemo(() => ({ hub: Hub, teller: TellerVisit, loan: LoanDesk, account: AccountDesk, atm: Atm, cdm: Cdm, kiosk: Kiosk, withdraw: WithdrawMission, call: CallMission, card: CardMission, whatsapp: WhatsAppDesk })[desk], [desk]);
   const Body = body as (p: { branch: Branch }) => React.ReactNode;
   return (
     <DeskSheet title={t(...d.title)} icon={d.icon} onClose={onClose} onBack={desk === "hub" ? undefined : () => branch.open("hub")}>

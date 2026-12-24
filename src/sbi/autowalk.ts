@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { World } from "./world";
 import type { InputState, Player } from "./player";
-import type { Door } from "./types";
+import type { Door, Seat } from "./types";
 import { VOID } from "./places";
 
 /**
@@ -19,6 +19,8 @@ export interface Trip {
   id?: string;
   goal: THREE.Vector3;
   look?: THREE.Vector3;
+  /** The chair to sit down on at the end. */
+  seat?: Seat;
 }
 /** Why a trip cannot start: a locked door on the way, or no way at all. */
 export type Refused = Door | "blocked";
@@ -95,6 +97,14 @@ export class AutoWalk {
     this.stuck = this.tries = this.aside = this.facing = this.freeLook = 0;
     this.last.copy(player.pos);
     return null;
+  }
+
+  /** A few steps over floor that is known to be free. */
+  straight(player: Player, trip: Trip): void {
+    this.trip = trip;
+    this.steps = [{ kind: "walk", points: [trip.goal.clone()], floor: this.world.nav.floorOf(trip.goal.y) }];
+    this.stuck = this.tries = this.aside = this.facing = this.freeLook = 0;
+    this.last.copy(player.pos);
   }
 
   stop(): void {

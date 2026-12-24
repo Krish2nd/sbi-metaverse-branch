@@ -56,7 +56,8 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 - Your name appears to friends, in the welcome when you come back, and on paper slips.
 - While you choose, the camera turns round so that you see yourself from the front, standing
   or seated. Friends see the change at once.
-- **Sitting:** any free chair, sofa or bench. **Greeting:** people you greet answer you.
+- **Sitting:** any free chair, sofa or bench asks before you sit down. From one chair to
+  another you get up first, then sit on the new one. **Greeting:** people you greet answer you.
   Waving works standing or seated: from a chair you stay seated, raise your hand and say hi.
 
 ### Things to pick up and use
@@ -100,6 +101,9 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
   and a loan calculator with EMI.
 - Three safety missions: withdraw ₹500 safely, spot a fake bank call, and block a lost card.
   Finishing them earns a practice certificate.
+- WhatsApp banking: a practice chat with a code, balance, mini statement and a fake message
+  to spot. A second tab opens SBI's own WhatsApp chat or the missed call number for the real
+  balance. That answer stays on your phone; this site never sees it.
 
 ### Visiting together
 
@@ -117,15 +121,16 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 
 ### Comfort and access
 
-- **Come back later:** the visit goes on where it stopped, with the same place, seat and
-  conversation.
+- **Come back later:** after a while in the background, the visit goes on where it stopped,
+  with the same place, seat and conversation. Once the app is closed, it opens on the start
+  screen, which offers to continue.
 - Larger text, captions and a simple mode under Help and settings.
 - A layout made for phones, upright or sideways, with thumb controls.
 - Installable: Chrome on Android offers **Install app**; on iPhone use **Share, Add to Home
   Screen**. After the first full load it also opens offline.
 - VR headset mode, and a phone mode in which you look around by moving the phone.
 - **My models:** place your own `.glb` or `.gltf` file in the branch.
-- Graphics adapt to the speed of the device.
+- Graphics quality is High. Help and settings has Medium and Low, and your choice stays.
 
 ## Controls
 
@@ -146,7 +151,8 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 ## Privacy
 
 - Practice balance, avatar, slips, conversation and position are kept in the browser's own
-  storage. **Start over** in the menu goes back to the front of the branch.
+  storage. A cookie that ends with the browser notes only that a
+  visit is open. **Start over** in the menu goes back to the start screen.
 - Typed questions are not sent anywhere unless you add your own Google AI key; then they go
   to Google. The other model runs entirely on your computer.
 - Voice input uses the browser's own speech service, which may work online.
@@ -180,7 +186,8 @@ Files worth knowing in `src/sbi/`:
 - `guide.ts` and `manners.ts` are Riya; `npcs.ts` is staff and visitors.
 - `horizon.ts` (sea, skyline, sky), `street.ts`, `city.ts`, `palms.ts` and `farTrees.ts` are
   outdoors; `rooms.ts`, `facade.ts` and `effects.ts` are light, outer walls and finish.
-- `lean.ts` and `quality.ts` lower the load on weak devices.
+- `chairs.ts` takes the visitor from one chair to another.
+- `lean.ts` lowers the load on weak devices; `quality.ts` applies the chosen graphics quality.
 
 **To add a leaflet**, add an entry to `src/bank/leaflets.ts`. **To add a question for staff**,
 add it to that job in `src/bank/staff.ts`. Both need the three languages. **To add a place to
@@ -218,6 +225,8 @@ npm run preview   # look at the production build
    Riya who knows when to follow and when to wait.
 8. **More to do:** your own avatar, things to pick up, staff who talk, the map, greeting from
    a chair, and natural trees all the way to the horizon.
+9. **WhatsApp banking:** practise the chat, then open the real one. Steadier people on the
+   street, chairs that ask first, and a graphics quality that stays as chosen.
 
 ## Known limits
 

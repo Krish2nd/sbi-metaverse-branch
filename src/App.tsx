@@ -7,7 +7,7 @@ import { Player, type InputState } from "./sbi/player";
 import { Guide } from "./sbi/guide";
 import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
 import { BranchAudio } from "./sbi/audio";
-import { QualityManager, type QualityTier } from "./sbi/quality";
+import { QualityManager, qualityStore, type QualityTier } from "./sbi/quality";
 import { VRExperience, type VRAction } from "./sbi/xr";
 import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/assets";
 import { freeSpot, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
@@ -42,6 +42,7 @@ import { slipStore } from "./bank/slip";
 import { jobAt, STAFF, type Job } from "./bank/staff";
 import TalkPanel from "./bank/talk";
 import { AutoWalk } from "./sbi/autowalk";
+import { Chairs } from "./sbi/chairs";
 import { Held, SIPS, type HeldKind } from "./sbi/held";
 import { CAST } from "./sbi/look";
 import { meStore } from "./sbi/me";
@@ -58,7 +59,7 @@ import type { SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, waitLine } from "./sbi/greetings";
-import { bootWentWell, lastVisit, saveVisit, type Session } from "./sbi/session";
+import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
 import { LEAN, releaseGpu } from "./sbi/lean";
 
 /** Quick questions under the chat. */
@@ -127,7 +128,7 @@ interface GameRefs {
   tpDist: number;
   labels: Map<string, HTMLDivElement>;
   bubbleEl: HTMLDivElement | null;
-  doInteractAt: (ndcX: number, ndcY: number) => void;
+  interact: () => void;
   wave: () => void;
   walk: AutoWalk;
   held: Held;
@@ -143,6 +144,8 @@ interface GameRefs {
   resume: (s: Session) => void;
   /** Forgets the visit and goes back to the front of the branch. */
   startOver: () => void;
+  sitAsked: () => void;
+  dropSeat: () => void;
   dockScreen: () => void;
   applySky: (time: SkyTime, rain: boolean) => void;
   visit: (hotspotId: string) => void;
@@ -161,7 +164,7 @@ export default function App() {
   const tpDistRef = useRef(4.2);
 
   // A visit that was cut short, for example because the phone closed the page in the background
-  const [last] = useState(() => lastVisit());
+  const [last, setLast] = useState(() => lastVisit());
   const [started, setStarted] = useState(!!last?.now);
   const startedRef = useRef(started);
   startedRef.current = started;
@@ -184,7 +187,8 @@ export default function App() {
   const [panel, setPanel] = useState<Hotspot | null>(null);
   const [myToken, setMyToken] = useState<number | null>(null);
   const [serving, setServing] = useState(11);
-  const [queueAhead, setQueueAhead] = useState(0);
+  /** The notice about the token: once for each token, and gone for good once it is closed. */
+  const [tokenNote, setTokenNote] = useState(false);
   const [desk, setDesk] = useState<Desk | null>(last?.now ? last.session.desk : null);
   const deskRef = useRef(desk);
   deskRef.current = desk;
@@ -199,8 +203,8 @@ export default function App() {
   const [hint, setHint] = useState("");
   const [toast, setToast] = useState<string | null>(null);
   const [tourUi, setTourUi] = useState<{ running: boolean; title: string }>({ running: false, title: "" });
-  const [fpsInfo, setFpsInfo] = useState({ fps: 60, tier: "medium" });
-  const [qualityMode, setQualityMode] = useState<"auto" | QualityTier>("auto");
+  const [fpsInfo, setFpsInfo] = useState({ fps: 60 });
+  const quality = useSaved(qualityStore);
   const [sensitivity, setSensitivity] = useState(1);
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
@@ -244,6 +248,8 @@ export default function App() {
   const [leaflet, setLeaflet] = useState<string | null>(null);
   const [held, setHeld] = useState<{ kind: HeldKind; sips: number } | null>(null);
   /** Where the visitor is walking to on their own. */
+  /** The chair the visitor chose: to sit down on, or to move to from another one. */
+  const [seatAsk, setSeatAsk] = useState<"sit" | "move" | null>(null);
   const [trip, setTrip] = useState<{ id?: string; label: string } | null>(null);
   const [mapNote, setMapNote] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   /** Which way the camera looks at the avatar while the visitor dresses it. */
@@ -430,7 +436,7 @@ export default function App() {
         onToken: (t, s) => {
           setMyToken(t);
           setServing(s);
-          setQueueAhead(Math.max(0, t - s - 1));
+          setTokenNote(true);
           audio.tokenBeep();
           showToast(`Your token is T-${String(t).padStart(3, "0")}. Please wait in the lounge.`);
           pushMsg({
@@ -442,7 +448,7 @@ export default function App() {
           setServing(s);
           const g = G.current;
           if (g && g.world.myToken != null) {
-            setQueueAhead(Math.max(0, g.world.myToken - s - 1));
+            if (s >= g.world.myToken) setTokenNote(false);
             if (s === g.world.myToken) {
               audio.announce(`Token number T-${String(s).padStart(3, "0")}, please proceed to the counter.`);
               showToast(`Token T-${String(s).padStart(3, "0")} is being served. Please go to a counter.`);
@@ -568,6 +574,7 @@ export default function App() {
       walk.onStop = () => setTrip(null);
       player.onJump = () => walk.stop();
       walk.onEnd = (to, arrived) => {
+        if (to.seat) return chairs.ended(to.seat);
         showToast(arrived ? `You are at ${to.label}` : "Someone is in the way. Choose the place again to go on.");
       };
       const raycaster = new THREE.Raycaster();
@@ -599,15 +606,30 @@ export default function App() {
         if (her !== null && her < Math.min(first, who?.distance ?? far)) return open(origin, dir, her, 0.5) ? { guide: true } : null;
         return who && open(origin, dir, who.distance, 0.5) ? { person: who.person } : null;
       };
+      /** The chair they were asked about, until they answer or walk off. */
+      let asked: Seat | null = null;
+      const askSeat = (seat: Seat | null) => {
+        asked = seat;
+        setSeatAsk(seat && (player.seat ? "move" : "sit"));
+      };
+      const seatFree = (seat: Seat): boolean => {
+        const free = !together.isAt(seat.pos);
+        if (!free) showToast("Your friend is sitting there");
+        return free;
+      };
+      /** Gets up first if they sit, walks to the front of the chair, and sits down there. */
       const sitDown = (seat: Seat) => {
-        if (together.isAt(seat.pos)) {
-          showToast("Your friend is sitting there");
-          return;
-        }
+        askSeat(null);
+        if (!seatFree(seat)) return;
+        chairs.go(seat);
+      };
+      const takeSeat = (seat: Seat) => {
+        if (!seatFree(seat)) return;
         audio.click();
         // Behind the avatar, turn round to see them from the front.
         player.sit(seat, modeRef.current === "tp" ? seat.rotY + 0.6 : undefined);
       };
+      const chairs = new Chairs(world, walk, player, takeSeat);
       const waveHand = () => {
         // On a chair they stay seated and wave from there.
         player.wave(player.seat ? 3 : 2.4);
@@ -663,14 +685,22 @@ export default function App() {
         return { ...res, desk: deskFor(question), lang: "en" as const };
       };
 
-      const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3): boolean => {
+      /** `sure`: they pressed the key or button that already says "Sit down". A click on a chair asks first. */
+      const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3, sure = false): boolean => {
         if (extraRef.current === "me") return false; // the scene is a mirror now
         raycaster.set(origin, dir);
         raycaster.far = reach(5.5);
         const hits = raycaster.intersectObjects(world.interactables, false);
         const aim = aimAt(origin, dir, raycaster.far, hits);
+        if (!aim || !("seat" in aim)) askSeat(null);
         if (aim) {
-          if ("seat" in aim) sitDown(aim.seat);
+          if ("seat" in aim) {
+            if (sure || aim.seat === asked) sitDown(aim.seat);
+            else {
+              audio.click();
+              askSeat(aim.seat);
+            }
+          }
           else if ("guide" in aim) {
             guide.wave();
             actionsRef.current.talk();
@@ -722,12 +752,12 @@ export default function App() {
         return false;
       };
 
-      const interactAtNdc = (nx: number, ny: number): boolean => {
+      const interactAtNdc = (nx: number, ny: number, sure = false): boolean => {
         const origin = camera.position.clone();
         const dir = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(origin).normalize();
-        if (interactRay(origin, dir)) return true;
+        if (interactRay(origin, dir, sure)) return true;
         // Pressing "use" with nothing in view gets up from a chair.
-        if (nx || ny || !player.seat) return false;
+        if (!sure || !player.seat) return false;
         player.stand(world.spatial);
         return true;
       };
@@ -822,7 +852,7 @@ export default function App() {
         tpDist: 4.2,
         labels,
         bubbleEl,
-        doInteractAt: interactAtNdc,
+        interact: () => (asked ? sitDown(asked) : void interactAtNdc(0, 0, true)),
         dockScreen: () => dockScreen(),
         applySky,
         visit: (id) => visit(id),
@@ -837,6 +867,8 @@ export default function App() {
         ask: askRiya,
         resume: (s) => resume(s),
         startOver: () => startOver(),
+        sitAsked: () => asked && sitDown(asked),
+        dropSeat: () => askSeat(null),
       };
       G.current = game;
       setBooting(false);
@@ -999,7 +1031,10 @@ export default function App() {
           e.preventDefault();
         }
         keys.add(e.code);
-        if (e.code === "KeyE") interactAtNdc(0, 0);
+        if (e.code === "KeyE") {
+          if (asked) sitDown(asked);
+          else interactAtNdc(0, 0, true);
+        }
         if (e.code === "KeyH" && !e.repeat) waveHand();
         if (e.code === "KeyF" && !e.repeat) useHeld();
         if (e.code === "KeyM" && !e.repeat) actionsRef.current.map();
@@ -1097,7 +1132,6 @@ export default function App() {
           tour: guide.mode === "tour" ? guide.tourIdx : -1,
           desk: deskRef.current,
           chat: chatOpenRef.current,
-          tier: quality.tier,
         });
       };
       let wantSound = false;
@@ -1110,11 +1144,7 @@ export default function App() {
       const resume = (s: Session) => {
         world.restore(s);
         setServing(s.serving);
-        if (s.token !== null) {
-          setMyToken(s.token);
-          setQueueAhead(Math.max(0, s.token - s.serving));
-        }
-        if (s.tier) quality.startAt(s.tier);
+        setMyToken(s.token);
         applySky(s.sky, s.rain);
         setSky(s.sky);
         setRain(s.rain);
@@ -1144,7 +1174,24 @@ export default function App() {
         const name = meStore.get().name.trim();
         showToast(`Welcome back${name ? `, ${name}` : ""}. You are where you left off.`);
       };
+      /** Back to the start screen, with the branch as it was at first. */
       const startOver = () => {
+        forgetVisit();
+        setLast(null);
+        setStarted(false);
+        startedRef.current = false;
+        if (document.pointerLockElement) document.exitPointerLock();
+        if (audio.enabled) setSound(audio.toggle());
+        audio.stopSpeech();
+        walk.stop();
+        together.leave();
+        askSeat(null);
+        world.restore({ serving: world.serving, token: null, access: [] });
+        setMyToken(null);
+        setTokenNote(false);
+        setPanel(null);
+        setDocked(false);
+        setToast(null);
         applySky("day", false);
         setSky("day");
         setRain(false);
@@ -1157,8 +1204,6 @@ export default function App() {
         guide.walksAlong = true;
         setCompanyState(true);
         guide.pos.set(1.45, -0.32, 18.1);
-        guide.greet();
-        remember();
       };
       let sleepTimer = 0;
       const onHide = () => {
@@ -1344,6 +1389,7 @@ export default function App() {
         // Their own keys or the joystick end a walk that the map started.
         inputState.brisk = false;
         const byHand = !!(kf || kr || joy.f || joy.b || joy.l || joy.r || inputState.jump);
+        if (chairs.update(dt)) showToast("There is no way to that chair from here");
         if (walk.trip) {
           if (byHand || !allowMove || dockedRef.current || vr.active) {
             walk.stop();
@@ -1465,6 +1511,9 @@ export default function App() {
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           raycaster.far = reach(4.2);
           const hits = raycaster.intersectObjects(world.interactables, false);
+          if (asked && (asked === player.seat || player.pos.distanceTo(asked.pos) > 3.8 || walk.trip)) askSeat(null);
+          // Out of the branch, the queue is over.
+          if (world.myToken !== null && p.z > 13.5) setTokenNote(false);
           let nh = "";
           let atPlace = false;
           const aim = aimAt(raycaster.ray.origin, raycaster.ray.direction, raycaster.far, hits);
@@ -1472,7 +1521,7 @@ export default function App() {
           if (thing) {
             nh = thing === "water" && held.kind === "cup" ? "Fill your cup again" : THINGS[thing];
             atPlace = true;
-          } else if (aim) nh = "seat" in aim ? "Sit down" : "guide" in aim ? "Talk to Riya" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
+          } else if (aim) nh = "seat" in aim ? (player.seat ? "Get up and sit there" : "Sit down") : "guide" in aim ? "Talk to Riya" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
           else for (const hit of hits) {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
@@ -1562,7 +1611,7 @@ export default function App() {
         fpsUiTimer += dtMs / 1000;
         if (fpsUiTimer > 1) {
           fpsUiTimer = 0;
-          setFpsInfo({ fps: quality.fps, tier: quality.tier });
+          setFpsInfo({ fps: quality.fps });
           if (assetsOpen) setPlaced(assets.summary);
         }
 
@@ -1586,6 +1635,8 @@ export default function App() {
       };
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
+      quality.set(qualityStore.get());
+      quality.onSlow = () => showToast("The picture is slow on this device. Help has a lower graphics quality.");
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
@@ -2090,12 +2141,21 @@ export default function App() {
   };
   const statusPills = (
     <>
-      {myToken != null && !docked && (
-        <div className="hud-pill">
+      {tokenNote && myToken != null && !docked && (
+        <div className="hud-pill pointer-events-auto !pr-1.5">
           <Icon name="ticket" solid className="h-5 w-5 shrink-0 text-link" />
           <span>
-            Your token <b className="font-semibold">T-{String(myToken).padStart(3, "0")}</b>. Serving T-{String(serving).padStart(3, "0")}, {queueAhead} ahead.
+            {tr("Your token", "आपका टोकन", "तुमचे टोकन")} <b className="font-semibold">T-{String(myToken).padStart(3, "0")}</b>. {tr("Serving", "अभी", "सध्या")} T-{String(serving).padStart(3, "0")}
           </span>
+          <button className="icon-btn" aria-label={tr("Close", "बंद करें", "बंद करा")} onClick={() => setTokenNote(false)}><Icon name="close" /></button>
+        </div>
+      )}
+      {seatAsk && (
+        <div role="alertdialog" aria-label={tr("Sit on this chair?", "इस कुर्सी पर बैठें?", "या खुर्चीवर बसायचे?")} className="hud-pill pointer-events-auto !pr-1.5">
+          <Icon name="seat" solid className="h-5 w-5 shrink-0 text-link" />
+          <span className="min-w-0">{seatAsk === "move" ? tr("Get up and sit there?", "उठकर वहाँ बैठें?", "उठून तिथे बसायचे?") : tr("Sit on this chair?", "इस कुर्सी पर बैठें?", "या खुर्चीवर बसायचे?")}</span>
+          <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.sitAsked()}>{tr("Sit", "बैठें", "बसा")}</button>
+          <button className="icon-btn" aria-label={tr("Not now", "अभी नहीं", "आता नको")} onClick={() => G.current?.dropSeat()}><Icon name="close" /></button>
         </div>
       )}
       {trip && extra !== "map" && (
@@ -2213,7 +2273,7 @@ export default function App() {
 
           {/* What the visitor is looking at */}
           {hint && !sheetOpen && !docked && !desk && (
-            <button onClick={() => G.current?.doInteractAt(0, 0)} className={`hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl py-2 pl-3 pr-4 text-[15px] font-medium ${compact ? "active:scale-95" : "pointer-events-none"}`}>
+            <button onClick={() => G.current?.interact()} className={`hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl py-2 pl-3 pr-4 text-[15px] font-medium ${compact ? "active:scale-95" : "pointer-events-none"}`}>
               {restricted ? <Icon name="lock" solid className="h-5 w-5 shrink-0 text-ink-2" /> : compact || isTouchDevice ? <Icon name="tap" solid className="h-5 w-5 shrink-0 text-link" /> : <kbd>E</kbd>}
               <span className="truncate">{hintName}</span>
               {restricted && <span className="shrink-0 text-ink-2">Restricted</span>}
@@ -2281,7 +2341,7 @@ export default function App() {
                         if (G.current) G.current.joy.run = on;
                       }}
                     />
-                    <TouchAction icon="tap" label="Interact" big lit={!!hint && !restricted} onPress={() => G.current?.doInteractAt(0, 0)} />
+                    <TouchAction icon="tap" label="Interact" big lit={!!hint && !restricted} onPress={() => G.current?.interact()} />
                   </div>
                 </div>
               )}
@@ -2673,15 +2733,14 @@ export default function App() {
                 <div className="flex items-center justify-between gap-2">
                   <span>Graphics quality</span>
                   <select
-                    value={qualityMode}
+                    value={quality}
                     onChange={(e) => {
-                      const v = e.target.value as "auto" | QualityTier;
-                      setQualityMode(v);
-                      G.current?.quality.setMode(v);
+                      const v = e.target.value as QualityTier;
+                      qualityStore.set(v);
+                      G.current?.quality.set(v);
                     }}
                     className="select"
                   >
-                    <option value="auto">Automatic</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
                     <option value="low">Low (smoothest)</option>
@@ -2689,7 +2748,7 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between text-ink-2">
                   <span>Speed now</span>
-                  <span className="tabular-nums">{fpsInfo.fps} frames a second, {fpsInfo.tier}</span>
+                  <span className="tabular-nums">{fpsInfo.fps} frames a second</span>
                 </div>
               </div>
               <h3 className="mb-2 mt-6 text-[17px] font-semibold">How to</h3>
@@ -2702,7 +2761,7 @@ export default function App() {
                 )}
                 <div>
                   <dt>Sit and greet</dt>
-                  <dd>{isTouchDevice ? "Tap" : "Click"} a free chair, sofa or bench to sit down. Walk to stand up. {isTouchDevice ? "Tap" : "Click"} a person to say hello{isTouchDevice ? ", or use the hand button to wave." : <>, or press <kbd>H</kbd> to wave.</>}</dd>
+                  <dd>{isTouchDevice ? "Tap" : "Click"} a free chair, sofa or bench and confirm to sit down. Walk to stand up. {isTouchDevice ? "Tap" : "Click"} a person to say hello{isTouchDevice ? ", or use the hand button to wave." : <>, or press <kbd>H</kbd> to wave.</>}</dd>
                 </div>
                 <div>
                   <dt>Riya’s company</dt>
@@ -2871,17 +2930,11 @@ export default function App() {
                   <Icon name="users" solid className="h-6 w-6 shrink-0" /> A friend invited you to visit together.
                 </p>
               )}
-              {last && !bootError && !invited ? (
-                <>
-                  <button onClick={() => enter(true)} disabled={booting} className="start-go">
-                    {booting ? "Preparing the branch…" : "Continue your visit"}
-                  </button>
-                  <button onClick={() => enter()} disabled={booting} className="start-again">Enter the Branch from the start</button>
-                </>
-              ) : (
-                <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
-                  {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
-                </button>
+              <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
+                {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+              </button>
+              {last && !invited && !bootError && (
+                <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
               )}
               {!last && !invited && !bootError && (
                 <button

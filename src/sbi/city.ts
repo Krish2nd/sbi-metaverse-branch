@@ -658,8 +658,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
     traffic: moving.map((c) => c.body),
     update: (dt: number, t: number, people: THREE.Vector3[]) => {
       greenery.update(t);
-      cycleTime = (cycleTime + dt) % 22;
-      pedGo = cycleTime >= 12.5 && cycleTime < 20;
+      cycleTime = (cycleTime + dt) % 28;
+      pedGo = cycleTime >= 12.5 && cycleTime < 18.5;
       vehGo = cycleTime < 9;
       phase = cycleTime < 9 ? "VEH_GREEN" : cycleTime < 12 ? "VEH_AMBER" : "PED_WALK";
       for (const s of sList) {

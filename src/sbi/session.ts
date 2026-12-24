@@ -2,9 +2,9 @@ import type { Desk } from "../bank/riya";
 import type { SkyTime } from "./horizon";
 
 /**
- * Where the visitor was and what they were doing. Phones often close a page that has been
- * in the background for a while, so this is kept on the device and the visit goes on from
- * there when the page is loaded again.
+ * Where the visitor was and what they were doing. Phones often drop a page that has been in
+ * the background for a while, and the visit then goes on from here. After the app itself has
+ * been closed, it opens on the start screen instead, which offers to continue.
  */
 export interface Session {
   /** When it was written. */
@@ -27,18 +27,17 @@ export interface Session {
   tour: number;
   desk: Desk | null;
   chat: boolean;
-  tier: "low" | "medium" | "high" | null;
 }
 
 const KEY = "sbi-visit";
 const BOOTS = "sbi-boots";
-/** Back within this time, the visit simply goes on. Later, the start screen offers it. */
-const FRESH = 60 * 60_000;
+/** Set in this tab, and gone with it. */
+const HERE = "sbi-here";
 const KEEP = 7 * 24 * 60 * 60_000;
 
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && v >= lo && v <= hi;
 const one = <T extends string>(v: unknown, of: readonly T[]): v is T => of.includes(v as T);
-const DESKS: readonly Desk[] = ["hub", "teller", "loan", "account", "atm", "cdm", "kiosk", "withdraw", "call", "card"];
+const DESKS: readonly Desk[] = ["hub", "teller", "loan", "account", "atm", "cdm", "kiosk", "withdraw", "call", "card", "whatsapp"];
 
 /** Stored data can be old or damaged, so every field is checked before it is used. */
 export function readSession(raw: string | null, now: number): Session | null {
@@ -55,12 +54,21 @@ export function readSession(raw: string | null, now: number): Session | null {
       access: Array.isArray(s.access) ? s.access.filter((a) => typeof a === "string").slice(0, 20) : [],
       met: s.met === true, company: s.company !== false, tour: Math.floor(s.tour),
       desk: one(s.desk, DESKS) ? s.desk : null, chat: s.chat === true,
-      tier: one(s.tier, ["low", "medium", "high"]) ? s.tier : null,
     };
   } catch {
     return null;
   }
 }
+
+/**
+ * A cookie without an end date lasts until the browser is closed. It covers browsers that
+ * bring back a closed tab together with its own storage. It says only that a visit is open.
+ */
+const cookie = (on: boolean): void => {
+  document.cookie = `${HERE}=1; path=${location.pathname}; SameSite=Lax${on ? "" : "; max-age=0"}`;
+};
+/** The app has been open, or in the background, ever since the visit was written. */
+const stillOpen = (): boolean => sessionStorage.getItem(HERE) === "1" && (!navigator.cookieEnabled || document.cookie.includes(`${HERE}=1`));
 
 /**
  * The visit to go back to. `now` is true when it should simply continue. A page that keeps
@@ -74,7 +82,7 @@ export function lastVisit(): { session: Session; now: boolean } | null {
     const boots = (JSON.parse(sessionStorage.getItem(BOOTS) ?? "[]") as number[]).filter((b) => t - b < 90_000);
     boots.push(t);
     sessionStorage.setItem(BOOTS, JSON.stringify(boots));
-    return { session, now: t - session.at < FRESH && boots.length < 4 };
+    return { session, now: stillOpen() && boots.length < 4 };
   } catch {
     return null;
   }
@@ -83,8 +91,21 @@ export function lastVisit(): { session: Session; now: boolean } | null {
 export function saveVisit(s: Session): void {
   try {
     localStorage.setItem(KEY, JSON.stringify(s));
+    sessionStorage.setItem(HERE, "1");
+    cookie(true);
   } catch {
     /* storage blocked or full: the visit just cannot be continued later */
+  }
+}
+
+/** Starting over: nothing to go back to. */
+export function forgetVisit(): void {
+  try {
+    localStorage.removeItem(KEY);
+    sessionStorage.removeItem(HERE);
+    cookie(false);
+  } catch {
+    /* nothing was kept */
   }
 }
 

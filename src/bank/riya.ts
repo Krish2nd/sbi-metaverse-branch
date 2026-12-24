@@ -2,7 +2,7 @@ import { emi, practice, rupees } from "./account";
 import { detectLang, say, type Lang, type Line } from "./lang";
 
 /** Practice activities that an answer or a place in the branch can open. */
-export type Desk = "hub" | "teller" | "loan" | "account" | "atm" | "cdm" | "kiosk" | "withdraw" | "call" | "card";
+export type Desk = "hub" | "teller" | "loan" | "account" | "atm" | "cdm" | "kiosk" | "withdraw" | "call" | "card" | "whatsapp";
 
 export interface Reply {
   text: string;
@@ -53,6 +53,18 @@ const INTENTS: Intent[] = [
     fixed: true,
   },
   {
+    test: /whats\s?-?app|वॉट्स|व्हाट्स|व्हॉट्स|वाट्सऐप|missed call|मिस्ड? कॉल|(real|actual|asli|khari?)\b.*(balance|account)|(असली|खरी|खरे).*(बैलेंस|बैलन्स|शेष|शिल्लक|खात)/i,
+    say: [
+      "SBI answers on WhatsApp at +91 90226 90226. Say Hi from your registered mobile number to see your real balance and mini statement there. Practise the chat here first with pretend money. I never see your real account.",
+      "SBI व्हाट्सऐप पर +91 90226 90226 से जवाब देता है। अपने पंजीकृत मोबाइल नंबर से Hi भेजें और वहीं असली बैलेंस और मिनी स्टेटमेंट देखें। पहले यहाँ नकली पैसों से चैट का अभ्यास करें। आपका असली खाता मुझे कभी नहीं दिखता।",
+      "SBI व्हॉट्सॲपवर +91 90226 90226 वरून उत्तर देते. तुमच्या नोंदणीकृत मोबाइल क्रमांकावरून Hi पाठवा आणि तिथेच खरी शिल्लक व मिनी स्टेटमेंट पाहा. आधी इथे खोट्या पैशांनी चॅटचा सराव करा. तुमचे खरे खाते मला कधीही दिसत नाही.",
+    ],
+    hotspotId: "yono",
+    desk: "whatsapp",
+    english: true,
+    fixed: true,
+  },
+  {
     test: /mission|learn|practi[cs]e|quiz|certificate|seekh|sikh|shik|सीख|अभ्यास|शिक|सराव|प्रमाणपत्र/i,
     say: [
       "Learn by doing. Withdraw ₹500 at the ATM, spot a fake bank call and block a lost card. Everything uses a practice account, so no real money moves. Finish all three to get your practice certificate.",
@@ -67,7 +79,7 @@ const INTENTS: Intent[] = [
     test: /(my|practice).*balance|balance.*(my|check|kitna|kiti)|बैलेंस|बैलंस|शेष|शिल्लक|kitna paisa|कितना पैसा|किती पैसे/i,
     say: ["", "", ""], // filled in below from the practice account
     hotspotId: "atm1",
-    desk: "atm",
+    desk: "whatsapp",
     english: true,
     fixed: true,
   },
@@ -176,7 +188,7 @@ const INTENTS: Intent[] = [
     say: [
       "",
       "YONO डेस्क ऐप और UPI चालू करने में मदद करता है। याद रखें, UPI PIN केवल पैसे भेजने के लिए लगता है। पैसे पाने के लिए PIN कभी नहीं डालना पड़ता।",
-      "YONO डेस्क अ‍ॅप आणि UPI सुरू करण्यास मदत करतो. लक्षात ठेवा, UPI PIN फक्त पैसे पाठवण्यासाठी लागतो. पैसे मिळवण्यासाठी PIN कधीही टाकावा लागत नाही.",
+      "YONO डेस्क ॲप आणि UPI सुरू करण्यास मदत करतो. लक्षात ठेवा, UPI PIN फक्त पैसे पाठवण्यासाठी लागतो. पैसे मिळवण्यासाठी PIN कधीही टाकावा लागत नाही.",
     ],
     hotspotId: "yono",
   },
@@ -311,9 +323,9 @@ export function riya(question: string, preferred: Lang): Reply | null {
   if (!hit.say[0] && !hit.say[1]) {
     const p = practice.get();
     text = say(lang, [
-      `Your practice account has ${rupees(p.balance)}. I can only see this pretend account. For your real balance, use an ATM, YONO or net banking.`,
-      `आपके अभ्यास खाते में ${rupees(p.balance)} हैं। मैं केवल यह अभ्यास खाता देख सकती हूँ। असली बैलेंस के लिए ATM, YONO या नेट बैंकिंग का उपयोग करें।`,
-      `तुमच्या सराव खात्यात ${rupees(p.balance)} आहेत. मला फक्त हे सराव खाते दिसते. खरी शिल्लक पाहण्यासाठी ATM, YONO किंवा नेट बँकिंग वापरा.`,
+      `Your practice account has ${rupees(p.balance)}. I can only see this pretend account. For your real balance, use an ATM, YONO or SBI on WhatsApp, which you can practise here.`,
+      `आपके अभ्यास खाते में ${rupees(p.balance)} हैं। मैं केवल यह अभ्यास खाता देख सकती हूँ। असली बैलेंस के लिए ATM, YONO या SBI के व्हाट्सऐप का उपयोग करें, जिसका अभ्यास आप यहाँ कर सकते हैं।`,
+      `तुमच्या सराव खात्यात ${rupees(p.balance)} आहेत. मला फक्त हे सराव खाते दिसते. खरी शिल्लक पाहण्यासाठी ATM, YONO किंवा SBI चे व्हॉट्सॲप वापरा, ज्याचा सराव इथे करता येतो.`,
     ]);
   }
   return { text, lang, hotspotId: hit.hotspotId, desk: hit.desk, fixed: hit.fixed };

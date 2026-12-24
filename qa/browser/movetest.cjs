@@ -24,7 +24,7 @@ async function main() {
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Enter the Branch/.test(b.textContent)).click());
   await wait(1200);
   // Force the cheapest graphics tier so the software renderer can sustain frames.
-  await page.evaluate(() => window.__sbi.quality.setMode("low"));
+  await page.evaluate(() => window.__sbi.quality.set("low"));
   await wait(1500);
 
   const fps = await page.evaluate(() => new Promise((res) => {

@@ -52,6 +52,9 @@ export function run(): void {
   eq(fixTypos("how much does the counter count"), "how much does the counter count", "good words stay");
   for (const q of ["mujhe kisi ne call pe OTP maanga hai", "किसी ने फोन पर OTP माँगा", "someone called asking for my PIN"])
     if (riya(q, "en")?.desk !== "call") throw new Error(`An OTP request must get the fraud answer: ${q}`);
+  for (const q of ["Is there WhatsApp banking?", "how to see my real balance", "missed call balance", "व्हाट्सऐप से बैलेंस कैसे देखें?", "व्हॉट्सॲपवर शिल्लक कशी पाहायची?", "मेरा असली बैलेंस"])
+    if (riya(q, "en")?.desk !== "whatsapp") throw new Error(`WhatsApp banking: ${q}`);
+  if (riya("someone on whatsapp asked for my OTP", "en")?.desk !== "call") throw new Error("A cheat on WhatsApp is fraud");
   if (riya("how do I set a new PIN", "en")?.desk === "call") throw new Error("Setting a PIN is not fraud");
   if (riya("चेक कैसे जमा करें?", "en")?.hotspotId !== "cheque") throw new Error("Cheques go to the drop box");
   console.log("bank: all checks passed");

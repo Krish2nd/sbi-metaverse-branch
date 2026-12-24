@@ -59,7 +59,7 @@ async function main() {
   );
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Enter the Branch/.test(b.textContent)).click());
   await wait(1500);
-  await page.evaluate(() => window.__sbi.quality.setMode("low"));
+  await page.evaluate(() => window.__sbi.quality.set("low"));
 
   // clean start so a previous run cannot influence the assertions
   await page.evaluate(() => localStorage.removeItem("sbi.guideChat.v2"));

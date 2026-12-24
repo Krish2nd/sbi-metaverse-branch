@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { buildWorld } from "../src/sbi/world";
 import { Player, type InputState } from "../src/sbi/player";
 import { AvatarLibrary } from "../src/sbi/avatar";
+import { AutoWalk } from "../src/sbi/autowalk";
+import { Chairs } from "../src/sbi/chairs";
 import { overlapsAt } from "../src/sbi/physics";
 import { readSession } from "../src/sbi/session";
 import { companyWish, hello } from "../src/sbi/greetings";
@@ -43,6 +45,40 @@ export function run() {
   ok(!bad, "every free seat can be used, and left onto free floor");
   ok(!far, "getting up never throws the visitor across the room");
   ok(!wrongWay, "sitting down turns to the front");
+
+  // ---- From one chair to another: up, a few steps, and down again
+  const walk = new AutoWalk(world);
+  let through = 0, failedMoves = 0, moves = 0, longest = 0;
+  const chairs = new Chairs(world, walk, player, (seat) => player.sit(seat));
+  walk.onEnd = (to) => chairs.ended(to.seat!);
+  for (const a of free) {
+    const near = free.filter((b) => b !== a && Math.abs(b.pos.y - a.pos.y) < 0.5 && Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) < 3.4).slice(0, 3);
+    for (const b of near) {
+      moves++;
+      player.teleport(a.pos.x + Math.sin(a.rotY), a.pos.y, a.pos.z + Math.cos(a.rotY), 0);
+      player.sit(a);
+      for (let i = 0; i < 60; i++) player.update(1 / 60, world.spatial, { ...still }, world.baseGround);
+      chairs.go(b);
+      let stood = false;
+      for (let i = 0; i < 60 * 14 && (!stood || player.seat !== b || player.pos.distanceTo(b.pos) > 0.01); i++) {
+        longest = Math.max(longest, i / 60);
+        const input = { ...still };
+        if (chairs.update(1 / 60)) break;
+        if (walk.trip) walk.update(1 / 60, player, input);
+        player.update(1 / 60, world.spatial, input, world.baseGround);
+        if (!player.seat) stood = true;
+        else if (player.seat === b && !stood) through++;
+      }
+      if (player.seat !== b || player.pos.distanceTo(b.pos) > 0.01) {
+        failedMoves++;
+        console.log("     not there", a.pos.toArray().map((v) => v.toFixed(1)).join(" "), "to", b.pos.toArray().map((v) => v.toFixed(1)).join(" "), "at", player.pos.toArray().map((v) => v.toFixed(1)).join(" "), !!walk.trip);
+      }
+      walk.stop();
+    }
+  }
+  ok(!through, "nobody changes chairs without getting up first");
+  ok(!failedMoves, `${moves} moves from one chair to another end on the new one within ${longest.toFixed(1)} s`);
+
   player.sit(free[0]);
   for (let i = 0; i < 90; i++) player.update(1 / 60, world.spatial, go, world.baseGround);
   ok(player.seat === free[0], "a key that is still held does not end sitting at once");
@@ -51,7 +87,7 @@ export function run() {
 
   // ---- Going back to a visit
   const now = Date.now();
-  const s = { at: now - 5000, pos: [1, 0, 2], yaw: 1, pitch: 0, mode: "tp", seat: -1, sky: "night", rain: true, sound: true, serving: 14, token: 21, access: ["vault"], met: true, company: false, tour: -1, desk: "loan", chat: false, tier: "low" };
+  const s = { at: now - 5000, pos: [1, 0, 2], yaw: 1, pitch: 0, mode: "tp", seat: -1, sky: "night", rain: true, sound: true, serving: 14, token: 21, access: ["vault"], met: true, company: false, tour: -1, desk: "loan", chat: false };
   ok(JSON.stringify(readSession(JSON.stringify(s), now)) === JSON.stringify(s), "a saved visit is read back unchanged");
   const broken: unknown[] = [null, 5, {}, { ...s, pos: [1e9, 0, 0] }, { ...s, pos: "x" }, { ...s, mode: "fly" }, { ...s, sky: 3 }, { ...s, at: now - 9e9 }, { ...s, token: "T" }, { ...s, yaw: null }];
   ok(broken.every((b) => readSession(JSON.stringify(b), now) === null) && readSession("{oops", now) === null && readSession(null, now) === null, "damaged or old visits are ignored");

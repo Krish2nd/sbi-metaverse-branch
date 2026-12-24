@@ -1,3 +1,5 @@
+import { Saved } from "../bank/lang";
+
 export type QualityTier = "low" | "medium" | "high";
 
 export interface QualityCallbacks {
@@ -8,43 +10,23 @@ export interface QualityCallbacks {
   onDetail: (tier: QualityTier) => void;
 }
 
-/** Adaptive benchmark and dynamic resolution / graphics complexity governor. */
+/** What the visitor chose, kept on the device. Everyone starts with High. */
+export const qualityStore = new Saved<QualityTier>("sbi-quality", "high", (v): v is QualityTier => v === "low" || v === "medium" || v === "high");
+
+/** Applies the chosen graphics quality and measures the speed. It never changes the choice by itself. */
 export class QualityManager {
-  mode: "auto" | QualityTier = "auto";
-  tier: QualityTier = "medium";
+  tier: QualityTier = "high";
   fps = 60;
-  pixelRatio = 1;
-  maxPixelRatio = 2;
+  /** The picture has been slow for a while. Called once. */
+  onSlow: () => void = () => {};
+  private readonly maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   private accum = 0;
   private frames = 0;
-  private cooldown = 4;
-  private warmup = 0;
-  private benchDone = false;
+  private slow = 0;
 
-  constructor(private cb: QualityCallbacks) {
-    this.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    const isLowDevice =
-      (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 4) ||
-      ("deviceMemory" in navigator && Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) <= 4);
-    this.pixelRatio = isLowDevice ? Math.min(1, this.maxPixelRatio) : Math.min(1.25, this.maxPixelRatio);
-    cb.onPixelRatio(this.pixelRatio);
-  }
+  constructor(private cb: QualityCallbacks) {}
 
-  /** Begins with the setting that suited this device last time. */
-  startAt(tier: QualityTier): void {
-    if (this.mode === "auto") this.applyTier(tier);
-  }
-
-  setMode(m: "auto" | QualityTier): void {
-    this.mode = m;
-    if (m === "auto") {
-      this.applyTier(this.tier);
-      return;
-    }
-    this.applyTier(m);
-  }
-
-  applyTier(tier: QualityTier): void {
+  set(tier: QualityTier): void {
     this.tier = tier;
     this.cb.onDetail(tier);
     // Shadow maps are re-rendered every frame for every caster, and this scene
@@ -69,38 +51,15 @@ export class QualityManager {
   update(dtMs: number): void {
     const dt = dtMs / 1000;
     if (dt <= 0 || dt > 0.5) return;
-    this.warmup += dt;
-    this.cooldown = Math.max(0, this.cooldown - dt);
     this.accum += dt;
     this.frames++;
-    if (this.accum >= 1) {
-      this.fps = Math.round(this.frames / this.accum);
-      this.accum = 0;
-      this.frames = 0;
-      if (this.warmup < 2) return;
-      // initial benchmark after ~3.5s
-      if (!this.benchDone) {
-        this.benchDone = true;
-        if (this.mode === "auto") {
-          if (this.fps < 32) this.applyTier("low");
-          else if (this.fps < 48) this.applyTier("medium");
-          else this.applyTier("high");
-        }
-        this.cooldown = 5;
-        return;
-      }
-      if (this.mode === "auto" && this.cooldown <= 0) {
-        if (this.fps < 28 && this.tier !== "low") {
-          this.applyTier("low");
-          this.cooldown = 6;
-        } else if (this.fps < 46 && this.tier === "high") {
-          this.applyTier("medium");
-          this.cooldown = 6;
-        } else if (this.fps < 27 && this.tier === "medium") {
-          this.applyTier("low");
-          this.cooldown = 6;
-        }
-      }
-    }
+    if (this.accum < 1) return;
+    this.fps = Math.round(this.frames / this.accum);
+    this.accum = 0;
+    this.frames = 0;
+    this.slow = this.fps < 22 && this.tier !== "low" ? this.slow + 1 : 0;
+    if (this.slow !== 12) return;
+    this.onSlow();
+    this.onSlow = () => {};
   }
 }

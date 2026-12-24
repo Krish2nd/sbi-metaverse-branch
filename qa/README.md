@@ -19,6 +19,7 @@ Run from the project root:
 - `bank.test.ts` — practice money, slips, EMI and Riya's prepared answers.
 - `open.test.ts` — the saved visit, greetings and shared-visit messages, old and new.
 - `seats.test.ts`, `solid.test.ts` — sitting down and getting up; walls, cars and people.
+- `crowd.test.ts` — ten minutes of people walking about: nobody trembles or gets stuck.
 - `manners.test.ts` — where Riya follows, waits and gives up waiting.
 - `walk.test.ts` — walks to every place on the map from several starting points.
 - `fixture.ts` — builds a small animated, textured `.glb` used by the upload tests.

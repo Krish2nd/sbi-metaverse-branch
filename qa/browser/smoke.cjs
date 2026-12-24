@@ -34,7 +34,7 @@ async function main() {
   await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Enter the Branch/.test(b.textContent) && !b.disabled), { timeout: 120000, polling: 200 });
   await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Enter the Branch/.test(b.textContent)).click());
   await wait(1200);
-  await page.evaluate(() => window.__sbi.quality.setMode("low"));
+  await page.evaluate(() => window.__sbi.quality.set("low"));
 
   // characters load
   await page.waitForFunction(() => !document.body.textContent.includes("Loading branch characters..."), { timeout: 100000, polling: 400 });
@@ -97,7 +97,7 @@ async function main() {
   await m.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /Enter the Branch/.test(b.textContent) && !b.disabled), { timeout: 120000, polling: 200 });
   await m.evaluate(() => [...document.querySelectorAll("button")].find((b) => /Enter the Branch/.test(b.textContent)).click());
   await wait(1200);
-  await m.evaluate(() => window.__sbi.quality.setMode("low"));
+  await m.evaluate(() => window.__sbi.quality.set("low"));
 
   const pad = await m.evaluate(() => {
     const knob = [...document.querySelectorAll("div")].find((d) => d.className.includes("h-12 w-12 rounded-full"));

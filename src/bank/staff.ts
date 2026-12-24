@@ -199,12 +199,12 @@ export const STAFF: Record<Job, Officer> = {
       q(/home|doorstep|come|घर|दारी/i, ["Can the bank come to my home?", "क्या बैंक घर आ सकता है?", "बँक घरी येऊ शकते का?"], [
         "Yes. People above 70 and people who cannot travel can ask for doorstep banking: cash, cheques, life certificate and more. There is a small fee per visit. Register at the branch or in the app.",
         "हाँ। 70 साल से ऊपर के लोग और जो आ नहीं सकते, वे घर पर बैंकिंग माँग सकते हैं: नकद, चेक, जीवन प्रमाण पत्र आदि। हर बार थोड़ा शुल्क लगता है। शाखा या ऐप में पंजीकरण करें।",
-        "हो. 70 वर्षांवरील आणि प्रवास करू न शकणारे लोक घरपोच बँकिंग मागू शकतात: रोख, चेक, हयातीचा दाखला वगैरे. प्रत्येक भेटीला थोडे शुल्क असते. शाखेत किंवा अ‍ॅपमध्ये नोंदणी करा.",
+        "हो. 70 वर्षांवरील आणि प्रवास करू न शकणारे लोक घरपोच बँकिंग मागू शकतात: रोख, चेक, हयातीचा दाखला वगैरे. प्रत्येक भेटीला थोडे शुल्क असते. शाखेत किंवा ॲपमध्ये नोंदणी करा.",
       ]),
       q(/pension|life certificate|jeevan|पेंशन|जीवन|पेन्शन|हयात/i, ["How do I give my life certificate for the pension?", "पेंशन के लिए जीवन प्रमाण पत्र कैसे दें?", "पेन्शनसाठी हयातीचा दाखला कसा द्यायचा?"], [
         "Once a year, usually in November. Come here with your pension number and Aadhaar, or do it at home with the Jeevan Pramaan face app. We can also visit you.",
         "साल में एक बार, आम तौर पर नवंबर में। पेंशन नंबर और आधार लेकर यहाँ आएँ, या घर बैठे जीवन प्रमाण के फ़ेस ऐप से दें। हम घर भी आ सकते हैं।",
-        "वर्षातून एकदा, साधारणपणे नोव्हेंबरमध्ये. पेन्शन क्रमांक आणि आधार घेऊन इथे या, किंवा घरबसल्या जीवन प्रमाणच्या फेस अ‍ॅपने द्या. आम्ही घरीही येऊ शकतो.",
+        "वर्षातून एकदा, साधारणपणे नोव्हेंबरमध्ये. पेन्शन क्रमांक आणि आधार घेऊन इथे या, किंवा घरबसल्या जीवन प्रमाणच्या फेस ॲपने द्या. आम्ही घरीही येऊ शकतो.",
       ]),
       q(/\bfd\b|interest|deposit|ब्याज|जमा|व्याज|ठेव/i, ["Do seniors get more interest?", "क्या वरिष्ठ नागरिकों को ज़्यादा ब्याज मिलता है?", "ज्येष्ठांना जास्त व्याज मिळते का?"], [
         "On fixed deposits, usually half a per cent more, from the age of 60. The Senior Citizens Savings Scheme can also be opened here. If you pay no income tax, one declaration a year stops the tax cut from your interest. Since April 2026 it is Form 121.",
@@ -338,7 +338,7 @@ export const STAFF: Record<Job, Officer> = {
     name: ["Arjun", "अर्जुन", "अर्जुन"],
     work: ["YONO and digital help", "YONO और डिजिटल मदद", "YONO आणि डिजिटल मदत"],
     icon: "phone",
-    hello: ["Hi! Bring out your phone. I will help you set up the app and UPI.", "नमस्ते! फ़ोन निकालिए, ऐप और UPI चालू करते हैं।", "नमस्कार! फोन काढा, अ‍ॅप आणि UPI सुरू करूया."],
+    hello: ["Hi! Bring out your phone. I will help you set up the app and UPI.", "नमस्ते! फ़ोन निकालिए, ऐप और UPI चालू करते हैं।", "नमस्कार! फोन काढा, ॲप आणि UPI सुरू करूया."],
     answers: [
       q(/start|install|register|yono|शुरू|चालू|योनो|सुरू/i, ["How do I start with YONO?", "YONO कैसे शुरू करें?", "YONO कसे सुरू करायचे?"], [
         "Install it only from the Play Store or App Store. Register with your account number and debit card, or your net banking login, on the phone that has your registered SIM. Choose an MPIN that nobody can guess.",
@@ -355,10 +355,10 @@ export const STAFF: Record<Job, Officer> = {
         "मोबाइल कंपनी से सिम ब्लॉक कराएँ, फिर 1800 1234 पर कॉल करके YONO और UPI रुकवाएँ। दूसरे डिवाइस से नेट बैंकिंग का पासवर्ड बदलें। नया सिम मिलने पर फिर पंजीकरण करें।",
         "मोबाइल कंपनीकडून सिम ब्लॉक करा, मग 1800 1234 वर फोन करून YONO आणि UPI थांबवा. दुसऱ्या उपकरणावरून नेट बँकिंगचा पासवर्ड बदला. नवीन सिम मिळाल्यावर पुन्हा नोंदणी करा.",
       ]),
-      q(/screen|share|anydesk|apk|ऐप|अ‍ॅप|शेयर|शेअर/i, ["A caller wants me to install an app.", "कॉल करने वाला ऐप इंस्टॉल करने को कहता है।", "फोन करणारा अ‍ॅप इन्स्टॉल करायला सांगतो."], [
+      q(/screen|share|anydesk|apk|ऐप|ॲप|शेयर|शेअर/i, ["A caller wants me to install an app.", "कॉल करने वाला ऐप इंस्टॉल करने को कहता है।", "फोन करणारा ॲप इन्स्टॉल करायला सांगतो."], [
         "Do not. Screen-sharing apps and files sent in a chat let a thief see your OTPs. The bank never asks for that. Hang up, and if you already did it, switch the phone off and call 1930.",
         "न करें। स्क्रीन शेयर करने वाले ऐप और चैट में भेजी फ़ाइलों से ठग आपका OTP देख लेता है। बैंक ऐसा कभी नहीं कहता। कॉल काट दें। कर चुके हों तो फ़ोन बंद करें और 1930 पर कॉल करें।",
-        "करू नका. स्क्रीन शेअर करणारी अ‍ॅप्स आणि चॅटवर पाठवलेल्या फाइल्समधून चोर तुमचा OTP पाहतो. बँक असे कधीही सांगत नाही. फोन बंद करा. आधीच केले असेल तर मोबाइल बंद करा आणि 1930 वर फोन करा.",
+        "करू नका. स्क्रीन शेअर करणारी ॲप्स आणि चॅटवर पाठवलेल्या फाइल्समधून चोर तुमचा OTP पाहतो. बँक असे कधीही सांगत नाही. फोन बंद करा. आधीच केले असेल तर मोबाइल बंद करा आणि 1930 वर फोन करा.",
       ]),
     ],
   },
