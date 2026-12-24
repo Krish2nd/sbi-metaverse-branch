@@ -81,6 +81,13 @@ export class HallReflection {
     };
   }
 
+  /** Makes the reflection again, after the browser has thrown the graphics memory away. */
+  renew(): void {
+    const time = this.wanted;
+    this.wanted = null;
+    if (time) void this.show(time);
+  }
+
   async show(time: keyof typeof PICTURES): Promise<void> {
     if (this.wanted === time) return;
     this.wanted = time;

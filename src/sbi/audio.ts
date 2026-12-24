@@ -33,6 +33,14 @@ export class BranchAudio {
     return this.enabled;
   }
 
+  /** Silent while the page is in the background. */
+  sleep(on: boolean): void {
+    if (on) this.stopSpeech();
+    if (!this.ctx) return;
+    if (on) void this.ctx.suspend().catch(() => undefined);
+    else if (this.enabled) void this.ctx.resume().catch(() => undefined);
+  }
+
   private startAmbience(): void {
     if (!this.ctx || !this.master || this.ambienceStarted) return;
     this.ambienceStarted = true;
@@ -103,6 +111,12 @@ export class BranchAudio {
     if (indoors === this.indoors) return;
     this.indoors = indoors;
     this.setRain(this.raining);
+  }
+
+  /** A short, distant car horn. */
+  horn(): void {
+    this.beep(392, 0.28, 0.035, "square");
+    this.beep(494, 0.28, 0.028, "square");
   }
 
   beep(freq = 880, dur = 0.1, vol = 0.12, type: OscillatorType = "sine"): void {

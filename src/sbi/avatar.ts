@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { LEAN, shrink } from "./lean";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
 
 export type AnimState = "idle" | "walk" | "run" | "sit" | "type" | "talk" | "point" | "wave";
@@ -242,7 +243,7 @@ export class AvatarLibrary {
     }
     const queue = [...byFile];
     // The guide and player go first; each loaded template is shared by all of its instances.
-    await Promise.all(Array.from({ length: Math.min(3, queue.length) }, async () => {
+    await Promise.all(Array.from({ length: Math.min(LEAN ? 2 : 3, queue.length) }, async () => {
       while (queue.length && !this.abort.signal.aborted) {
         const [file, actors] = queue.shift()!;
         try {
@@ -254,6 +255,9 @@ export class AvatarLibrary {
               if (this.abort.signal.aborted) return;
               throw new Error("The GLB does not contain a skinned character.");
             }
+            // Phones close pages that use much memory, so the crowd gets smaller pictures there.
+            const lead = actors.some((a) => a.opts.role === "guide" || a.opts.role === "player");
+            if (LEAN) await shrink(template.scene, lead ? 1024 : 512, lead ? 512 : 256);
             this.templates.set(file, template);
           }
           const gender = clipSkeletonFor(template) ?? (actors[0].opts.female ? "female" : "male");

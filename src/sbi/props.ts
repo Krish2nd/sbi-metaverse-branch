@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Seat } from "./types";
 import type { GeometryBatcher } from "./geometry";
 import type { MaterialLib } from "./materials";
 import { makeCanvas, toTex, drawSbiLogo } from "./materials";
@@ -11,6 +12,15 @@ export const WEST = -Math.PI / 2; // local +Z faces world -X
 export interface PropEnv {
   b: GeometryBatcher;
   mats: MaterialLib;
+  /** Collects the places to sit as furniture is put down. */
+  seats?: Seat[];
+}
+
+/** Notes a cushion at (lx, lz) of a piece of furniture. */
+export function addSeat(env: PropEnv, x: number, y: number, z: number, rotY: number, lx = 0, lz = 0): void {
+  const c = Math.cos(rotY);
+  const s = Math.sin(rotY);
+  env.seats?.push({ pos: new THREE.Vector3(x + lx * c + lz * s, y, z - lx * s + lz * c), rotY, taken: false });
 }
 
 type M = THREE.Material;
@@ -195,6 +205,7 @@ export function taskChair(env: PropEnv, x: number, y: number, z: number, rotY: n
     p.box(m.leatherBlack, 0.06, 0.03, 0.26, sx, 0.7, -0.02);
   }
   placeCollider(env, x, y, z, rotY, 0.62, 0.62, 1.0, "task chair");
+  addSeat(env, x, y, z, rotY, 0, -0.03);
   aoUnder(env, x, y, z, rotY, 0.95, 0.95);
 }
 
@@ -211,6 +222,7 @@ export function visitorChair(env: PropEnv, x: number, y: number, z: number, rotY
     p.box(m.chrome, 0.03, 0.03, 0.44, sx, 0.44, 0);
   }
   placeCollider(env, x, y, z, rotY, 0.52, 0.56, 0.94, "chair");
+  addSeat(env, x, y, z, rotY);
   aoUnder(env, x, y, z, rotY, 0.85, 0.85);
 }
 
@@ -232,6 +244,7 @@ export function bench3Seat(env: PropEnv, x: number, y: number, z: number, rotY: 
     p.box(m.chrome, 0.04, 0.03, 0.34, ax, 0.62, 0.0);
   }
   placeCollider(env, x, y, z, rotY, 1.88, 0.64, 0.92, "lounge bench");
+  for (const sx of [-0.6, 0, 0.6]) addSeat(env, x, y, z, rotY, sx, 0.04);
   aoUnder(env, x, y, z, rotY, 2.2, 1.0);
 }
 
@@ -249,6 +262,7 @@ export function sofa(env: PropEnv, x: number, y: number, z: number, rotY: number
   p.box(mat, 0.2, 0.32, 0.86, -0.9, 0.5, 0);
   p.box(mat, 0.2, 0.32, 0.86, 0.9, 0.5, 0);
   placeCollider(env, x, y, z, rotY, 2.02, 0.88, 0.88, "sofa");
+  for (const cx of [-0.56, 0, 0.56]) addSeat(env, x, y, z, rotY, cx, 0.1);
   aoUnder(env, x, y, z, rotY, 2.4, 1.25);
 }
 

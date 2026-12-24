@@ -93,6 +93,7 @@ function hedge(b: GeometryBatcher, mat: THREE.Material, cx: number, y0: number, 
     pos.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
+  b.solid(cx, y0 - 0.1, cz, w, h + 0.1, d, "hedge");
   b.place(g, mat, new THREE.Matrix4().makeTranslation(cx, y0 + h / 2, cz), "EXT");
   g.dispose();
 }

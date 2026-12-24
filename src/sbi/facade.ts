@@ -279,6 +279,11 @@ export function buildFacade(b: GeometryBatcher, mats: MaterialLib, groundY: numb
     ]);
     for (const r of base) {
       const top = r.z1 > 0.3;
+      if (top) {
+        const p = onWall(s, (r.x0 + r.x1) / 2, 0, 0.07);
+        const alongX = s.yaw === 0 || s.yaw === Math.PI;
+        b.solid(p.x, groundY, p.z, alongX ? r.x1 - r.x0 : 0.14, 3 - groundY, alongX ? 0.14 : r.x1 - r.x0, "outer wall");
+      }
       box(s, plinth, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, r.x1 - r.x0 + (r.x0 < s.u0 || r.x1 > s.u1 ? 0.14 : 0), r.z1 - r.z0, 0, 0.12);
       if (top) box(s, trim, (r.x0 + r.x1) / 2, r.z1 + 0.025, r.x1 - r.x0 + (r.x0 < s.u0 || r.x1 > s.u1 ? 0.2 : 0), 0.05, 0, 0.15, false);
     }

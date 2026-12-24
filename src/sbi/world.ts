@@ -40,7 +40,7 @@ import {
   EAST,
   WEST,
 } from "./props";
-import type { BranchEvents, Collider, Door, Hotspot, TourStop } from "./types";
+import type { BranchEvents, Collider, Door, Hotspot, Seat, TourStop } from "./types";
 
 export const GF_Y = 0;
 export const FF_Y = 5.1;
@@ -71,6 +71,8 @@ export interface World {
   doors: Door[];
   interactables: THREE.Object3D[];
   hotspots: Hotspot[];
+  /** Every chair, sofa and bench. */
+  seats: Seat[];
   tourStops: TourStop[];
   elevators: ElevatorBank;
   city: CitySystem;
@@ -89,6 +91,9 @@ export interface World {
   isDay: () => boolean;
   setInteriorLightsFull: (full: boolean) => void;
   issueToken: () => number;
+  restore: (s: { serving: number; token: number | null; access: string[] }) => void;
+  /** The areas the visitor may enter. */
+  access: string[];
   /** Calls the visitor's token at once. */
   callToken: () => void;
   grant: (area: string) => void;
@@ -133,7 +138,8 @@ export function buildWorld(events: BranchEvents): World {
   const m = mats.mats;
   const root = new THREE.Group();
   const b = new GeometryBatcher(mats.aoMat);
-  const env = { b, mats };
+  const seats: Seat[] = [];
+  const env = { b, mats, seats };
   const colliders: Collider[] = [];
   const doors: Door[] = [];
   const hotspots: Hotspot[] = [];
@@ -1153,9 +1159,27 @@ export function buildWorld(events: BranchEvents): World {
 
   // ---------------- Merge static geometry & build collider index ----------------
   for (const c of b.colliders) colliders.push(c);
+  for (const c of city.colliders) colliders.push(c);
+  for (const c of horizon.colliders) colliders.push(c);
   b.finalize(root);
   const spatial = new SpatialHash(4);
   spatial.build(colliders);
+  for (const c of city.traffic) spatial.addPlaced(c);
+
+  // Chairs, sofas and benches the visitor can sit on
+  seats.push(...city.seats);
+  const seatBox = new THREE.BoxGeometry(0.56, 0.62, 0.6);
+  const unseen = new THREE.MeshBasicMaterial({ visible: false });
+  const busy = [...staffPosts.map((s) => [s.x, s.y, s.z]), ...[0, 4, 8, 11].map((i) => loungeSeats[i]).filter(Boolean).map((s) => [s.x, 0, s.z])];
+  for (const s of seats) {
+    s.taken = busy.some(([x, y, z]) => Math.hypot(s.pos.x - x, s.pos.z - z) < 0.45 && Math.abs(s.pos.y - y) < 1);
+    const proxy = new THREE.Mesh(seatBox, unseen);
+    proxy.position.set(s.pos.x, s.pos.y + 0.56, s.pos.z);
+    proxy.rotation.y = s.rotY;
+    proxy.userData.seat = s;
+    root.add(proxy);
+    interactables.push(proxy);
+  }
 
   // Bind door meshes to Door objects via prebuilt lookup (we pushed slide/hinge/vault refs in parallel order? Use clean explicit mapping below:)
   // Map each Door to its meshes: created in order of `doors` using stored references array `doorMeshLists`.
@@ -1370,6 +1394,13 @@ export function buildWorld(events: BranchEvents): World {
     events.onToken(myToken, serving);
     return myToken;
   }
+  /** Puts the queue and the permissions back as they were, without announcing them. */
+  function restore(s: { serving: number; token: number | null; access: string[] }): void {
+    serving = s.serving;
+    myToken = s.token;
+    lastToken = Math.max(lastToken, serving, s.token ?? 0);
+    for (const a of s.access) access.add(a);
+  }
   function callToken(): void {
     if (myToken === null || serving >= myToken) return;
     serving = myToken;
@@ -1428,7 +1459,7 @@ export function buildWorld(events: BranchEvents): World {
       events.onServing(serving);
     }
     elevators.update(dt);
-    city.update(dt, t, triggers[0] ?? new THREE.Vector3());
+    city.update(dt, t, triggers);
     boardTimer += dt;
     if (boardTimer > 0.12) {
       tickerOffset += boardTimer * 110;
@@ -1446,6 +1477,7 @@ export function buildWorld(events: BranchEvents): World {
     spatial,
     doors,
     interactables,
+    seats,
     hotspots,
     tourStops,
     elevators,
@@ -1470,6 +1502,10 @@ export function buildWorld(events: BranchEvents): World {
     isDay: () => day,
     setInteriorLightsFull,
     issueToken,
+    restore,
+    get access() {
+      return [...access];
+    },
     callToken,
     grant,
     hasAccess,

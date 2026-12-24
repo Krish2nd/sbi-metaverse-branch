@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Collider } from "./types";
 
 export type SkyTime = "day" | "sunset" | "night";
 
@@ -64,6 +65,8 @@ export interface HorizonLook {
 
 export class Horizon {
   readonly group = new THREE.Group();
+  /** The parts near the campus that a visitor can bump into. */
+  readonly colliders: Collider[] = [];
   private readonly u = {
     uTime: { value: 0 },
     uSun: { value: new THREE.Vector3(0, 1, 0) },
@@ -469,6 +472,12 @@ void main(){
     this.own.push(mesh);
   }
 
+  /** Makes something solid, when it stands where a visitor can walk. */
+  private block(x0: number, x1: number, z0: number, z1: number, h: number, label: string): void {
+    if (x1 < -88 || x0 > 60 || z1 < -44 || z0 > 80) return;
+    this.colliders.push({ min: new THREE.Vector3(x0, this.groundY - 0.3, z0), max: new THREE.Vector3(x1, this.groundY + h, z1), enabled: true, label });
+  }
+
   // ---------------- Sea bridge ----------------
   private addBridge(): void {
     const deck: THREE.Matrix4[] = [];
@@ -490,6 +499,7 @@ void main(){
       put(tar, mid, y - 0.035, Z, len + 0.2, 0.05, 14, -tilt);
       for (const s of [-1, 1]) {
         put(deck, mid, y + 0.42, Z + s * 7.5, len + 0.2, 0.9, 0.3, -tilt);
+        if (x > -90) this.block(mid - len / 2, mid + len / 2, Z + s * 7.5 - 0.16, Z + s * 7.5 + 0.16, 1.1, "bridge parapet");
         if (x > -700) for (let k = 0; k < len; k += 6) put(line, x - k - 1.5, y + 0.02, Z + s * 0.0, 2.8, 0.02, s > 0 ? 0.16 : 0.001);
       }
       if (x < -112) for (const s of [-1, 1]) put(deck, mid, y - 14, Z + s * 4.4, 2.2, 26, 2.2);
@@ -586,6 +596,7 @@ void main(){
     palms.forEach(([x, z, s], i) => {
       m.compose(new THREE.Vector3(x, this.groundY - 0.05 - drop(x, z), z), q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(s, s, s));
       palmMesh.setMatrixAt(i, m);
+      this.block(x - 0.2, x + 0.2, z - 0.2, z + 0.2, 3, "palm");
     });
 
     // Street trees seen from a distance: a cluster of leafy lobes on a trunk. The shader
@@ -689,6 +700,7 @@ void main(){
       const y = this.groundY - drop(x0, z);
       rail.push(new THREE.Matrix4().makeScale(0.09, 1.05, 0.09).setPosition(x0, y + 0.5, z));
       const yaw = Math.atan2(x1 - x0, 2);
+      this.block(Math.min(x0, x1) - 0.05, Math.max(x0, x1) + 0.05, z, z + 2, 1.15, "railing");
       for (const h of [0.55, 1.0])
         rail.push(new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2, y + h, z + 1), q.setFromAxisAngle(up, yaw).clone(), new THREE.Vector3(0.06, 0.06, 2.05)));
     }

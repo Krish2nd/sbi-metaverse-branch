@@ -30,6 +30,11 @@ export class QualityManager {
     cb.onPixelRatio(this.pixelRatio);
   }
 
+  /** Begins with the setting that suited this device last time. */
+  startAt(tier: QualityTier): void {
+    if (this.mode === "auto") this.applyTier(tier);
+  }
+
   setMode(m: "auto" | QualityTier): void {
     this.mode = m;
     if (m === "auto") {

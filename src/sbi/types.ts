@@ -9,6 +9,14 @@ export interface Collider {
   solidOnly?: boolean;
 }
 
+/** A place to sit. `pos` is on the floor under the cushion; people face along `rotY`. */
+export interface Seat {
+  pos: THREE.Vector3;
+  rotY: number;
+  /** Someone from the branch or another customer sits here. */
+  taken: boolean;
+}
+
 export interface Door {
   id: string;
   label: string;

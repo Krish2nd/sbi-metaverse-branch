@@ -10,7 +10,7 @@ const CHAR_CULL = 26;
 /** Beyond this range a character stops casting shadows. */
 const CHAR_SHADOW = 13;
 
-interface NPC {
+export interface NPC {
   avatar: Avatar;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
@@ -38,12 +38,32 @@ interface NPC {
   blocked: number;
   destination: THREE.Vector3;
   shadowCasting: boolean;
+  /** Greeting the visitor until then. */
+  helloUntil: number;
+}
+
+/** Distance along a ray to an upright person, or null. */
+export function rayPerson(origin: THREE.Vector3, dir: THREE.Vector3, feet: THREE.Vector3, height: number): number | null {
+  const ox = origin.x - feet.x;
+  const oz = origin.z - feet.z;
+  const a = dir.x * dir.x + dir.z * dir.z;
+  if (a < 1e-6) return null;
+  const b = ox * dir.x + oz * dir.z;
+  const c = ox * ox + oz * oz - 0.3 * 0.3;
+  const disc = b * b - a * c;
+  if (disc < 0) return null;
+  const t = (-b - Math.sqrt(disc)) / a;
+  if (t < 0.2) return null;
+  const y = origin.y + dir.y * t - feet.y;
+  return y > 0 && y < height ? t : null;
 }
 
 export class NPCManager {
   group = new THREE.Group();
   npcs: NPC[] = [];
   private indoorTargets: THREE.Vector3[] = [];
+  /** The straight walks outdoors, as x1, z1, x2, z2. */
+  lines: [number, number, number, number][] = [];
   private doorTriggers: THREE.Vector3[] = [];
 
   constructor(world: World, people: AvatarLibrary) {
@@ -97,6 +117,7 @@ export class NPCManager {
         blocked: 0,
         destination: new THREE.Vector3(x, y, z),
         shadowCasting: true,
+        helloUntil: 0,
       };
       this.npcs.push(npc);
       if (role !== "staff" && role !== "sitter") this.doorTriggers.push(pos);
@@ -148,13 +169,14 @@ export class NPCManager {
 
     // 5) Pedestrians strolling on straight clear sidewalk segments (outdoors, ground at GY)
     const pedLines: [number, number, number, number][] = [
-      [-19, 25.2, -4, 25.2],
-      [6, 25.2, 21, 25.2],
-      [21.9, -9, 21.9, 13.5],
+      [-19, 24.55, -4, 24.55],
+      [6, 24.55, 21, 24.55],
+      [21.1, -9, 21.1, 13.5],
       [-22.0, -8.5, -22.0, 8.5],
       [-10, -18.0, 10, -18.0],
-      [36, -20, 36, 20],
+      [35.2, -20, 35.2, 20],
     ];
+    this.lines = pedLines;
     pedLines.forEach(([x1, z1, x2, z2], i) => {
       const n = addNPC(i % 2 === 1, x1, GY, z1, Math.atan2(x2 - x1, z2 - z1), "pedestrian", "walk", 100 + i);
       n.line = [
@@ -179,11 +201,41 @@ export class NPCManager {
     }
   }
 
+  private now = 0;
+
+  /** The person a ray meets first, within `far` metres. */
+  pick(origin: THREE.Vector3, dir: THREE.Vector3, far: number): { person: NPC; distance: number } | null {
+    let best: { person: NPC; distance: number } | null = null;
+    for (const n of this.npcs) {
+      const d = rayPerson(origin, dir, n.pos, n.role === "staff" || n.role === "sitter" ? 1.35 : 1.75);
+      if (d !== null && d < (best?.distance ?? far)) best = { person: n, distance: d };
+    }
+    return best;
+  }
+
+  /** Someone turns to the visitor and greets them. */
+  greet(person: NPC): void {
+    person.helloUntil = this.now + 3.2;
+    if (person.role === "guard") person.saluteUntil = this.now + 2.6;
+  }
+
+  /** Everyone standing close by waves back. */
+  greetNear(p: THREE.Vector3, reach = 6): number {
+    let n = 0;
+    for (const o of this.npcs) {
+      if (Math.abs(o.pos.y - p.y) > 1.5 || o.pos.distanceTo(p) > reach) continue;
+      this.greet(o);
+      n++;
+    }
+    return n;
+  }
+
   get triggers(): THREE.Vector3[] {
     return this.doorTriggers;
   }
 
   update(dt: number, t: number, playerPos: THREE.Vector3, world: World, city: CitySystem, viewer = playerPos): void {
+    this.now = t;
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
       const prevX = n.pos.x, prevZ = n.pos.z;
@@ -191,7 +243,13 @@ export class NPCManager {
       n.timer -= dt;
       n.headYaw *= 0.94;
 
-      if (n.role === "staff") {
+      const hello = t < n.helloUntil;
+      const facing = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
+      if (hello && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
+        // Stops for a moment, turns round and waves
+        n.yaw = facing;
+        state = "wave";
+      } else if (n.role === "staff") {
         const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
         if (d < 3.6 && Math.abs(n.pos.y - playerPos.y) < 2.0) {
           state = "sit";
@@ -203,6 +261,7 @@ export class NPCManager {
         }
       } else if (n.role === "sitter") {
         state = "sit";
+        if (hello) n.headYaw = Math.max(-0.75, Math.min(0.75, Math.atan2(Math.sin(facing - n.baseYaw), Math.cos(facing - n.baseYaw))));
       } else if (n.role === "guard") {
         state = "idle";
         const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);

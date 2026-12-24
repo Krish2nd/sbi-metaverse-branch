@@ -5,6 +5,7 @@ import type { Avatar, AvatarLibrary, AnimState } from "./avatar";
 import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
 import { FLOOR_HEIGHTS } from "./elevators";
 import type { BranchAudio } from "./audio";
+import { indoors, OUTING, postFor, type Post, type Waiting } from "./manners";
 
 interface WalkTask {
   kind: "walk";
@@ -50,6 +51,9 @@ function makeTagSprite(): THREE.Sprite {
   sp.scale.set(1.06, 0.265, 1);
   return sp;
 }
+
+/** Seconds she waits for someone who does not come along, on one walk. */
+const PATIENCE = 12;
 
 export class Guide {
   avatar: Avatar;
@@ -134,12 +138,13 @@ export class Guide {
     );
   }
 
-  startTour(): void {
+  startTour(from = 0): void {
     this.mode = "tour";
-    this.tourIdx = 0;
+    this.walksAlong = true;
+    this.tourIdx = Math.min(from, this.world.tourStops.length - 1);
     this.tasks = [];
     this.followPath = [];
-    this.beginStop(0);
+    this.beginStop(this.tourIdx);
   }
 
   stopTour(toFollow = true): void {
@@ -195,6 +200,9 @@ export class Guide {
 
   escortTo(targetStand: THREE.Vector3, lookAt: THREE.Vector3 | null, title: string): void {
     this.mode = "escort";
+    this.walksAlong = true;
+    this.escortGoal.copy(targetStand);
+    this.escortPause = 0;
     this.followPath = [];
     const legs = this.world.nav.planRoute(this.pos, targetStand, 0);
     this.tasks = this.legsToTasks(legs);
@@ -205,16 +213,47 @@ export class Guide {
       if (this.mode !== "escort") return;
       if (lookAt) this.faceTowards(lookAt);
       this.mode = "follow";
+      if (!indoors(targetStand)) this.outing = { at: targetStand.clone(), left: 40 };
       this.pointTimer = 3.0;
       this.say(`We have arrived at the ${title}. Feel free to explore it or click on it to interact!`);
     };
   }
 
-  escortPlayerToMe(): void {
-    // Escort guide back to visitor when visitor asks
+  /** Waves back at the visitor. */
+  wave(): void {
+    this.greetWaveTimer = 2.4;
+  }
+
+  /** Stands near the visitor at once, or at the place where she would wait for them. */
+  joinAt(playerPos: THREE.Vector3): void {
     this.mode = "follow";
     this.tasks = [];
+    this.followPath = [];
+    const post = postFor(playerPos, { met: this.met, asked: !this.walksAlong });
+    if (post) this.pos.copy(post.at);
+    else {
+      const near = this.world.nav.pathOn(this.world.nav.floorOf(playerPos.y), playerPos, new THREE.Vector3(playerPos.x + 1.6, playerPos.y, playerPos.z + 1.2)).pop();
+      const spot = near && near.distanceTo(playerPos) > 0.9 ? near : new THREE.Vector3(playerPos.x + 1.2, playerPos.y, playerPos.z);
+      this.pos.set(spot.x, this.nearestFloorY(playerPos.y), spot.z);
+    }
+    this.vel.set(0, 0, 0);
   }
+
+  /** While she shows the way, true for as long as she should let the visitor catch up. */
+  private leadPause(dt: number, playerPos: THREE.Vector3): boolean {
+    if (this.mode !== "escort" || this.tasks[0].kind !== "walk") return false;
+    const goal = this.escortGoal;
+    const behind = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
+    const visitorNearer = Math.hypot(playerPos.x - goal.x, playerPos.z - goal.z) < Math.hypot(this.pos.x - goal.x, this.pos.z - goal.z);
+    const wait = !visitorNearer && Math.abs(playerPos.y - this.pos.y) < 2.2 && behind > (this.escortPause > 0 ? 4.5 : 8);
+    if (!wait) {
+      if (this.escortPause > 0 && this.escortPause < PATIENCE) this.escortPause = 0;
+      return false;
+    }
+    this.escortPause += dt;
+    return this.escortPause < PATIENCE;
+  }
+  private escortGoal = new THREE.Vector3();
 
   private legsToTasks(legs: ReturnType<World["nav"]["planRoute"]>): Task[] {
     const out: Task[] = [];
@@ -371,7 +410,27 @@ export class Guide {
     if (this.greetWaveTimer > 0) this.greetWaveTimer -= dt;
     if (this.pointTimer > 0) this.pointTimer -= dt;
 
-    if (this.tasks.length > 0) {
+    const post = this.currentPost(playerPos, dt);
+    const why = this.mode === "follow" && this.tasks.length === 0 ? (post?.why ?? null) : null;
+    if (why !== this.waiting && (this.mode !== "follow" || this.tasks.length === 0)) {
+      this.waiting = why;
+      this.followPath = [];
+      this.followRepath = 0;
+      this.onWait(why);
+    }
+
+    // Coming out of the lift she stops a few steps short of the visitor.
+    if (this.mode === "follow" && !post && this.tasks.length === 1 && this.tasks[0].kind === "walk" && this.pos.distanceTo(playerPos) < 2.6) {
+      this.tasks = [];
+      this.vel.set(0, 0, 0);
+    }
+
+    if (this.tasks.length > 0 && this.leadPause(dt, playerPos)) {
+      // Showing the way: she stops until the visitor has caught up.
+      this.vel.set(0, 0, 0);
+      this.faceTowards(playerPos);
+      resolveVertical(this.world.spatial, this.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
+    } else if (this.tasks.length > 0) {
       const head = this.tasks[0];
       if (head.kind === "lift") {
         head.totalTime = (head.totalTime ?? 0) + dt;
@@ -401,6 +460,10 @@ export class Guide {
           cb?.();
         }
       }
+    } else if ((this.mode === "follow" || this.mode === "escort") && post) {
+      this.trailing = false;
+      moving = this.waitAt(dt, post);
+      resolveVertical(this.world.spatial, this.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
     } else if (this.mode === "follow" || this.mode === "escort") {
       const dXZ = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
       const dY = Math.abs(playerPos.y - this.pos.y);
@@ -411,7 +474,8 @@ export class Guide {
           const legs = this.world.nav.planRoute(this.pos, new THREE.Vector3(playerPos.x, this.nearestFloorY(playerPos.y), playerPos.z), 0);
           this.tasks = this.legsToTasks(legs);
         }
-      } else if (dXZ > 3.2) {
+      } else if (dXZ > (this.trailing ? 3.0 : 4.2)) {
+        this.trailing = true;
         // No upper bound: a distant visitor is followed, not abandoned.
         if (dXZ > 9) {
           // Far away: route properly so walls and furniture are respected.
@@ -460,7 +524,7 @@ export class Guide {
             }
           }
         } else this.followStuck = 0;
-      }
+      } else this.trailing = false;
       resolveVertical(this.world.spatial, this.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
       if (!moving && dXZ < 6 && dY < 2) {
         this.targetYaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
@@ -521,6 +585,68 @@ export class Guide {
   }
 
   private followRepath = 2;
+
+  /** False while the visitor has asked to walk alone. */
+  walksAlong = true;
+  /** Set once the visitor has been inside; before that she waits at the front. */
+  met = false;
+  /** She starts to wait somewhere, or is back at the visitor's side (null). */
+  onWait: (why: Waiting | null) => void = () => {};
+  /** Why she is standing somewhere else right now. */
+  waiting: Waiting | null = null;
+  /** Following in progress. She lets the visitor get a few steps away before she sets off. */
+  private trailing = false;
+  /** An outdoor place she has just led the visitor to, and how long she still stays there. */
+  private outing: { at: THREE.Vector3; left: number } | null = null;
+  private escortPause = 0;
+
+  /** The visitor wants company again, or would rather be alone. */
+  setCompany(on: boolean): void {
+    this.walksAlong = on;
+    if (this.mode === "tour" && !on) this.stopTour(true);
+    this.tasks = [];
+    this.followPath = [];
+    this.followRepath = 0;
+  }
+
+  private currentPost(playerPos: THREE.Vector3, dt: number): Post | null {
+    if (indoors(playerPos)) this.met = true;
+    if (this.outing) {
+      this.outing.left -= dt;
+      if (this.outing.left < 0 || indoors(playerPos) || this.outing.at.distanceTo(playerPos) > OUTING + 4 || !this.walksAlong) this.outing = null;
+      else if (this.outing.at.distanceTo(playerPos) < OUTING) return null;
+      else return { why: "outside", at: this.outing.at, look: playerPos };
+    }
+    return postFor(playerPos, { met: this.met, asked: !this.walksAlong });
+  }
+
+  /** Walks to where she waits, and stays there facing the door. */
+  private waitAt(dt: number, post: Post): boolean {
+    const floors = Math.abs(post.at.y - this.pos.y) > 2.2;
+    const away = Math.hypot(post.at.x - this.pos.x, post.at.z - this.pos.z);
+    this.followRepath -= dt;
+    if (floors) {
+      if (this.followRepath <= 0) {
+        this.followRepath = 2.5;
+        this.tasks = this.legsToTasks(this.world.nav.planRoute(this.pos, post.at, 0));
+      }
+      return false;
+    }
+    if (away < 0.45) {
+      this.followPath = [];
+      this.faceTowards(post.look);
+      return false;
+    }
+    if (this.followPath.length === 0 || this.followRepath <= 0) {
+      this.followRepath = 1.4;
+      this.followPath = this.world.nav.pathOn(this.world.nav.floorOf(this.pos.y), this.pos, post.at);
+    }
+    while (this.followPath.length > 0 && Math.hypot(this.followPath[0].x - this.pos.x, this.followPath[0].z - this.pos.z) < 0.4) this.followPath.shift();
+    const next = this.followPath[0] ?? post.at;
+    this.stepToward(dt, next.x, next.z, away > 6 ? 2.6 : 1.7);
+    return true;
+  }
+
   private nearestFloorY(y: number): number {
     return y < 2.5 ? 0 : 5.1;
   }

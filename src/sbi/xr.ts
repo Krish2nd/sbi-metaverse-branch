@@ -404,6 +404,7 @@ export class VRExperience {
       const vz = (fwd.z * -my + right.z * mx) * speed * dt;
       moveBody(this.world.spatial, this.player.body, vx, vz, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
     }
+    this.player.space.apply(this.world.spatial, this.player.body, dt, mx !== 0 || my !== 0, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
     resolveVertical(this.world.spatial, this.player.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.5 });
     this.rig.position.copy(this.player.pos);
     // Keep FP yaw roughly aligned with where the headset looks (clean exit from VR)
@@ -498,6 +499,7 @@ export class VRExperience {
         snapDown: 0.4,
       });
     }
+    this.player.space.apply(this.world.spatial, this.player.body, dt, this.holdWalk, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
     resolveVertical(this.world.spatial, this.player.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.5 });
     // Camera = player eyes (position), gyro drives orientation
     this.camera.position.set(this.player.pos.x, this.player.pos.y + this.player.eye, this.player.pos.z);

@@ -5,19 +5,19 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildWorld, type World } from "./sbi/world";
 import { Player, type InputState } from "./sbi/player";
 import { Guide } from "./sbi/guide";
-import { NPCManager } from "./sbi/npcs";
+import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
 import { BranchAudio } from "./sbi/audio";
 import { QualityManager, type QualityTier } from "./sbi/quality";
 import { VRExperience, type VRAction } from "./sbi/xr";
 import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/assets";
-import { moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
+import { freeSpot, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
 import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
 import InstallApp from "./components/InstallApp";
 import Icon from "./components/Icon";
 import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
 import BankDesk, { deskAt, DESKS } from "./bank";
-import { accessStore, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
+import { accessStore, detectLang, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
 import { deskFor, riya, type Desk } from "./bank/riya";
 import { LangPicker, type Branch } from "./bank/ui";
 import type { IconName } from "./sbi/icons";
@@ -44,7 +44,10 @@ import { Effects } from "./sbi/effects";
 import { GY } from "./sbi/city";
 import type { SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
-import type { BranchEvents, Door, Hotspot } from "./sbi/types";
+import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
+import { companyWish, hello, waitLine } from "./sbi/greetings";
+import { bootWentWell, lastVisit, saveVisit, type Session } from "./sbi/session";
+import { LEAN, releaseGpu } from "./sbi/lean";
 
 /** Quick questions under the chat. */
 const CHIPS: Line[] = [
@@ -108,6 +111,11 @@ interface GameRefs {
   labels: Map<string, HTMLDivElement>;
   bubbleEl: HTMLDivElement | null;
   doInteractAt: (ndcX: number, ndcY: number) => void;
+  wave: () => void;
+  /** Puts the visitor back where they were. */
+  resume: (s: Session) => void;
+  /** Forgets the visit and goes back to the front of the branch. */
+  startOver: () => void;
   dockScreen: () => void;
   applySky: (time: SkyTime, rain: boolean) => void;
   visit: (hotspotId: string) => void;
@@ -125,12 +133,17 @@ export default function App() {
   const sensitivityRef = useRef(1);
   const tpDistRef = useRef(4.2);
 
-  const [started, setStarted] = useState(false);
+  // A visit that was cut short, for example because the phone closed the page in the background
+  const [last] = useState(() => lastVisit());
+  const [started, setStarted] = useState(!!last?.now);
+  const startedRef = useRef(started);
+  startedRef.current = started;
+  const [company, setCompanyState] = useState(true);
   const [mode, setModeState] = useState<Mode>("fp");
-  const [sky, setSky] = useState<SkyTime>("day");
-  const [rain, setRain] = useState(false);
+  const [sky, setSky] = useState<SkyTime>(last?.now ? last.session.sky : "day");
+  const [rain, setRain] = useState(!!last?.now && last.session.rain);
   const [sound, setSound] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(!!last?.now && last.session.chat);
   const [helpOpen, setHelpOpen] = useState(false);
   const [liftOpen, setLiftOpen] = useState(false);
   const [liftTick, setLiftTick] = useState(0);
@@ -145,7 +158,7 @@ export default function App() {
   const [myToken, setMyToken] = useState<number | null>(null);
   const [serving, setServing] = useState(11);
   const [queueAhead, setQueueAhead] = useState(0);
-  const [desk, setDesk] = useState<Desk | null>(null);
+  const [desk, setDesk] = useState<Desk | null>(last?.now ? last.session.desk : null);
   const deskRef = useRef(desk);
   deskRef.current = desk;
   // The browser's own bars match the panels.
@@ -207,6 +220,10 @@ export default function App() {
     dockedRef.current = on;
     setDockedState(on);
   };
+  const chatOpenRef = useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
+  const skyRef = useRef({ sky, rain });
+  skyRef.current = { sky, rain };
   const actionsRef = useRef<Record<string, () => void>>({
     day: () => {},
     sound: () => {},
@@ -281,6 +298,13 @@ export default function App() {
       if (G.current !== g) return;
       const topic = contextOf(chatRef.current, threadId);
       g.guide.setContextTopic(topic);
+      const wish = companyWish(text, detectLang(text, langStore.get()));
+      if (wish) {
+        setCompany(wish.company);
+        setChat((prev) => addMessage(prev, { from: "guide", text: wish.reply }, threadId));
+        g.guide.speakLine(wish.reply, speechTag(detectLang(text, langStore.get())));
+        return;
+      }
       const own = riya(text, langStore.get());
       const res = own ?? { ...g.guide.answer(text, g.player.pos), desk: deskFor(text), lang: "en" as const, fixed: false };
       const nextContext = g.guide.getContextTopic();
@@ -347,7 +371,7 @@ export default function App() {
       camera.rotation.order = "YXZ";
 
       const pmrem = new THREE.PMREMGenerator(renderer);
-      const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      let envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
 
       const audio = new BranchAudio();
       let world: World;
@@ -438,6 +462,7 @@ export default function App() {
         audio.liftDing();
       };
       player.onStep = (run) => audio.footstep(run);
+      world.city.hooks.horn = () => audio.horn();
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.target.set(0, 4, 2);
@@ -496,10 +521,64 @@ export default function App() {
       let dockScreen = () => {};
       let visit: (id: string) => void = () => {};
       let screenLang = langStore.get();
+      /** Behind the avatar, the camera is further away from what the visitor can reach. */
+      const reach = (r: number): number => r + (modeRef.current === "tp" && !vrActive() ? tpDistRef.current : 0);
+      const open = (origin: THREE.Vector3, dir: THREE.Vector3, distance: number, slack: number): boolean =>
+        raycastColliders(world.spatial, origin, new THREE.Vector3().copy(origin).addScaledVector(dir, distance), 0.01) * distance > distance - slack;
+      type Aim = { seat: Seat } | { person: NPC } | { guide: true } | null;
+      /** A free seat or a person the ray points at, before any door or place. */
+      const aimAt = (origin: THREE.Vector3, dir: THREE.Vector3, far: number, hits: THREE.Intersection[]): Aim => {
+        if (vrActive() || dockedRef.current || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
+        for (const hit of hits) {
+          if (hit.object.userData.door || hit.object.userData.helpScreen) break;
+          const seat = hit.object.userData.seat as Seat | undefined;
+          if (!seat || seat.taken || seat === player.seat) continue;
+          if (Math.abs(seat.pos.y - player.pos.y) > 0.9 || Math.hypot(seat.pos.x - player.pos.x, seat.pos.z - player.pos.z) > 3.4) continue;
+          if (open(origin, dir, hit.distance, 0.7)) return { seat };
+        }
+        const first = hits.find((h) => !h.object.userData.seat)?.distance ?? far;
+        const who = npcs.pick(origin, dir, first);
+        const her = rayPerson(origin, dir, guide.pos, 1.75);
+        if (her !== null && her < Math.min(first, who?.distance ?? far)) return open(origin, dir, her, 0.5) ? { guide: true } : null;
+        return who && open(origin, dir, who.distance, 0.5) ? { person: who.person } : null;
+      };
+      const sitDown = (seat: Seat) => {
+        if (together.isAt(seat.pos)) {
+          showToast("Your friend is sitting there");
+          return;
+        }
+        audio.click();
+        // Behind the avatar, turn round to see them from the front.
+        player.sit(seat, modeRef.current === "tp" ? seat.rotY + 0.6 : undefined);
+      };
+      const waveHand = () => {
+        // People get up to greet somebody.
+        player.stand(world.spatial);
+        player.wave(player.seat ? 3 : 2.4);
+        together.wave();
+        const near = npcs.greetNear(player.pos);
+        const riyaNear = guide.pos.distanceTo(player.pos) < 8;
+        if (riyaNear) guide.wave();
+        showToast(near || riyaNear ? "You wave. People near you wave back." : "You wave. Nobody is close enough to see it.");
+      };
+
       const interactRay = (origin: THREE.Vector3, dir: THREE.Vector3): boolean => {
         raycaster.set(origin, dir);
-        raycaster.far = 5.5;
+        raycaster.far = reach(5.5);
         const hits = raycaster.intersectObjects(world.interactables, false);
+        const aim = aimAt(origin, dir, raycaster.far, hits);
+        if (aim) {
+          if ("seat" in aim) sitDown(aim.seat);
+          else if ("guide" in aim) {
+            guide.wave();
+            actionsRef.current.talk();
+          } else {
+            audio.click();
+            npcs.greet(aim.person);
+            showToast(hello(aim.person.role, langStore.get()));
+          }
+          return true;
+        }
         for (const hit of hits) {
           const h = hit.object.userData.hotspot as Hotspot | undefined;
           const d = hit.object.userData.door as Door | undefined;
@@ -535,7 +614,11 @@ export default function App() {
       const interactAtNdc = (nx: number, ny: number): boolean => {
         const origin = camera.position.clone();
         const dir = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(origin).normalize();
-        return interactRay(origin, dir);
+        if (interactRay(origin, dir)) return true;
+        // Pressing "use" with nothing in view gets up from a chair.
+        if (nx || ny || !player.seat) return false;
+        player.stand(world.spatial);
+        return true;
       };
 
       const together = new SharedVisit(scene, people);
@@ -548,6 +631,15 @@ export default function App() {
         if (kind !== "leave") audio.beep(kind === "say" ? 940 : 740, 0.12, 0.07);
       };
       setVisit(together);
+      together.seatAt = (p) => world.seats.find((s) => s.pos.distanceTo(p) < 0.12)?.rotY;
+      const told = new Map<string, number>();
+      guide.onWait = (why) => {
+        if (!why || !startedRef.current || !guide.met || guide.speakingUntil > performance.now() / 1000) return;
+        const line = waitLine(why, langStore.get());
+        if (!line || (told.get(why) ?? -1e9) > elapsedSim - 75 || guide.pos.distanceTo(player.pos) > 16) return;
+        told.set(why, elapsedSim);
+        guide.speakLine(line, speechTag(langStore.get()));
+      };
       const effects = (effectsRef = new Effects(renderer));
       effects.glow = 0.1;
       const quality = new QualityManager({
@@ -624,6 +716,9 @@ export default function App() {
         applySky,
         visit: (id) => visit(id),
         assets,
+        wave: waveHand,
+        resume: (s) => resume(s),
+        startOver: () => startOver(),
       };
       G.current = game;
       setBooting(false);
@@ -782,6 +877,7 @@ export default function App() {
         }
         keys.add(e.code);
         if (e.code === "KeyE") interactAtNdc(0, 0);
+        if (e.code === "KeyH" && !e.repeat) waveHand();
         if (e.code === "Escape") {
           setDocked(false);
           setDesk(null);
@@ -823,11 +919,143 @@ export default function App() {
       };
       const onContextLost = (e: Event) => {
         e.preventDefault();
-        showToast("Graphics context interrupted — restoring…");
+        contextGone = true;
+        window.clearTimeout(rescue);
+        if (!document.hidden) rescueSoon();
       };
       const onContextRestored = () => {
-        showToast("Graphics restored");
+        contextGone = false;
+        window.clearTimeout(rescue);
+        // Pictures made on the graphics chip itself have to be made again.
+        const old = envRT;
+        envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        scene.environment = envRT.texture;
+        applySky(skyRef.current.sky, skyRef.current.rain); // outdoor surfaces hold it themselves
+        old.dispose();
+        reflection.renew();
+        renderer.shadowMap.needsUpdate = true;
       };
+      let contextGone = false;
+      let rescue = 0;
+      /** The browser did not bring the picture back: load the page again and go on from here. */
+      const rescueSoon = () => {
+        rescue = window.setTimeout(() => {
+          if (!contextGone || disposed) return;
+          remember();
+          location.reload();
+        }, 5000);
+      };
+
+      // -------- Keeping the visit --------
+      const remember = () => {
+        if (!startedRef.current || disposed) return;
+        const p = player.seat ? player.seat.pos : player.pos;
+        const round = (n: number) => Math.round(n * 1000) / 1000;
+        saveVisit({
+          at: Date.now(),
+          pos: [round(p.x), round(p.y), round(p.z)],
+          yaw: round(player.yaw),
+          pitch: round(player.pitch),
+          mode: modeRef.current,
+          seat: player.seat ? world.seats.indexOf(player.seat) : -1,
+          sky: skyRef.current.sky,
+          rain: skyRef.current.rain,
+          sound: audio.enabled || wantSound,
+          serving: world.serving,
+          token: world.myToken,
+          access: world.access,
+          met: guide.met,
+          company: guide.walksAlong,
+          tour: guide.mode === "tour" ? guide.tourIdx : -1,
+          desk: deskRef.current,
+          chat: chatOpenRef.current,
+          tier: quality.tier,
+        });
+      };
+      let wantSound = false;
+      /** Browsers allow sound only after a touch or a key. */
+      const onFirstTouch = () => {
+        if (!wantSound) return;
+        wantSound = false;
+        if (!audio.enabled) setSound(audio.toggle());
+      };
+      const resume = (s: Session) => {
+        world.restore(s);
+        setServing(s.serving);
+        if (s.token !== null) {
+          setMyToken(s.token);
+          setQueueAhead(Math.max(0, s.token - s.serving));
+        }
+        if (s.tier) quality.startAt(s.tier);
+        applySky(s.sky, s.rain);
+        setSky(s.sky);
+        setRain(s.rain);
+        audio.setRain(s.rain);
+        let [x, y, z] = s.pos;
+        // Never inside a lift that may have moved on.
+        if (x < -17.3 && z > -4.6 && z < 0.6) x = -16.3;
+        const onFloor = Math.abs(y - GY) < 0.5 ? y : Math.abs(y) < 0.3 ? 0 : Math.abs(y - 5.1) < 0.3 ? 5.1 : y;
+        y = onFloor;
+        const seat = s.seat >= 0 ? world.seats[s.seat] : undefined;
+        if (seat && Math.hypot(seat.pos.x - x, seat.pos.z - z) < 0.5) {
+          player.teleport(seat.pos.x + Math.sin(seat.rotY) * 0.8, seat.pos.y, seat.pos.z + Math.cos(seat.rotY) * 0.8, s.yaw);
+          player.sit(seat, s.yaw);
+        } else {
+          const free = freeSpot(world.spatial, x, y, z, player.radius, player.height) ?? { x: 0, z: 20.8 };
+          player.teleport(free.x, y, free.z, s.yaw);
+        }
+        player.pitch = s.pitch;
+        guide.met = s.met;
+        guide.walksAlong = s.company;
+        setCompanyState(s.company);
+        guide.joinAt(player.pos);
+        if (s.tour >= 0) guide.startTour(s.tour);
+        if (s.mode !== "fp") switchMode(s.mode);
+        wantSound = s.sound;
+        blend = 1;
+        showToast("Welcome back. You are where you left off.");
+      };
+      const startOver = () => {
+        applySky("day", false);
+        setSky("day");
+        setRain(false);
+        audio.setRain(false);
+        switchMode("fp");
+        player.teleport(0, GY, 20.8, 0);
+        player.pitch = 0;
+        guide.stopTour(true);
+        guide.met = false;
+        guide.walksAlong = true;
+        setCompanyState(true);
+        guide.pos.set(1.45, -0.32, 18.1);
+        guide.greet();
+        remember();
+      };
+      let sleepTimer = 0;
+      const onHide = () => {
+        remember();
+        keys.clear();
+        audio.sleep(true);
+        // After a few seconds away, hand back graphics memory so the phone keeps the page.
+        if (LEAN && !vr.active)
+          sleepTimer = window.setTimeout(() => {
+            if (document.hidden && !contextGone) releaseGpu(scene, [world.sun]);
+          }, 4000);
+      };
+      const onShow = () => {
+        window.clearTimeout(sleepTimer);
+        audio.sleep(false);
+        if (contextGone) rescueSoon();
+      };
+      const onVisibility = () => (document.hidden ? onHide() : onShow());
+      const saveTimer = window.setInterval(() => {
+        if (!document.hidden) remember();
+      }, 3000);
+      timers.push(window.setTimeout(bootWentWell, 25_000));
+      document.addEventListener("visibilitychange", onVisibility);
+      window.addEventListener("pagehide", remember);
+      window.addEventListener("pointerup", onFirstTouch);
+      window.addEventListener("keydown", onFirstTouch);
 
       canvas.addEventListener("pointerdown", onPointerDown);
       canvas.addEventListener("pointerup", onCanvasPointerUp);
@@ -1000,6 +1228,23 @@ export default function App() {
 
         // Update order: elevators/doors first so riders follow fresh cab Y
         world.update(dt, t, triggers);
+        const around = player.space.people;
+        around.length = 0;
+        around.push(guide.pos);
+        for (const n of npcs.npcs) around.push(n.pos);
+        together.addPlaces(around);
+        // A car that joined the road where someone stands: they step out of it.
+        for (const c of world.city.traffic) {
+          if (player.pos.y < c.max.y && Math.abs(player.pos.x - (c.min.x + c.max.x) / 2) < 2.6 && Math.abs(player.pos.z - (c.min.z + c.max.z) / 2) < 1.2) {
+            const free = freeSpot(world.spatial, player.pos.x, player.pos.y, player.pos.z, player.radius, player.height);
+            if (free) player.pos.set(free.x, player.pos.y, free.z);
+          }
+        }
+        if (vr.active && player.seat) {
+          // In a headset the visitor stands on their own feet.
+          const free = freeSpot(world.spatial, player.pos.x, player.pos.y, player.pos.z, player.radius, player.height);
+          if (free) player.teleport(free.x, player.pos.y, free.z);
+        }
         if (curMode !== "orbit" && !vr.active) {
           player.update(dt, world.spatial, inputState, world.baseGround);
         }
@@ -1029,7 +1274,7 @@ export default function App() {
         } else if (curMode === "tp") {
           const fx = -Math.sin(player.yaw),
             fz = -Math.cos(player.yaw);
-          headPos.set(p.x, p.y + 1.55, p.z);
+          headPos.set(p.x, p.y + (player.seat ? 1.42 : 1.55), p.z);
           desPos.set(headPos.x - fx * tpDistRef.current, headPos.y + 1.05 - player.pitch * 3.0, headPos.z - fz * tpDistRef.current);
           desPos.y = Math.max(desPos.y, p.y + 0.45);
           const tHit = raycastColliders(world.spatial, headPos, desPos, 0.24);
@@ -1038,7 +1283,7 @@ export default function App() {
           // ensure never inside geometry after smoothing
           const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
           if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
-          camLookTmp.set(p.x + fx * 0.8, p.y + 1.4 + player.pitch * 1.5, p.z + fz * 0.8);
+          camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
           camera.lookAt(camLookTmp);
           targetQuat.copy(camera.quaternion);
         } else if (curMode === "cinematic") {
@@ -1079,11 +1324,13 @@ export default function App() {
           uiTimer = 0;
           audio.setRainIndoors(Math.abs(camera.position.x) < 20 && camera.position.z > -14 && camera.position.z < 12);
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
-          raycaster.far = 4.2;
+          raycaster.far = reach(4.2);
           const hits = raycaster.intersectObjects(world.interactables, false);
           let nh = "";
           let atPlace = false;
-          for (const hit of hits) {
+          const aim = aimAt(raycaster.ray.origin, raycaster.ray.direction, raycaster.far, hits);
+          if (aim) nh = "seat" in aim ? "Sit down" : "guide" in aim ? "Talk to Riya" : "Say hello";
+          else for (const hit of hits) {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
             if (h) {
@@ -1096,6 +1343,7 @@ export default function App() {
               break;
             }
           }
+          if (!nh && player.seat) nh = "Stand up";
           if (nh !== hintRef.current) {
             hintRef.current = nh;
             setHint(nh);
@@ -1195,6 +1443,7 @@ export default function App() {
       };
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
+      if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
       void world.city.loadModels().then((ok) => {
@@ -1208,6 +1457,13 @@ export default function App() {
         renderer.setAnimationLoop(null);
         vr.dispose();
         for (const tm of timers) clearTimeout(tm);
+        window.clearInterval(saveTimer);
+        window.clearTimeout(rescue);
+        window.clearTimeout(sleepTimer);
+        document.removeEventListener("visibilitychange", onVisibility);
+        window.removeEventListener("pagehide", remember);
+        window.removeEventListener("pointerup", onFirstTouch);
+        window.removeEventListener("keydown", onFirstTouch);
         canvas.removeEventListener("pointerdown", onPointerDown);
         canvas.removeEventListener("pointerup", onCanvasPointerUp);
         canvas.removeEventListener("mousedown", onMouseDownDrag);
@@ -1254,6 +1510,7 @@ export default function App() {
     } catch (err) {
       console.error(err);
       setBootError(err instanceof Error ? err.message : "Unable to initialise 3D engine.");
+      setStarted(false);
       setBooting(false);
       return undefined;
     }
@@ -1280,7 +1537,8 @@ export default function App() {
   }, [liftOpen]);
   void liftTick;
 
-  const enter = () => {
+  /** `back` continues an earlier visit instead of starting at the front of the branch. */
+  const enter = (back = false) => {
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();
@@ -1291,6 +1549,11 @@ export default function App() {
       g.audio.toggle();
       setSound(true);
     }
+    if (back && last) {
+      g.resume(last.session);
+      setDesk(last.session.desk);
+      return;
+    }
     setTimeout(() => {
       if (G.current !== g) return;
       g.guide.greet();
@@ -1298,6 +1561,17 @@ export default function App() {
     }, 700);
   };
 
+  // A visit that simply goes on needs the parts that "enter" would have started.
+  useEffect(() => {
+    if (!last?.now) return;
+    if (invited) setExtra("visit");
+    if (aiStore.get().mode === "device") void device.load();
+  }, []);
+
+  const setCompany = (on: boolean) => {
+    G.current?.guide.setCompany(on);
+    setCompanyState(on);
+  };
   const setSkyTo = (time: SkyTime, rainy: boolean) => {
     const g = G.current;
     if (!g) return;
@@ -1328,6 +1602,7 @@ export default function App() {
     const g = G.current;
     if (!g) return;
     g.guide.startTour();
+    setCompanyState(true);
     pushMsg({ from: "guide", text: "Guided tour started! Walk with me — say 'Join Guide' anytime if you want to catch up instantly." });
   };
 
@@ -1428,6 +1703,7 @@ export default function App() {
       showToast(`Guide arranged permission for you to visit ${h.title}`);
     }
     g.guide.escortTo(h.stand, h.look, h.title);
+    setCompanyState(true);
     setPanel(null);
     showToast(`Riya is walking to ${h.title}. Follow her.`);
   };
@@ -1506,6 +1782,7 @@ export default function App() {
     tour: startTourFromUi,
     exit: () => G.current?.vr.exitImmersive(),
     atm: () => openDesk("atm"),
+    talk: () => openOnly("chat"),
     practice: () => (deskRef.current ? setDesk(null) : openDesk("hub")),
   };
 
@@ -1555,7 +1832,8 @@ export default function App() {
     const g = G.current;
     if (!g) return;
     const gp = g.guide.pos;
-    g.player.teleport(gp.x + 1.4, gp.y, gp.z + 0.8, g.guide.yaw);
+    const free = freeSpot(g.world.spatial, gp.x + 1.4, gp.y, gp.z + 0.8, 0.32, 1.74, gp) ?? gp;
+    g.player.teleport(free.x, gp.y, free.z, Math.atan2(free.x - gp.x, free.z - gp.z));
     showToast("You are next to Riya");
   };
   const statusPills = (
@@ -1674,6 +1952,7 @@ export default function App() {
               <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
               <span className="hidden items-center gap-1.5 lg:flex"><kbd>Shift</kbd> run</span>
               <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> use</span>
+              <span className="hidden items-center gap-1.5 xl:flex"><kbd>H</kbd> wave</span>
             </div>
           )}
 
@@ -1712,7 +1991,10 @@ export default function App() {
               </div>
               {!sheetOpen && (
                 <div className="hud-actions absolute z-20 flex items-end gap-3">
-                  <TouchAction icon="jump" label="Jump" onPress={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
+ <div className="flex flex-col items-center gap-3">
+                    <TouchAction icon="wave" label="Wave" onPress={() => G.current?.wave()} />
+                    <TouchAction icon="jump" label="Jump" onPress={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
+                  </div>
                   <div className="flex flex-col items-center gap-3">
                     <TouchAction
                       icon="run"
@@ -1746,6 +2028,12 @@ export default function App() {
               onSky={(t) => setSkyTo(t, rain)}
               onRain={() => setSkyTo(sky, !rain)}
               onSound={toggleSound}
+              company={company}
+              onCompany={() => setCompany(!company)}
+              onStartOver={() => {
+                openOnly(null);
+                G.current?.startOver();
+              }}
               onPractice={() => openDesk("hub")}
               onTogether={() => openExtra("visit")}
               simple={access.simple}
@@ -2078,6 +2366,14 @@ export default function App() {
                     <dd>Click the scene to look around with the mouse. <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk, <kbd>Shift</kbd> runs, <kbd>Space</kbd> jumps and <kbd>E</kbd> uses what you look at.</dd>
                   </div>
                 )}
+                <div>
+                  <dt>Sit and greet</dt>
+                  <dd>{isTouchDevice ? "Tap" : "Click"} a free chair, sofa or bench to sit down. Walk to stand up. {isTouchDevice ? "Tap" : "Click"} a person to say hello{isTouchDevice ? ", or use the hand button to wave." : <>, or press <kbd>H</kbd> to wave.</>}</dd>
+                </div>
+                <div>
+                  <dt>Riya’s company</dt>
+                  <dd>Riya walks with you in the customer areas and waits outside private rooms. Tell her “wait here” or “come with me” in chat, or use the switch in the menu.</dd>
+                </div>
                 {isTouchDevice && (
                   <div>
                     <dt>Walk</dt>
@@ -2202,6 +2498,12 @@ export default function App() {
       )}
 
       {started && <div className="arrive" />}
+      {started && booting && (
+        <div role="status" className="going-back">
+          <SbiLogo className="h-14 w-14" />
+          <p>{tr("Taking you back to where you were…", "आपको वहीं ले जा रहे हैं जहाँ आप थे…", "तुम्ही जिथे होता तिथे परत नेत आहोत…")}</p>
+        </div>
+      )}
       {!started && (
         <div className="start">
           <div className="start-copy">
@@ -2219,9 +2521,18 @@ export default function App() {
                   <Icon name="users" solid className="h-6 w-6 shrink-0" /> A friend invited you to visit together.
                 </p>
               )}
-              <button onClick={enter} disabled={booting || !!bootError} className="start-go">
-                {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
-              </button>
+              {last && !bootError && !invited ? (
+                <>
+                  <button onClick={() => enter(true)} disabled={booting} className="start-go">
+                    {booting ? "Preparing the branch…" : "Continue your visit"}
+                  </button>
+                  <button onClick={() => enter()} disabled={booting} className="start-again">Enter the Branch from the start</button>
+                </>
+              ) : (
+                <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
+                  {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+                </button>
+              )}
               <InstallApp />
               {bootError && <p className="mt-3 text-sm text-bad">{bootError}</p>}
             </div>

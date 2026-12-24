@@ -125,6 +125,66 @@ export function overlapsAt(
   return null;
 }
 
+/**
+ * People are solid too. Whoever is moving stops at the other person and slides past them.
+ * Someone who keeps pushing for a while is let through, so nobody can be walled in.
+ */
+export class PersonalSpace {
+  /** Everyone the visitor can bump into, as positions of their feet. */
+  people: THREE.Vector3[] = [];
+  private held = 0;
+  private yieldFor = 0;
+
+  apply(hash: SpatialHash, body: PhysicsBody, dt: number, moving: boolean, baseGround: number, opts: PhysicsOptions): void {
+    if (this.yieldFor > 0) {
+      this.yieldFor -= dt;
+      return;
+    }
+    let touching = false;
+    for (const p of this.people) {
+      if (Math.abs(p.y - body.pos.y) > 1.5) continue;
+      const dx = body.pos.x - p.x;
+      const dz = body.pos.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= CLEARANCE || d < 1e-4) continue;
+      touching = true;
+      // Ease out of a deep overlap instead of jumping.
+      const push = Math.min(CLEARANCE - d, dt * 6);
+      moveBody(hash, body, (dx / d) * push, (dz / d) * push, baseGround, opts);
+    }
+    this.held = touching && moving ? this.held + dt : Math.max(0, this.held - dt * 2);
+    if (this.held > 1.6) {
+      this.held = 0;
+      this.yieldFor = 0.9;
+    }
+  }
+}
+/** Closest two people come, centre to centre. */
+const CLEARANCE = 0.52;
+
+/**
+ * The nearest place around (x, z) where a body fits, for getting out of something that closed
+ * or drove over it. `from` is where the body last stood freely, so it leaves on that side.
+ */
+export function freeSpot(hash: SpatialHash, x: number, y: number, z: number, r: number, height: number, from?: { x: number; z: number }): { x: number; z: number } | null {
+  if (!overlapsAt(hash, x, y, z, r, height, 0.25)) return { x, z };
+  let best: { x: number; z: number } | null = null;
+  let cost = Infinity;
+  for (let ring = 0.12; ring < 3; ring += 0.12) {
+    if (best && ring > cost) break;
+    for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2;
+      const px = x + Math.cos(a) * ring;
+      const pz = z + Math.sin(a) * ring;
+      const c = ring + (from ? Math.hypot(px - from.x, pz - from.z) * 0.6 : 0);
+      if (c >= cost || overlapsAt(hash, px, y, pz, r, height, 0.25)) continue;
+      best = { x: px, z: pz };
+      cost = c;
+    }
+  }
+  return best;
+}
+
 /** Highest walkable support top at (x, z) not exceeding maxTop. */
 export function supportHeight(hash: SpatialHash, x: number, z: number, feetY: number, maxReach: number, baseGround = 0): number {
   const cands = hash.query(x - 0.6, z - 0.6, x + 0.6, z + 0.6, tmpSet);

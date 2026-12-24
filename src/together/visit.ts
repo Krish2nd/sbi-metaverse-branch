@@ -64,6 +64,8 @@ export class SharedVisit {
   private relayTimer = 0;
   private leaving: Promise<unknown> = Promise.resolve();
   private waving = 0;
+  /** The direction of the chair at a place, if there is one. A friend who is there sits on it. */
+  seatAt: (p: THREE.Vector3) => number | undefined = () => undefined;
   onEvent: (kind: "join" | "leave" | "say" | "wave" | "full", name: string, text?: string) => void = () => {};
 
   constructor(private readonly scene: THREE.Object3D, private readonly people: AvatarLibrary) {}
@@ -193,6 +195,17 @@ export class SharedVisit {
   }
 
   /** Where a friend stands, for walking over to them. */
+  /** True while a friend is at this place. */
+  isAt(p: THREE.Vector3, reach = 0.4): boolean {
+    for (const b of this.bodies.values()) if (b.seen && b.target.distanceTo(p) < reach) return true;
+    return false;
+  }
+
+  /** Adds where every friend stands to `out`. */
+  addPlaces(out: THREE.Vector3[]): void {
+    for (const b of this.bodies.values()) if (b.seen) out.push(b.avatar.group.position);
+  }
+
   placeOf(id: string): { pos: THREE.Vector3; yaw: number } | null {
     const b = this.bodies.get(id);
     return b?.seen ? { pos: b.target.clone(), yaw: b.yaw } : null;
@@ -312,9 +325,10 @@ export class SharedVisit {
       g.position.lerp(b.target, 1 - Math.exp(-dt * 9));
       const pace = dt > 0 ? Math.hypot(g.position.x - x, g.position.z - z) / dt : 0;
       const moving = pace > 0.25;
-      const turn = (moving ? Math.atan2(g.position.x - x, g.position.z - z) : b.yaw) - g.rotation.y;
+      const seat = moving ? undefined : this.seatAt(b.target);
+      const turn = (moving ? Math.atan2(g.position.x - x, g.position.z - z) : (seat ?? b.yaw)) - g.rotation.y;
       g.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 10));
-      b.avatar.update(moving ? (pace > 2.6 ? "run" : "walk") : b.waveUntil > this.clock ? "wave" : "idle", now, dt, 0, pace);
+      b.avatar.update(moving ? (pace > 2.6 ? "run" : "walk") : b.waveUntil > this.clock ? "wave" : seat !== undefined ? "sit" : "idle", now, dt, 0, pace);
       this.drawTag(b);
       b.tag.position.set(g.position.x, g.position.y + 1.98, g.position.z);
     }

@@ -1,0 +1,98 @@
+import type { Desk } from "../bank/riya";
+import type { SkyTime } from "./horizon";
+
+/**
+ * Where the visitor was and what they were doing. Phones often close a page that has been
+ * in the background for a while, so this is kept on the device and the visit goes on from
+ * there when the page is loaded again.
+ */
+export interface Session {
+  /** When it was written. */
+  at: number;
+  pos: [number, number, number];
+  yaw: number;
+  pitch: number;
+  mode: "fp" | "tp" | "cinematic" | "orbit";
+  /** Which chair, or -1. */
+  seat: number;
+  sky: SkyTime;
+  rain: boolean;
+  sound: boolean;
+  serving: number;
+  token: number | null;
+  access: string[];
+  /** Riya has already welcomed them inside, and walks along. */
+  met: boolean;
+  company: boolean;
+  tour: number;
+  desk: Desk | null;
+  chat: boolean;
+  tier: "low" | "medium" | "high" | null;
+}
+
+const KEY = "sbi-visit";
+const BOOTS = "sbi-boots";
+/** Back within this time, the visit simply goes on. Later, the start screen offers it. */
+const FRESH = 60 * 60_000;
+const KEEP = 7 * 24 * 60 * 60_000;
+
+const num = (v: unknown, lo: number, hi: number): v is number => typeof v === "number" && v >= lo && v <= hi;
+const one = <T extends string>(v: unknown, of: readonly T[]): v is T => of.includes(v as T);
+const DESKS: readonly Desk[] = ["hub", "teller", "loan", "account", "atm", "cdm", "kiosk", "withdraw", "call", "card"];
+
+/** Stored data can be old or damaged, so every field is checked before it is used. */
+export function readSession(raw: string | null, now: number): Session | null {
+  try {
+    const s = JSON.parse(raw ?? "null") as Session | null;
+    if (!s || !num(s.at, now - KEEP, now + 60_000)) return null;
+    const [x, y, z] = s.pos;
+    if (!num(x, -86, 58) || !num(y, -1, 9) || !num(z, -42, 78) || !num(s.yaw, -1e4, 1e4) || !num(s.pitch, -1.6, 1.6)) return null;
+    if (!one(s.mode, ["fp", "tp", "cinematic", "orbit"]) || !one(s.sky, ["day", "sunset", "night"])) return null;
+    if (!num(s.serving, 0, 9999) || !(s.token === null || num(s.token, 0, 9999)) || !num(s.seat, -1, 999) || !num(s.tour, -1, 99)) return null;
+    return {
+      at: s.at, pos: [x, y, z], yaw: s.yaw, pitch: s.pitch, mode: s.mode, seat: Math.floor(s.seat), sky: s.sky,
+      rain: s.rain === true, sound: s.sound === true, serving: Math.floor(s.serving), token: s.token === null ? null : Math.floor(s.token),
+      access: Array.isArray(s.access) ? s.access.filter((a) => typeof a === "string").slice(0, 20) : [],
+      met: s.met === true, company: s.company !== false, tour: Math.floor(s.tour),
+      desk: one(s.desk, DESKS) ? s.desk : null, chat: s.chat === true,
+      tier: one(s.tier, ["low", "medium", "high"]) ? s.tier : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The visit to go back to. `now` is true when it should simply continue. A page that keeps
+ * failing while it opens a visit shows the start screen instead of trying for ever.
+ */
+export function lastVisit(): { session: Session; now: boolean } | null {
+  try {
+    const t = Date.now();
+    const session = readSession(localStorage.getItem(KEY), t);
+    if (!session) return null;
+    const boots = (JSON.parse(sessionStorage.getItem(BOOTS) ?? "[]") as number[]).filter((b) => t - b < 90_000);
+    boots.push(t);
+    sessionStorage.setItem(BOOTS, JSON.stringify(boots));
+    return { session, now: t - session.at < FRESH && boots.length < 4 };
+  } catch {
+    return null;
+  }
+}
+
+export function saveVisit(s: Session): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* storage blocked or full: the visit just cannot be continued later */
+  }
+}
+
+/** The page has run well for a while, so earlier failures no longer count. */
+export function bootWentWell(): void {
+  try {
+    sessionStorage.removeItem(BOOTS);
+  } catch {
+    /* nothing to clear */
+  }
+}

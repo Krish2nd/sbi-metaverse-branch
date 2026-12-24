@@ -1,3 +1,4 @@
+import { LEAN, shrink } from "./lean";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -54,6 +55,7 @@ export class StreetModels {
   private async open(file: string): Promise<THREE.Group> {
     const gltf = await this.loader.loadAsync(new URL(`./models/street/${file}`, document.baseURI).href);
     if (this.disposed) throw new Error("Scene closed while loading.");
+    if (LEAN) await shrink(gltf.scene, 1024);
     gltf.scene.updateMatrixWorld(true);
     return gltf.scene;
   }

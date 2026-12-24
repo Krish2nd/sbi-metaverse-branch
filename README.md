@@ -13,6 +13,11 @@ or localhost) and a compatible headset/browser.
 - Practise banking with pretend money: withdraw at a counter or ATM, deposit cash, open
   an account, update a passbook and work out a loan EMI.
 - Play three safety missions and earn a practice certificate.
+- Sit on any free chair, sofa or bench, greet people and wave. Walls, furniture, trees and
+  moving cars are solid.
+- Leave and come back: the visit is kept on the device and goes on where it stopped.
+- Riya walks along in the customer areas, waits outside private rooms and the branch, and
+  stays behind when you ask her to.
 - Ask Riya in English, Hindi or Marathi. By default her answers are matched on the device
   and nothing typed is sent anywhere. Voice input uses the browser's own speech service.
 - Give Riya a real AI model, with no server of ours: either your own free Google AI key,

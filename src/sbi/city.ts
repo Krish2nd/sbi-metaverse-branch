@@ -1,16 +1,29 @@
 import * as THREE from "three";
 import { buildGreenery } from "./greenery";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
-import { Placer, placeCollider } from "./props";
+import { addSeat, Placer, placeCollider } from "./props";
 import { drop } from "./horizon";
 import { StreetModels, type CarModel, type CarSpot } from "./street";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
+import type { Collider, Seat } from "./types";
+
+/** Half the length and half the width of a car. */
+const CAR_HALF = 2.35;
+const CAR_SIDE = 0.94;
 
 export const GY = -0.45; // Exterior street / plaza level (interior GF finish is Y = 0)
 
 export interface CitySystem {
   group: THREE.Group;
-  update: (dt: number, t: number, playerPos: THREE.Vector3) => void;
+  /** Everything solid outdoors that stays where it is. */
+  colliders: Collider[];
+  /** Benches along the pavement. */
+  seats: Seat[];
+  /** The moving cars. Their boxes travel with them. */
+  traffic: Collider[];
+  /** `people` are the bodies drivers stop for, the visitor first. */
+  update: (dt: number, t: number, people: THREE.Vector3[]) => void;
+  hooks: { horn?: () => void };
   pedestrianGo: () => boolean;
   signalPhase: () => "VEH_GREEN" | "VEH_AMBER" | "PED_WALK";
   nightState: (day: boolean) => void;
@@ -211,6 +224,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   }
   // Parking blue sign
   b.cyl(m.steelDark, 0.05, 0.05, 2.6, -23.4, GY + 1.3, -10.6, { group: G, solid: true });
+  b.solid(-23.4, GY + 1.2, -10.6, 0.1, 2.2, 1, "parking sign");
   const pSign = mats.sign("P", "VISITOR PARKING", { logo: false, fs: 0.9 });
   const pPlacer = new Placer({ b, mats }, -23.4, GY + 2.9, -10.6, Math.PI / 2, G);
   pPlacer.box(m.sbiBlue, 0.94, 0.94, 0.06, 0, 0, 0);
@@ -248,6 +262,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   group.add(greenery.group);
 
   // Garden benches on plaza (grounded GY, away from walking lanes)
+  const seats: Seat[] = [];
   const bench = (bx: number, bz: number, rotY: number) => {
     const p = new Placer({ b, mats }, bx, GY, bz, rotY, G);
     for (let i = 0; i < 4; i++) p.box(m.woodLight, 1.6, 0.035, 0.1, 0, 0.45, -0.18 + i * 0.12);
@@ -259,6 +274,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       p.box(m.plasticDark, 0.06, 0.04, 0.52, sx, 0.64, -0.03);
     }
     placeCollider({ b, mats }, bx, GY, bz, rotY, 1.66, 0.6, 0.95, "bench");
+    for (const sx of [-0.4, 0.4]) addSeat({ b, mats, seats }, bx, GY, bz, rotY, sx, 0.02);
     aoPlacer(bx, bz);
   };
   const aoPlacer = (bx: number, bz: number) => b.ao(bx, GY, bz, 2.1, 1.1);
@@ -273,7 +289,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
     [-15.5, "india"],
     [-12.8, "sbi"],
   ] as const).forEach(([fx, kind]) => {
-    b.box(m.concrete, 0.9, 0.45, 0.9, fx, GY + 0.22, 18.9, { group: G });
+    b.box(m.concrete, 0.9, 0.45, 0.9, fx, GY + 0.22, 18.9, { group: G, solid: true, label: "flagpole" });
+    b.solid(fx, GY + 0.45, 18.9, 0.2, 7, 0.2, "flagpole");
     b.cyl(m.steel, 0.045, 0.08, 8.2, fx, GY + 0.45 + 4.1, 18.9, { group: G });
     const [fc, fctx] = makeCanvas(300, 200);
     if (kind === "india") {
@@ -411,6 +428,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
   ];
   for (const [cx, cz, w, d, h, fi] of blds) {
     b.box(m[`facade${fi % 6}`], w, h + 0.4, d, cx, GY + h / 2, cz, { group: G, shadow: true });
+    // The walls, with the piers and the shopfront that stand out towards the campus
+    const out = Math.abs(cx) > 60 ? 0.4 : 1.0;
+    b.solid(cx - (Math.abs(cx) > 60 ? out / 2 : 0), GY, cz - (Math.abs(cx) > 60 ? 0 : (Math.sign(cz) * out) / 2), w + (Math.abs(cx) > 60 ? out : 0.1), h, d + (Math.abs(cx) > 60 ? 0.1 : out), "building");
     b.box(m.concrete, w + 0.5, 0.6, d + 0.5, cx, GY + h + 0.5, cz, { group: G });
     b.box(m.concrete, w * 0.26, 3.0, d * 0.26, cx - w * 0.2, GY + h + 2.3, cz - d * 0.15, { group: G });
     b.cyl(m.plasticLight, 1.1, 1.1, 2.1, cx + w * 0.22, GY + h + 1.85, cz + d * 0.2, { group: G });
@@ -506,7 +526,12 @@ export function buildCity(mats: MaterialLib): CitySystem {
   }
 
   // Moving cars on South Main Road (left-hand traffic)
-  const moving: { group: THREE.Group; dir: number; x: number; speed: number }[] = [];
+  const moving: { group: THREE.Group; dir: number; x: number; speed: number; body: Collider; held: number }[] = [];
+  const placeBody = (c: (typeof moving)[number]): void => {
+    const z = c.group.position.z;
+    c.body.min.set(c.x - CAR_HALF, GY - 0.2, z - CAR_SIDE);
+    c.body.max.set(c.x + CAR_HALF, GY + 1.45, z + CAR_SIDE);
+  };
   const movingSpecs: [number, number, number, number, boolean][] = [
     [-42, 1, 29.5, 0xd63b2f, false],
     [18, 1, 29.5, 0xf1f3f5, true],
@@ -582,7 +607,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
     cg.rotation.y = dir === 1 ? Math.PI / 2 : -Math.PI / 2;
     cg.position.set(x0, GY, laneZ);
     group.add(cg);
-    moving.push({ group: cg, dir, x: x0, speed: 8 });
+    const body: Collider = { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, label: "moving car" };
+    cg.userData.moving = true;
+    moving.push({ group: cg, dir, x: x0, speed: 8, body, held: 0 });
+    placeBody(moving[moving.length - 1]);
   });
 
   const street = new StreetModels();
@@ -616,6 +644,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     return loadingModels;
   };
 
+  const hooks: { horn?: () => void } = {};
   let cycleTime = 13; // start with pedestrian crossing active so visitors see it
   let pedGo = true;
   let vehGo = false;
@@ -624,7 +653,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
   return {
     group,
     setTufts: greenery.setTufts,
-    update: (dt: number, t: number, _playerPos: THREE.Vector3) => {
+    colliders: b.colliders,
+    seats,
+    traffic: moving.map((c) => c.body),
+    update: (dt: number, t: number, people: THREE.Vector3[]) => {
       greenery.update(t);
       cycleTime = (cycleTime + dt) % 22;
       pedGo = cycleTime >= 12.5 && cycleTime < 20;
@@ -649,18 +681,37 @@ export function buildCity(mats: MaterialLib): CitySystem {
           const gap = (moving[j].x - c.x) * c.dir;
           if (gap > 0 && gap < 11) target = Math.min(target, Math.max(0, (gap - 6.6) * 2.4));
         }
-        c.speed += (target - c.speed) * Math.min(1, dt * 4);
+        // Drivers brake for anyone in their lane, and never roll into them.
+        let clear = Infinity;
+        for (let k = 0; k < people.length; k++) {
+          const p = people[k];
+          if (p.y > GY + 1.2 || Math.abs(p.z - c.group.position.z) > CAR_SIDE + 0.36) continue;
+          const ahead = (p.x - c.x) * c.dir;
+          if (ahead < CAR_HALF - 0.1) continue; // beside or behind the car
+          const gap = Math.max(0, ahead - CAR_HALF - 0.35);
+          if (gap < clear) clear = gap;
+          if (k === 0 && gap < 1.6 && (c.held += dt) > 2.5) {
+            c.held = -7;
+            hooks.horn?.();
+          }
+        }
+        if (clear < 14) target = Math.min(target, clear < 0.9 ? 0 : (clear - 0.7) * 1.1);
+        else c.held = Math.min(0, c.held);
+        c.speed += (target - c.speed) * Math.min(1, dt * (clear < 14 ? 7 : 4));
+        if (c.speed * dt > clear - 0.1) c.speed = 0;
         c.x += c.dir * c.speed * dt;
         street.roll(c.group, c.speed * dt);
         if (c.x > LOOP) c.x = -LOOP;
         if (c.x < -LOOP) c.x = LOOP;
         c.group.position.set(c.x, GY - drop(c.x, c.group.position.z), c.group.position.z);
+        placeBody(c);
       });
       street.update(t);
       for (let i = 0; i < flags.length; i++) {
         flags[i].rotation.y = Math.sin(t * 2.1 + i * 1.3) * 0.2;
       }
     },
+    hooks,
     pedestrianGo: () => pedGo,
     signalPhase: () => phase,
     loadModels,
