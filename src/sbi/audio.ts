@@ -325,6 +325,8 @@ export class BranchAudio {
   private trafficVoices: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode | null }[] = [];
   private planeVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
   private surfVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+  /** Real recorded birdsong (decoded lazily); null while loading, [] when unavailable. */
+  private birdBuffers: AudioBuffer[] | null = null;
 
   stopSpeech(): void {
     this.speechGen++;
@@ -518,12 +520,77 @@ export class BranchAudio {
     }
   }
 
+  /** Fetches and decodes the recorded birds (American robin, common blackbird). */
+  private loadBirds(): void {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    this.birdBuffers = [];
+    const files = ["robin.ogg", "blackbird.ogg"];
+    void Promise.allSettled(
+      files.map(async (f) => {
+        const res = await fetch(new URL(`./audio/${f}`, document.baseURI).href);
+        if (!res.ok) throw new Error(f);
+        return ctx.decodeAudioData(await res.arrayBuffer());
+      })
+    ).then((results) => {
+      this.birdBuffers = results.filter((r): r is PromiseFulfilledResult<AudioBuffer> => r.status === "fulfilled").map((r) => r.value);
+    });
+  }
+
   /**
-   * Birdsong from far across the grounds: the same kind of notes as chirp(), but
-   * lower, softer, slow and through a muffling lowpass, sometimes answered by a
-   * second, fainter bird. Purely distant and cinematic — the close birds are chirp().
+   * Real birdsong from far across the grounds: a few seconds of an actual robin or
+   * blackbird recording, softened by distance (lowpass, drifting stereo) and faded
+   * in and out so no loop edge is ever heard. Falls back to small synthesized notes
+   * on browsers that cannot decode the recordings.
    */
   farChirp(): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    if (this.birdBuffers === null) {
+      this.loadBirds();
+      return;
+    }
+    if (!this.birdBuffers.length) {
+      this.farChirpSynth();
+      return;
+    }
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 2400;
+    lp.Q.value = 0.4;
+    lp.connect(this.master);
+    const sing = (at: number, vol: number, delay: number): void => {
+      const buf = this.birdBuffers![Math.floor(Math.random() * this.birdBuffers!.length)];
+      const seg = Math.min(11, Math.max(3, buf.duration - delay - 0.5));
+      const off = Math.random() * Math.max(0.1, buf.duration - seg - 0.4);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = 0.92 + Math.random() * 0.16;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + 2.2);
+      g.gain.setValueAtTime(vol, at + Math.max(2.4, seg - 2.4));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + seg);
+      let out: AudioNode = g;
+      if (typeof ctx.createStereoPanner === "function") {
+        const pan = ctx.createStereoPanner();
+        const p0 = Math.random() * 1.2 - 0.6;
+        pan.pan.setValueAtTime(p0, at);
+        pan.pan.linearRampToValueAtTime(Math.max(-0.8, Math.min(0.8, p0 + (Math.random() * 0.5 - 0.25))), at + seg);
+        g.connect(pan);
+        out = pan;
+      }
+      src.connect(g);
+      out.connect(lp);
+      src.start(at, off, seg + 0.1);
+    };
+    const t0 = ctx.currentTime + 0.03;
+    sing(t0, 0.13, 0);
+    if (Math.random() < 0.45) sing(t0 + 5 + Math.random() * 4, 0.06, 3);
+  }
+
+  /** Synthesized distant notes, used only where the recordings cannot be decoded. */
+  private farChirpSynth(): void {
     if (!this.ctx || !this.master || !this.enabled) return;
     const ctx = this.ctx;
     const lp = ctx.createBiquadFilter();

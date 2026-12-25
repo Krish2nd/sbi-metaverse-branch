@@ -34,6 +34,9 @@ export function onRoad(x: number, z: number): boolean {
   return onStreet(x, z);
 }
 
+/** The little wooden jetty on the west beach (z), where the boats are moored. */
+export const JETTY_Z = 14;
+
 /** Keeps people and cars out of the sea and on the map. */
 export function stayOnLand(p: { x: number; z: number }, margin = 0): void {
   p.x = Math.max(-LIMIT, Math.min(LIMIT, p.x));
@@ -44,5 +47,8 @@ export function stayOnLand(p: { x: number; z: number }, margin = 0): void {
     // Out on the bridge
     const side = 7.1 - margin;
     p.z = Math.max(SOUTH - side, Math.min(SOUTH + side, p.z));
+  } else if (Math.abs(p.z - JETTY_Z) < 3.2) {
+    // Out along the jetty to the boats; the pier ends shoreX-24.
+    p.x = Math.max(p.x, shoreX(p.z) - 24);
   } else p.x = edge;
 }

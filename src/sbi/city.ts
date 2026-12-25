@@ -3,11 +3,14 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildGreenery } from "./greenery";
 import { GeometryBatcher, subtractRects, type Rect } from "./geometry";
 import { addSeat, Placer, placeCollider } from "./props";
-import { GY, SIDE, SOUTH } from "./roads";
+import { GY, JETTY_Z, SIDE, SOUTH } from "./roads";
 import { Traffic, type Obstacle } from "./traffic";
 import { boxOf, type Vehicle } from "./drive";
 import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./street";
 import { buildLuxuryCar, LUX_SPECS } from "./supercars";
+import { loadRealCar } from "./realcars";
+import { Boat, BOAT_SPECS, loadBoatModel } from "./boats";
+import { shoreX } from "./horizon";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
 
@@ -35,6 +38,10 @@ export interface CitySystem {
   drivers: Traffic;
   /** Cars in the car park, which the visitor can drive. */
   parked: Vehicle[];
+  /** The boats moored at the jetty, which the visitor can sail. */
+  boats: Boat[];
+  /** Parked cars, traffic, boats and the lights back to how the visit began. */
+  resetWorld: () => void;
   /** Makes the glass of one car clear, to see who drives it. */
   seeInside: (car: THREE.Object3D, on: boolean) => void;
   /** Turns the wheels of a car by the distance it moved, and the front ones to `steer`. */
@@ -292,13 +299,13 @@ export function buildCity(mats: MaterialLib): CitySystem {
   extraMats.push(goldLine);
   emitRect({ x0: -34.5, z0: 14.8, x1: -25.5, z1: 20.2 }, m.asphalt); // deck pad south of the lot
   const luxSlots: [number, number, number][] = [
-    [1, -32.5, -1.2], // Montecarlo V16, heart of the west row
-    [0, -32.5, 1.3], // Aurelion GT-R S
-    [2, -32.5, 6.3], // Vantara Spyder
-    [3, -26.4, -8.7], // Solenne E-GT
-    [4, -26.8, -3.7], // Oberon Limousine
-    [5, -26.4, 3.8], // Argento Freccia
-    [6, -30, 17.5], // Nocturne Phantom on the deck — the bay opposite the SUV stays clear for its exit
+    [1, -32.5, -1.2], // Lamborghini Revuelto, heart of the west row
+    [0, -32.5, 1.3], // Ferrari SF90 XX
+    [2, -32.5, 6.3], // McLaren Elva
+    [3, -26.4, -8.7], // McLaren Artura
+    [4, -26.8, -3.7], // Lamborghini Estoque
+    [5, -26.4, 3.8], // Ferrari F40
+    [6, -30, 17.5], // Lamborghini Urus on the deck — the bay opposite the SUV stays clear for its exit
   ];
   const luxuryCars: Vehicle[] = luxSlots.map(([specIdx, x, z]) => {
     const spec = LUX_SPECS[specIdx];
@@ -340,6 +347,33 @@ export function buildCity(mats: MaterialLib): CitySystem {
   };
   parkingBoard(-23.4, 10.6);
   parkingBoard(-35.3, 8.7);
+
+  // The jetty: a wooden pier from the west beach out to the boats moored either side.
+  const jettyWood = new THREE.MeshStandardMaterial({ color: 0x8a6844, roughness: 0.92 });
+  extraMats.push(jettyWood);
+  const jettyStartX = -80;
+  const jettyEndX = shoreX(JETTY_Z) - 16;
+  const jettyCx = (jettyStartX + jettyEndX) / 2;
+  const jettyLen = jettyStartX - jettyEndX;
+  b.box(jettyWood, jettyLen, 0.18, 3.4, jettyCx, GY + 0.05, JETTY_Z, { group: G });
+  b.solid(jettyCx, GY - 0.3, JETTY_Z, jettyLen, 0.44, 3.4, "jetty");
+  for (let px = jettyStartX - 1; px > jettyEndX; px -= 5.5)
+    for (const dz of [-1.45, 1.45]) b.cyl(jettyWood, 0.09, 0.09, 4.6, px, GY - 2.25, JETTY_Z + dz, { group: G });
+  const boats: Boat[] = [
+    new Boat(BOAT_SPECS[0], shoreX(JETTY_Z + 5.5) - 15, JETTY_Z + 5.5, Math.PI),
+    new Boat(BOAT_SPECS[1], shoreX(JETTY_Z - 5.5) - 15, JETTY_Z - 5.5, Math.PI),
+  ];
+  for (const boat of boats) group.add(boat.group);
+
+  // Where every parked car stood at first, for "start over".
+  const parkedHomes = [...parkedCars, ...luxuryCars].map((car) => ({
+    car,
+    x: car.root.position.x,
+    y: car.root.position.y,
+    z: car.root.position.z,
+    rotY: car.root.rotation.y,
+    yaw: car.root.rotation.y + car.turn,
+  }));
 
   // Trees (merged foliage, grounded in gardens / planter strips at GY)
   const tree = (tx: number, tz: number, s = 1) => {
@@ -694,6 +728,46 @@ export function buildCity(mats: MaterialLib): CitySystem {
   for (const o of [...fallbackCars, ...fallbackTrees]) o.visible = false;
   const loaded = { cars: false, trees: false };
   let loadingModels: Promise<boolean> | null = null;
+  /** Swaps the hand-drawn luxury cars for their real models, one by one as they arrive. */
+  const loadLuxuryCars = async (): Promise<void> => {
+    await Promise.all(
+      luxuryCars.map(async (car, i) => {
+        const spec = LUX_SPECS[luxSlots[i][0]];
+        if (!spec.file) return;
+        try {
+          const real = await loadRealCar(spec.file, spec.length, spec.paintTest ?? "Paint_Material");
+          const root = car.root;
+          for (const child of [...root.children]) {
+            root.remove(child);
+            child.traverse((o) => {
+              const mesh = o as THREE.Mesh;
+              mesh.geometry?.dispose();
+            });
+          }
+          (root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined)?.dispose();
+          delete root.userData.wheels;
+          delete root.userData.paintMat;
+          root.add(real.group);
+          root.userData.repaint = real.repaint;
+          root.userData.resetPaint = real.resetPaint;
+        } catch (error) {
+          console.warn(`Luxury model unavailable: ${spec.name}`, error);
+        }
+      })
+    );
+  };
+  const loadBoats = async (): Promise<void> => {
+    await Promise.all(
+      boats.map(async (boat) => {
+        try {
+          await loadBoatModel(boat);
+        } catch (error) {
+          console.warn(`Boat unavailable: ${boat.name}`, error);
+        }
+      })
+    );
+  };
+
   const loadModels = (more: TreeSpot[]): Promise<boolean> => {
     if (loadingModels) return loadingModels;
     const attempt = async (what: "cars" | "trees", simple: THREE.Object3D[], run: () => Promise<void>) => {
@@ -713,6 +787,8 @@ export function buildCity(mats: MaterialLib): CitySystem {
     loadingModels = Promise.all([
       attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
       attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
+      loadLuxuryCars(),
+      loadBoats(),
     ]).then(() => {
       loadingModels = null;
       return loaded.cars && loaded.trees;
@@ -743,6 +819,29 @@ export function buildCity(mats: MaterialLib): CitySystem {
     traffic: traffic.cars.map((c) => c.body),
     drivers: traffic,
     parked: [...parkedCars, ...luxuryCars],
+    boats,
+    resetWorld: () => {
+      for (const h of parkedHomes) {
+        h.car.root.position.set(h.x, h.y, h.z);
+        h.car.root.rotation.set(0, h.rotY, 0);
+        h.car.root.visible = true;
+        h.car.body.enabled = true;
+        boxOf(h.car, h.x, h.y + h.car.lift, h.z, h.yaw);
+        const resetPaint = h.car.root.userData.resetPaint as (() => void) | undefined;
+        const repaint = h.car.root.userData.repaint as ((hex: number) => void) | undefined;
+        const paintMat = h.car.root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined;
+        if (resetPaint) resetPaint();
+        else if (repaint) repaint(h.car.paint);
+        else paintMat?.color.setHex(h.car.paint);
+        h.car.root.userData.paintIdx = 0;
+        street.resetWheels(h.car.root as THREE.Group);
+      }
+      for (const boat of boats) boat.reset();
+      traffic.reset();
+      cycleTime = 13;
+      pedGo = true;
+      phase = "PED_WALK";
+    },
     seeInside: (car, on) => street.seeInside(car, on),
     roll,
     ranRed: (x0, z0, x1, z1) =>
@@ -773,6 +872,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       }
       traffic.update(dt, people, others, roll);
       street.update(t);
+      for (const boat of boats) boat.pin(t);
       for (let i = 0; i < flags.length; i++) {
         flags[i].rotation.y = Math.sin(t * 2.1 + i * 1.3) * 0.2;
       }

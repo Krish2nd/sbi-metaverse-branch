@@ -18,6 +18,7 @@ import AssetPanel from "./components/AssetPanel";
 import { cityPlan, SIGHTS, type CityPlan } from "./sbi/cityplan";
 import { Cockpit, Drive, type Vehicle } from "./sbi/drive";
 import { Autopilot, GpsWalk } from "./sbi/autopilot";
+import { Sail, type Boat } from "./sbi/boats";
 import { groundAt, inTown, onRoad, stayOnLand } from "./sbi/roads";
 import type { Obstacle } from "./sbi/traffic";
 import InstallApp from "./components/InstallApp";
@@ -231,7 +232,15 @@ export default function App() {
   const [hint, setHint] = useState("");
   /** The name of the car the visitor drives. */
   const [driving, setDriving] = useState<string | null>(null);
-  const speedRef = useRef<HTMLSpanElement>(null);
+  /** True while sailing; the harbour purse earned on the water. */
+  const [aboard, setAboard] = useState(false);
+  const [seaEarned, setSeaEarned] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem("sbi-sea-earned") ?? 0) || 0;
+    } catch {
+      return 0;
+    }
+  });
   const autoSpeedRef = useRef<HTMLSpanElement>(null);
   const [autoUi, setAutoUi] = useState<{ label: string; active: boolean; arrived?: boolean } | null>(null);
   const autoUiRef = useRef<(v: { label: string; active: boolean; arrived?: boolean } | null) => void>(() => undefined);
@@ -759,11 +768,13 @@ export default function App() {
       const repaint = (): void => {
         const car = drive.car;
         const mat = car?.root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined;
+        const rep = car?.root.userData.repaint as ((hex: number) => void) | undefined;
         const paints = car?.root.userData.paints as number[] | undefined;
-        if (!car || !mat || !paints?.length) return;
+        if (!car || (!mat && !rep) || !paints?.length) return;
         const i = (((car.root.userData.paintIdx as number) ?? 0) + 1) % paints.length;
         car.root.userData.paintIdx = i;
-        mat.color.setHex(paints[i]);
+        if (rep) rep(paints[i]);
+        else mat!.color.setHex(paints[i]);
         car.paint = paints[i];
         audio.click();
       };
@@ -828,6 +839,93 @@ export default function App() {
         drive.leave();
         setDriving(null);
       };
+
+      // ---------------- Sailing the boats at the jetty ----------------
+      const sail = new Sail();
+      let lastSailYaw = 0;
+      const helmTmp = new THREE.Vector3();
+      let seaTimer = 0;
+      let seaFound = new Set<string>();
+      try {
+        seaFound = new Set(JSON.parse(localStorage.getItem("sbi-sea-found") ?? "[]") as string[]);
+      } catch {
+        seaFound = new Set();
+      }
+      let seaBonusAt = 750;
+      const SEA_SPOTS = [
+        { id: "bridge", x: -460, z: 33, r: 70, pay: 400, label: "Bridge Tower reached" },
+        { id: "midbay", x: -320, z: -160, r: 60, pay: 300, label: "Mid-Bay buoy found" },
+        { id: "fartower", x: -760, z: 33, r: 70, pay: 500, label: "Far Tower reached" },
+        { id: "southrock", x: -260, z: 380, r: 70, pay: 300, label: "South Rocks reached" },
+        { id: "sunset", x: -950, z: -40, r: 90, pay: 600, label: "Sunset Point reached" },
+        { id: "horizon", x: -1700, z: 220, r: 140, pay: 1000, label: "Far Horizon reached" },
+      ];
+      const earnSea = (amount: number, label: string): void => {
+        setSeaEarned((prev) => {
+          const next = prev + amount;
+          try {
+            localStorage.setItem("sbi-sea-earned", String(next));
+          } catch {
+            /* the purse lives in memory anyway */
+          }
+          return next;
+        });
+        showToast(`${label} · +₹${amount.toLocaleString("en-IN")}`);
+        audio.beep(880, 0.18, 0.08);
+      };
+      /** The boat within stepping distance, if any (its side, not its centre). */
+      const boatNear = (): Boat | null => {
+        if (sail.boat || drive.car || player.seat || vrActive() || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
+        let best: Boat | null = null;
+        let near = 5;
+        for (const boat of world.city.boats) {
+          if (!boat.loaded) continue;
+          const dx = player.pos.x - boat.x, dz = player.pos.z - boat.z;
+          if (Math.abs(player.pos.y - GY) > 2) continue;
+          const along = Math.abs(dx * Math.sin(boat.yaw) + dz * Math.cos(boat.yaw));
+          const off = Math.abs(dx * Math.cos(boat.yaw) - dz * Math.sin(boat.yaw));
+          const d = Math.hypot(Math.max(0, along - boat.len / 2), Math.max(0, off - boat.beam / 2));
+          if (d < near) [near, best] = [d, boat];
+        }
+        return best;
+      };
+      const boardBoat = (boat: Boat): void => {
+        if (!boat.loaded) return showToast("The boat is still being readied — a moment.");
+        walk.stop();
+        gps.cancel();
+        auto.cancel();
+        gpsUiRef.current(null);
+        autoUiRef.current(null);
+        askSeat(null);
+        held.putAway();
+        audio.click();
+        sail.enter(boat);
+        lastSailYaw = boat.yaw;
+        player.pos.copy(sail.helm(new THREE.Vector3()));
+        player.yaw = lastYaw = boat.yaw + Math.PI;
+        player.pitch = 0;
+        blend = 0;
+        fromPos.copy(camera.position);
+        fromQuat.copy(camera.quaternion);
+        if (modeRef.current !== "fp" && modeRef.current !== "tp") switchMode("tp");
+        setDriving(boat.name);
+        setAboard(true);
+        showToast(
+          isTouchDevice
+            ? "Push the stick forward to sail. Reach the sea marks to earn rupees."
+            : "W to sail, S to slow or reverse, A/D steer. Reach the sea marks to earn rupees."
+        );
+      };
+      /** Steps back ashore at the jetty end. */
+      const leaveBoat = (): void => {
+        if (!sail.boat) return;
+        sail.leave();
+        audio.engine(null);
+        setDriving(null);
+        setAboard(false);
+        player.teleport(shoreX(14) - 21, GY + 0.14, 14, Math.PI / 2);
+      };
+
       const driveModel = (id: string) => {
         if (drive.car) return showToast("Get out of this car first");
         const car = assets.vehicle(id);
@@ -997,6 +1095,11 @@ export default function App() {
           getIn(car);
           return true;
         }
+        const boat = sure && boatNear();
+        if (boat) {
+          boardBoat(boat);
+          return true;
+        }
         // Pressing "use" with nothing in view gets up from a chair.
         if (!sure || !player.seat) return false;
         player.stand(world.spatial);
@@ -1074,7 +1177,7 @@ export default function App() {
       const game: GameRefs = {
         drive,
         driveModel,
-        leaveCar: () => (drive.leaving = true),
+        leaveCar: () => (sail.boat ? leaveBoat() : (drive.leaving = true)),
         honk: () => audio.honk(),
         city: cityPlan(world),
         goCity,
@@ -1127,11 +1230,22 @@ export default function App() {
         get world() { return world; },
         get assets() { return assets; },
         get npcs() { return npcs; },
+        get sail() { return sail; },
+        get boats() { return world.city.boats; },
         get player() { return player; },
         applySky,
         get guide() { return guide; },
         get audio() { return audio; },
         get physics() { return { moveBody, resolveVertical, raycastColliders }; },
+        getIn: (v: Vehicle) => getIn(v),
+        boatNear: () => boatNear(),
+        boardBoat: () => {
+          const b = boatNear();
+          if (b) boardBoat(b);
+          return b?.name ?? null;
+        },
+        leaveBoat: () => leaveBoat(),
+        startOver: () => startOver(),
         // Debug/introspection surface for the automated UI tests.
         get keys() { return keys; },
         get input() { return inputState; },
@@ -1230,6 +1344,7 @@ export default function App() {
       let lastPinchDist = 0;
       let touchStartDistMoved = 0;
       const onTouchStart = (e: TouchEvent) => {
+        if (startedRef.current && isTouchDevice && !document.fullscreenElement) goFullscreen();
         if (arriveRef.current >= 0) arriveRef.current = 99;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
@@ -1289,11 +1404,12 @@ export default function App() {
         keys.add(e.code);
         if (arriveRef.current >= 0) arriveRef.current = 99;
         if (e.code === "KeyE") {
-          if (drive.car) drive.leaving = true;
+          if (sail.boat) leaveBoat();
+          else if (drive.car) drive.leaving = true;
           else if (asked) sitDown(asked);
           else interactAtNdc(0, 0, true);
         }
-        if (e.code === "KeyH" && !e.repeat) drive.car ? audio.honk() : waveHand();
+        if (e.code === "KeyH" && !e.repeat) drive.car || sail.boat ? audio.honk() : waveHand();
         if (e.code === "KeyF" && !e.repeat) useHeld();
         if (e.code === "KeyM" && !e.repeat) actionsRef.current.map();
         if (e.code === "Escape") {
@@ -1457,7 +1573,13 @@ export default function App() {
         walk.stop();
         together.leave();
         askSeat(null);
+        if (sail.boat) leaveBoat();
         quitCar(false);
+        // The whole world back to its first morning: parked cars in their bays
+        // with their first paint, traffic and boats at their moorings, people
+        // at their posts, lights at the start of their cycle.
+        world.city.resetWorld();
+        npcs.reset();
         setPin(null);
         world.restore({ serving: world.serving, token: null, access: [] });
         setMyToken(null);
@@ -1747,7 +1869,37 @@ export default function App() {
           if (free) player.teleport(free.x, player.pos.y, free.z);
         }
         if (drive.car && (vr.active || Math.hypot(player.pos.x - drive.x, player.pos.z - drive.z) > 2 || player.seat)) quitCar(vr.active); // something put them elsewhere
-        if (drive.car) {
+        if (sail.boat) {
+          // Under way: the helm moves with the boat and the boat answers the stick.
+          const hands = allowMove && !dockedRef.current;
+          sail.update(dt, hands ? inputState.f - inputState.b : 0, hands ? inputState.r - inputState.l : 0, t);
+          player.pos.copy(sail.helm(helmTmp));
+          player.yaw += Math.atan2(Math.sin(sail.yaw - lastSailYaw), Math.cos(sail.yaw - lastSailYaw));
+          lastSailYaw = sail.yaw;
+          player.avatar.group.position.copy(player.pos);
+          player.avatar.group.rotation.y = Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
+          audio.engine(sail.speed, hands ? Math.max(0, inputState.f) : 0);
+          seaTimer += dt;
+          if (seaTimer > 0.8) {
+            seaTimer = 0;
+            const b = sail.boat;
+            for (const spot of SEA_SPOTS) {
+              if (seaFound.has(spot.id) || Math.hypot(b.x - spot.x, b.z - spot.z) >= spot.r) continue;
+              seaFound.add(spot.id);
+              try {
+                localStorage.setItem("sbi-sea-found", JSON.stringify([...seaFound]));
+              } catch {
+                /* memory only */
+              }
+              earnSea(spot.pay, spot.label);
+            }
+            if (sail.metres >= seaBonusAt) {
+              seaBonusAt += 750;
+              earnSea(150, "Fair winds — distance sailed");
+            }
+          }
+          if (curMode === "orbit") controls.target.set(player.pos.x, player.pos.y + 1, player.pos.z);
+        } else if (drive.car) {
           const hands = allowMove && !dockedRef.current;
           let push = inputState.f - inputState.b;
           let steerIn = inputState.r - inputState.l;
@@ -1812,7 +1964,7 @@ export default function App() {
         if (cockpit.group.visible) {
           cockpit.group.position.set(drive.x, drive.y, drive.z);
           cockpit.group.rotation.set(drive.pitch, drive.yaw, drive.roll, "YXZ");
-          cockpit.update(drive.steer, drive.speed);
+          cockpit.update(drive.steer, drive.speed, drive.car?.top ?? 22);
         }
         guide.update(dt, player.pos);
         // The crowd steps around the visitor and the guide instead of walking
@@ -1986,7 +2138,6 @@ export default function App() {
           raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
           raycaster.far = reach(4.2);
           const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
-          if (speedRef.current) speedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
           if (autoSpeedRef.current) autoSpeedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
           const goal = pinRef.current;
           if (goal) {
@@ -2028,6 +2179,8 @@ export default function App() {
           if (!nh || !atPlace) {
             const car = carNear();
             if (car && !aim) nh = "Drive this car";
+            const boat = !car && boatNear();
+            if (boat && !aim) nh = "Sail this boat";
           }
           if (nh !== hintRef.current) {
             hintRef.current = nh;
@@ -2243,8 +2396,34 @@ export default function App() {
   void liftTick;
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
+  /**
+   * True fullscreen — no browser chrome, no white system bars. Asked for on the
+   * start tap (a user gesture) and retried on the next canvas touch if the
+   * browser refused it the first time.
+   */
+  const goFullscreen = (): void => {
+    try {
+      if (document.fullscreenElement) return;
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+      };
+      const req = el.requestFullscreen?.bind(el) as ((o?: { navigationUI: string }) => Promise<void>) | undefined;
+      const p = req?.({ navigationUI: "hide" }) ?? el.webkitRequestFullscreen?.();
+      p?.catch(() => {
+        try {
+          void el.requestFullscreen?.().catch(() => undefined);
+        } catch {
+          /* an older browser; the app still fills its viewport */
+        }
+      });
+    } catch {
+      /* not allowed here */
+    }
+  };
+
   const enter = (back = false) => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    goFullscreen();
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();
@@ -2697,7 +2876,7 @@ export default function App() {
       {driving && !docked && (
         <div className="hud-pill pointer-events-auto !pr-1.5" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
           <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
-          <span ref={speedRef} className="speed">0 km/h</span>
+          {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
           {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
           <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
         </div>
@@ -2857,7 +3036,7 @@ export default function App() {
                   </div>
                 </>
               )}
-              {luxCar.root.userData.paintMat && (
+              {(luxCar.root.userData.paintMat || luxCar.root.userData.repaint) && (
                 <button className="btn btn-sm tesla-paint" onClick={() => G.current?.repaintLuxury()}>
                   <Icon name="shuffle" className="h-4 w-4" /> {tr("Change paint", "रंग बदलें", "रंग बदला")}
                 </button>
@@ -3444,6 +3623,8 @@ export default function App() {
                   <li><b>Typeface and icons.</b> <a className="underline" href="https://github.com/EkType/Anek" target="_blank" rel="noreferrer">Anek</a> by Ek Type (SIL Open Font License 1.1) and <a className="underline" href="https://phosphoricons.com" target="_blank" rel="noreferrer">Phosphor Icons</a> (MIT).</li>
                   <li><b>People &amp; motion.</b> Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
                   <li><b>Cars.</b> <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
+                  <li><b>Luxury supercars.</b> Ferrari SF90 XX, Lamborghini Revuelto, McLaren Elva, McLaren Artura, Lamborghini Estoque and Lamborghini Urus by <b>Ddiaz Design</b>, and Ferrari F40 by <b>Black Snow</b>, via Sketchfab under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>; resized and recoloured for the web.</li>
+                  <li><b>Boats.</b> Sport fishing yacht and catamaran sailboat from <a className="underline" href="https://mint.gg/free-3d-models" target="_blank" rel="noreferrer">Mint</a>, CC0. <b>Birdsong.</b> American robin recording by G. McGrane (public domain) and common blackbird by Diana Tudor (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), via Wikimedia Commons.</li>
                   <li><b>Trees.</b> generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). The palms are built here with an AI-generated leaf picture. Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
                   <li><b>Visiting together.</b> <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer.</b> <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
                   <li><b>Branch, roads &amp; furniture.</b> built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>

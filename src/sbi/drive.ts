@@ -257,6 +257,10 @@ export class Cockpit {
   readonly group = new THREE.Group();
   private readonly wheel = new THREE.Group();
   private readonly needle: THREE.Mesh;
+  private readonly needle2: THREE.Mesh;
+  private readonly dashCtx: CanvasRenderingContext2D;
+  private readonly dashTex: THREE.CanvasTexture;
+  private lastKmh = -1;
   private readonly bonnet: THREE.MeshStandardMaterial;
   private readonly own: { dispose(): void }[] = [];
 
@@ -294,14 +298,33 @@ export class Cockpit {
     box(dark, 1.5, 0.05, 0.4, 0, 1.63, 0.2);
     box(dark, 0.24, 0.065, 0.03, 0, 1.5, 0.42);
     box(metal, 0.22, 0.05, 0.005, 0, 1.5, 0.402);
-    // The dials
-    const dial = new THREE.Mesh(keep(new THREE.RingGeometry(0.052, 0.058, 28)), glow);
-    dial.position.set(-0.36, 0.905, 0.478);
-    dial.rotation.y = Math.PI;
-    this.needle = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.005, 0.045).translate(0, 0.022, 0)), red);
-    this.needle.position.set(-0.36, 0.905, 0.474);
-    this.needle.rotation.y = Math.PI;
-    this.group.add(lid, dial, this.needle);
+    // The dials: speed on the left, rev counter on the right, digital readout between
+    const mkDial = (x: number): THREE.Mesh => {
+      const ring = new THREE.Mesh(keep(new THREE.RingGeometry(0.062, 0.07, 28)), glow);
+      ring.position.set(x, 0.905, 0.478);
+      ring.rotation.y = Math.PI;
+      const n = new THREE.Mesh(keep(new THREE.PlaneGeometry(0.006, 0.056).translate(0, 0.027, 0)), red);
+      n.position.set(x, 0.905, 0.474);
+      n.rotation.y = Math.PI;
+      this.group.add(ring, n);
+      return n;
+    };
+    this.needle = mkDial(-0.47);
+    this.needle2 = mkDial(-0.25);
+    // Digital speed in the instrument cluster, so the meter lives in the car.
+    const cnv = document.createElement("canvas");
+    cnv.width = 256;
+    cnv.height = 112;
+    this.dashCtx = cnv.getContext("2d")!;
+    this.dashTex = keep(new THREE.CanvasTexture(cnv));
+    this.dashTex.colorSpace = THREE.SRGBColorSpace;
+    const disp = new THREE.Mesh(
+      keep(new THREE.PlaneGeometry(0.2, 0.088)),
+      keep(new THREE.MeshBasicMaterial({ map: this.dashTex }))
+    );
+    disp.position.set(-0.36, 0.81, 0.452);
+    disp.rotation.set(0.18, Math.PI, 0);
+    this.group.add(lid, disp);
     // The wheel
     this.wheel.position.set(-0.36, 0.84, 0.4);
     this.wheel.rotation.x = 0.42;
@@ -323,9 +346,31 @@ export class Cockpit {
     this.bonnet.color.setHex(paint);
   }
 
-  update(steer: number, speed: number): void {
+  update(steer: number, speed: number, top = 22): void {
     this.wheel.rotation.z = -steer * 4.2;
-    this.needle.rotation.z = 2.2 - Math.min(1, Math.abs(speed) / 22) * 4.4;
+    const v = Math.abs(speed);
+    this.needle.rotation.z = 2.2 - Math.min(1, v / Math.max(10, top)) * 4.4;
+    // Rev counter sweeps each gear: four gears to the car's top speed.
+    const gear = Math.min(0.999, v / Math.max(10, top / 4));
+    this.needle2.rotation.z = 2.2 - (0.12 + 0.88 * (gear - Math.floor(gear))) * 4.4;
+    const kmh = Math.round(v * 3.6);
+    if (kmh !== this.lastKmh) {
+      this.lastKmh = kmh;
+      const c = this.dashCtx;
+      c.fillStyle = "#0b0f14";
+      c.fillRect(0, 0, 256, 112);
+      c.strokeStyle = "#2b6a8a";
+      c.lineWidth = 4;
+      c.strokeRect(4, 4, 248, 104);
+      c.fillStyle = "#7fd4ff";
+      c.font = "700 58px 'Anek', sans-serif";
+      c.textAlign = "center";
+      c.fillText(String(kmh), 128, 64);
+      c.font = "600 26px 'Anek', sans-serif";
+      c.fillStyle = "#9fb4c8";
+      c.fillText("km/h", 128, 98);
+      this.dashTex.needsUpdate = true;
+    }
   }
 
   dispose(): void {

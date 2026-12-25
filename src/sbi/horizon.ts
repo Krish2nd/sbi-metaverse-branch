@@ -841,8 +841,10 @@ void main(){
           const reach = k * 14;
           const top = y + 28 + k * 3.6;
           for (const dir of [-1, 1]) {
+            // Stays fan from the tower leg (z ±6.2) down to the parapet (z ±7.5):
+            // anchored at the road's edge, never in the middle of it.
             const len = Math.hypot(reach, top - y);
-            put(line, tx + (dir * reach) / 2, (top + y) / 2, Z + s * 4.4, len, 0.22, 0.22, -dir * Math.atan2(top - y, reach));
+            put(line, tx + (dir * reach) / 2, (top + y) / 2, Z + s * 6.8, len, 0.22, 0.22, -dir * Math.atan2(top - y, reach), -s * Math.atan2(1.2, top - y));
           }
         }
       }

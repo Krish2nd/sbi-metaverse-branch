@@ -121,6 +121,9 @@ export interface TrafficCar {
   through?: 1 | -1;
   town?: { i: number; j: number; dx: number; dz: number; lock: string | null };
   red: boolean;
+  /** Where the car was put at first, so "start over" can send it home. */
+  homeS?: number;
+  homeThrough?: number;
 }
 
 /** Something round that drivers stop for. */
@@ -216,9 +219,35 @@ export class Traffic {
       car.body.enabled = false;
     } else car.s = at * route.length;
     group.userData.moving = true;
+    car.homeS = car.s;
+    car.homeThrough = car.through ?? 0;
     this.cars.push(car);
     if (!car.town) this.place(car);
     return car;
+  }
+
+  /** Every car back where it was first put, lights back to the start of the cycle. */
+  reset(): void {
+    this.locks.clear();
+    this.clock = 5;
+    this.phase = "main";
+    for (const c of this.cars) {
+      c.speed = 0;
+      c.held = 0;
+      c.stuck = 0;
+      c.red = false;
+      if (c.town) {
+        c.town = { i: 0, j: 0, dx: 1, dz: 0, lock: null };
+        c.group.visible = false;
+        c.body.enabled = false;
+        continue;
+      }
+      c.s = c.homeS ?? c.s;
+      if (c.homeThrough) c.through = c.homeThrough as 1 | -1;
+      c.route.pose(c.s, this.tmp);
+      c.yaw = this.tmp.yaw;
+      this.place(c);
+    }
   }
 
   private place(c: TrafficCar): void {

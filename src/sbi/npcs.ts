@@ -284,10 +284,79 @@ export class NPCManager {
       n.timer = i * 1.5;
       n.footTargetX = [-4.4, -7.2, 7.2, 4.4][i];
     }
+
+    // Remember everyone exactly as they stood at first, for "start over".
+    this.homes = this.npcs.map((n) => ({
+      pos: n.pos.clone(),
+      yaw: n.yaw,
+      groundY: n.groundY,
+      timer: n.timer,
+      lineIdx: n.lineIdx,
+      crossPhase: n.crossPhase,
+      crossFromZ: n.crossFromZ,
+      crossToZ: n.crossToZ,
+      footTargetX: n.footTargetX,
+      laneX: n.laneX,
+      arrived: n.arrived,
+      destination: n.destination.clone(),
+      errand: n.errand ? { ...n.errand, goal: n.errand.goal.clone() } : undefined,
+    }));
   }
 
   private now = 0;
   private benches: Seat[] = [];
+  private homes: {
+    pos: THREE.Vector3;
+    yaw: number;
+    groundY: number;
+    timer: number;
+    lineIdx: number;
+    crossPhase: number;
+    crossFromZ: number;
+    crossToZ: number;
+    footTargetX: number;
+    laneX: number;
+    arrived: boolean;
+    destination: THREE.Vector3;
+    errand?: Errand;
+  }[] = [];
+
+  /** Everyone back at their post, their bench or their kerb, as at the very start. */
+  reset(): void {
+    for (const n of this.npcs) if (n.errand?.seat) n.errand.seat.taken = false;
+    this.npcs.forEach((n, i) => {
+      const h = this.homes[i];
+      if (!h) return;
+      n.pos.copy(h.pos);
+      n.vel.set(0, 0, 0);
+      n.yaw = n.baseYaw = h.yaw;
+      n.groundY = h.groundY;
+      n.timer = h.timer;
+      n.route = [];
+      n.destination.copy(h.destination);
+      n.lineIdx = h.lineIdx;
+      n.crossPhase = h.crossPhase;
+      n.crossFromZ = h.crossFromZ;
+      n.crossToZ = h.crossToZ;
+      n.footTargetX = h.footTargetX;
+      n.laneX = h.laneX;
+      n.arrived = h.arrived;
+      n.walking = false;
+      n.seated = false;
+      n.pace = 0;
+      n.held = 0;
+      n.blocked = 0;
+      n.pushX = n.pushZ = 0;
+      n.saluteUntil = 0;
+      n.helloUntil = 0;
+      n.talkUntil = 0;
+      n.headYaw = 0;
+      n.errand = h.errand ? { ...h.errand, goal: h.errand.goal.clone() } : undefined;
+      n.avatar.group.position.copy(n.pos);
+      n.avatar.group.rotation.set(0, n.yaw, 0);
+    });
+    this.welcomed = -Infinity;
+  }
 
   /** Sends someone to a free waiting seat, away from `others`. False when there is none. */
   private findSeat(n: NPC, others: readonly THREE.Vector3[]): boolean {

@@ -27,6 +27,30 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R20) — Real supercars & boats to sail, true fullscreen, a proper Start Over
+
+- **Real cars, at last:** the Luxury Collection now holds proper models of the Ferrari SF90 XX,
+  Lamborghini Revuelto, McLaren Elva, McLaren Artura, Lamborghini Estoque and Urus, and the
+  Ferrari F40 (CC BY 4.0, credited in the app). They load after the branch is already open,
+  painted as their makers finished them; the touchscreen panel still repaints them.
+- **Boats you can sail:** a wooden jetty on the west beach (walk out along it) with a sport
+  fishing yacht and a catamaran sailboat moored either side. Step aboard, sail the bay under
+  the sea bridge and out to sea marks — the Bridge Tower, the Mid-Bay buoy, Sunset Point, the
+  Far Horizon — each paying rupees into your purse (shown while aboard), with a fair-wind bonus
+  every 750 metres. Press E to step ashore back at the jetty.
+- **Speed lives in the car:** the separate HUD speed pill is gone. In first-person view the
+  dashboard now shows two dials and a digital km/h readout, scaled to each car's top speed.
+- **True fullscreen:** tapping Enter asks the browser for real fullscreen (with the system
+  bars hidden); if it is refused, the next touch on the world asks again. The status-bar
+  colour now matches the world instead of showing white.
+- **Start Over means start over:** parked cars return to their bays in their first paint,
+  traffic to its starting points, boats to their moorings, people to their posts, and the
+  lights to the start of their cycle — not just a trip back to the opening screen.
+- **Bridge stays land at the edges:** the cable-stayed bridge's stays now fan from the towers
+  down to the parapets instead of meeting the middle of the road.
+- **Real birdsong:** distant birds are now recordings (American robin; common blackbird)
+  played softly through a distance muffle, instead of synthesized chirps.
+
 ### 25 December 2026 (later still) — Full-screen world, the Luxury Collection, Autopilot to anywhere, rainbow in the rain
 
 - **Edge to edge, like a real app:** the world now fills the whole screen with no white

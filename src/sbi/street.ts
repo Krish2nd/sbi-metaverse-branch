@@ -154,6 +154,15 @@ export class StreetModels {
     w.mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Straightens a car's wheels again (used when the world is reset). */
+  resetWheels(car: THREE.Group): void {
+    const w = this.wheels.get(car);
+    if (!w) return;
+    w.angle = 0;
+    w.steer = 0;
+    this.pose(w);
+  }
+
   /** Rolls the wheels of a moving car by the distance it just covered. */
   roll(car: THREE.Group, metres: number, steer?: number): void {
     const w = this.wheels.get(car);

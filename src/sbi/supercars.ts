@@ -1,9 +1,10 @@
 import * as THREE from "three";
 
 /**
- * The luxury collection: hand-drawn supercars built from extruded side profiles —
- * clearcoat paint, glass canopy, proper wheels that roll and steer. Front is +z,
- * origin at ground centre, so they drop into the same Vehicle shape as the rest.
+ * The luxury collection: real supercars (Ferrari, Lamborghini, McLaren) loaded from
+ * `models/luxury/*.glb`, with the hand-drawn profile cars of `buildLuxuryCar` standing
+ * in until the model arrives — and whenever it cannot load. Front is +z, origin at
+ * ground centre, so they drop into the same Vehicle shape as the rest.
  */
 
 export interface LuxSpec {
@@ -24,50 +25,61 @@ export interface LuxSpec {
   upright?: boolean;
   pillars?: boolean;
   blurb: [string, string, string];
+  /** The real-car model file under models/luxury/, when there is one. */
+  file?: string;
+  /** Matches the model's paint material(s) by name, for repainting. */
+  paintTest?: string;
 }
 
 export const LUX_SPECS: LuxSpec[] = [
   {
-    name: "Aurelion GT-R S", paint: 0xa80f1d, top: 38, accel: 7.8,
-    length: 4.62, width: 1.94, wheelbase: 2.75, wheelR: 0.34,
-    hoodH: 0.74, roofRise: 0.42, cabinX: 0.62, cabinLen: 1.95, spoiler: true,
-    blurb: ["A mid-engined coupé with a carbon wing.", "कार्बन विंग वाला मिड-इंजन कूपे।", "कार्बन विंगसह मिड-इंजिन कूपे."],
+    name: "Ferrari SF90 XX", paint: 0x9aa0a4, top: 72, accel: 10.5,
+    length: 4.71, width: 1.98, wheelbase: 2.65, wheelR: 0.34,
+    hoodH: 0.72, roofRise: 0.42, cabinX: 0.55, cabinLen: 1.9, spoiler: true,
+    file: "sf90.glb", paintTest: "Paint_Material",
+    blurb: ["Ferrari's plug-in hybrid flagship, in XX trim.", "फ़रारी की प्लग-इन हाइब्रिड फ्लैगशिप, XX अंदाज़ में।", "फेरारीचा प्लग-इन हायब्रिड फ्लॅगशिप, XX रूपात."],
   },
   {
-    name: "Montecarlo V16", paint: 0x1b3a6b, top: 41, accel: 8.2,
-    length: 4.72, width: 1.98, wheelbase: 2.82, wheelR: 0.35,
-    hoodH: 0.8, roofRise: 0.44, cabinX: 0.45, cabinLen: 2.05, spoiler: true,
-    blurb: ["The flagship: sixteen cylinders of calm thunder.", "फ्लैगशिप: सोलह सिलेंडर की शांत गरज।", "फ्लॅगशिप: सोळा सिलिंडरचा शांत गडगडाट."],
+    name: "Lamborghini Revuelto", paint: 0xe85d04, top: 72, accel: 11,
+    length: 4.97, width: 2.05, wheelbase: 2.68, wheelR: 0.35,
+    hoodH: 0.78, roofRise: 0.42, cabinX: 0.5, cabinLen: 1.95, spoiler: true,
+    file: "revuelto.glb", paintTest: "Paint_Material",
+    blurb: ["A V12 hybrid widemouth with scissor doors.", "V12 हाइब्रिड, चौड़े मुँह और सीज़र दरवाज़ों के साथ।", "V12 हायब्रिड, रुंद तोंड आणि सिझर दरवाजांसह."],
   },
   {
-    name: "Vantara Spyder", paint: 0xece8df, top: 34, accel: 7.2,
-    length: 4.5, width: 1.9, wheelbase: 2.62, wheelR: 0.33,
-    hoodH: 0.7, roofRise: 0, cabinX: 0.55, cabinLen: 1.7, roadster: true,
-    blurb: ["Open-top two-seater, made for the sea road.", "खुली छत वाली दो-सीटर, समुद्री सड़क के लिए।", "खुल्या छताची दोन-सीटर, सागरी रस्त्यासाठी."],
+    name: "McLaren Elva", paint: 0x3a3f44, top: 66, accel: 10,
+    length: 4.57, width: 2.0, wheelbase: 2.67, wheelR: 0.34,
+    hoodH: 0.68, roofRise: 0, cabinX: 0.55, cabinLen: 1.7, roadster: true,
+    file: "elva.glb", paintTest: "Paint_Material",
+    blurb: ["A windscreen-less roadster built for the sea road.", "बिना विंडशील्ड वाली रोडस्टर, समुद्री सड़क के लिए बनी।", "विंडशील्ड नसलेली रोडस्टर, सागरी रस्त्यासाठी बनवलेली."],
   },
   {
-    name: "Solenne E-GT", paint: 0xa7bccb, top: 33, accel: 8.6,
-    length: 4.72, width: 1.94, wheelbase: 2.92, wheelR: 0.35,
-    hoodH: 0.76, roofRise: 0.4, cabinX: 0.5, cabinLen: 2.0,
-    blurb: ["Electric coupé: silent, instant, flowing.", "इलेक्ट्रिक कूपे: शांत, तुरंत, बहती हुई।", "इलेक्ट्रिक कूपे: शांत, तात्काळ, वाहती."],
+    name: "McLaren Artura", paint: 0x2e6b34, top: 64, accel: 9.5,
+    length: 4.54, width: 1.93, wheelbase: 2.64, wheelR: 0.34,
+    hoodH: 0.74, roofRise: 0.42, cabinX: 0.58, cabinLen: 1.9,
+    file: "artura.glb", paintTest: "Paint_Material",
+    blurb: ["McLaren's hybrid coupé: light, sharp, flowing.", "मैक्लारेन की हाइब्रिड कूपे: हल्की, तेज़, बहती हुई।", "मॅक्लारेनचे हायब्रिड कूपे: हलके, तीक्ष्ण, वाहते."],
   },
   {
-    name: "Oberon Limousine", paint: 0x0b0c0e, top: 27, accel: 5.6,
-    length: 6.05, width: 1.92, wheelbase: 3.85, wheelR: 0.35,
-    hoodH: 0.84, roofRise: 0.5, cabinX: 0.35, cabinLen: 3.1, pillars: true,
-    blurb: ["A six-metre drawing room on wheels.", "छह मीटर का बैठक कक्ष, पहियों पर।", "सहा मीटरचा बैठक खोली, चाकांवर."],
+    name: "Lamborghini Estoque", paint: 0x8a8f94, top: 60, accel: 8.5,
+    length: 5.22, width: 2.02, wheelbase: 3.01, wheelR: 0.35,
+    hoodH: 0.82, roofRise: 0.42, cabinX: 0.45, cabinLen: 2.4, pillars: true,
+    file: "estoque.glb", paintTest: "CARPAINT",
+    blurb: ["The four-door Lamborghini concept saloon.", "चार दरवाज़ों वाली लैम्बोर्गिनी कॉन्सेप्ट सेडान।", "चार दारांची लॅम्बोर्गिनी कॉन्सेप्ट सेडान."],
   },
   {
-    name: "Argento Freccia", paint: 0xc9ced6, top: 32, accel: 6.8,
-    length: 4.82, width: 1.92, wheelbase: 2.86, wheelR: 0.34,
-    hoodH: 0.82, roofRise: 0.4, cabinX: 0.15, cabinLen: 2.0,
-    blurb: ["Silver-arrow grand tourer, long bonnet first.", "सिल्वर-एरो ग्रैंड टूरर, लंबा बोनट आगे।", "सिल्व्हर-अॅरो ग्रँड टूरर, लांब बोनेट आधी."],
+    name: "Ferrari F40", paint: 0xb01818, top: 70, accel: 10,
+    length: 4.36, width: 1.98, wheelbase: 2.45, wheelR: 0.34,
+    hoodH: 0.78, roofRise: 0.4, cabinX: 0.35, cabinLen: 1.8, spoiler: true,
+    file: "f40.glb", paintTest: "^material$",
+    blurb: ["The last car Enzo Ferrari signed off. Raw, red, loud.", "वह आख़िरी कार जिस पर एंज़ो फ़रारी के दस्तख़त थे। कच्ची, लाल, शोर भरी।", "एन्झो फेरारीने सही केलेली शेवटची कार. कच्ची, लाल, गोंगाट करणारी."],
   },
   {
-    name: "Nocturne Phantom", paint: 0x241a33, top: 28, accel: 6.0,
-    length: 4.98, width: 1.94, wheelbase: 3.02, wheelR: 0.35,
-    hoodH: 0.92, roofRise: 0.52, cabinX: 0.3, cabinLen: 2.2, upright: true,
-    blurb: ["Formal, upright and utterly unhurried.", "औपचारिक, खड़ी मुद्रा और बिल्कुल बेफ़िक्र।", "औपचारिक, ताठ आणि अगदी निवांत."],
+    name: "Lamborghini Urus", paint: 0xe85d04, top: 62, accel: 9.5,
+    length: 5.11, width: 2.02, wheelbase: 2.9, wheelR: 0.37,
+    hoodH: 0.95, roofRise: 0.45, cabinX: 0.55, cabinLen: 2.4, upright: true,
+    file: "urus.glb", paintTest: "Paint_Material",
+    blurb: ["The super-SUV: five doors, supercar pace.", "सुपर-SUV: पाँच दरवाज़े, सुपरकार की रफ़्तार।", "सुपर-SUV: पाच दारे, सुपरकारचा वेग."],
   },
 ];
 
