@@ -518,7 +518,7 @@ export default function App() {
       const scene = new THREE.Scene();
       const haze = new THREE.FogExp2(0xcfe0ec, 0.0004);
       scene.fog = haze;
-      const camera = new THREE.PerspectiveCamera(68, mount.clientWidth / mount.clientHeight, 0.06, 14000);
+      const camera = new THREE.PerspectiveCamera(68, mount.clientWidth / mount.clientHeight, 0.1, 14000);
       camera.rotation.order = "YXZ";
 
       const pmrem = new THREE.PMREMGenerator(renderer);
@@ -1853,7 +1853,7 @@ export default function App() {
         // ticks do not consume the clock, so the next dt — and the fps Auto
         // quality measures — is the true presented interval.
         const nowMs = performance.now();
-        const targetFps = vr.active ? 240 : lowBattery ? 30 : drive.car || sail.boat || idleFor <= 1.5 ? 60 : 30;
+        const targetFps = vr.active ? 240 : lowBattery ? 30 : drive.car || sail.boat || idleFor <= 2.5 ? 60 : 30;
         if (nowMs - lastPresentMs < 1000 / targetFps) return;
         lastPresentMs = nowMs;
         const dtMs = clock.getDelta() * 1000;

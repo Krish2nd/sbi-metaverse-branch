@@ -27,6 +27,23 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R28) — Smoother decals and shadows; calmer resolution easing
+
+The dark patch that glitched under parked cars came from their contact-shadow
+decals: a 64×128 gradient stretched over 5.4 m, seen edge-on. The car and
+furniture decals are now 256 px, softer, and anisotropic, and the sun's
+shadow camera tightened from 96 m to 72 m so its texels are ~7 cm instead of
+~9 cm on phones. The camera's near plane also moved from 6 cm to 10 cm,
+which steadies depth precision (and those decals) at distance. Eva's desk
+stays where R26 put it; a spot closer to the door was tested and rejected
+because the brochure rack seals its way out of the navigation grid.
+
+Two smoothness fixes for reported sticking: dynamic resolution now eases in
+smaller steps at longer intervals (2.5 s, 5% at a time, only below 47 fps) —
+each pixel-ratio change reallocates render targets, and doing that every
+1.5 s hitched on some phones — and the 30 fps stillness cap now engages
+after 2.5 s rather than 1.5 s so brief pauses do not toggle the rate.
+
 ### 25 December 2026 (R27) — No more forced fullscreen; battery-aware pacing; dynamic resolution
 
 The app no longer asks the browser for fullscreen — not on Enter, not on the

@@ -100,14 +100,14 @@ export class QualityManager {
     // or regain a few pixels at a time so a struggling frame rate (and a
     // warming phone) eases off smoothly instead of dropping a whole tier.
     this.drsTimer += dt;
-    if (this.drsTimer >= 1.5) {
+    if (this.drsTimer >= 2.5) {
       this.drsTimer = 0;
-      if (this.fps < 50 && this.prMul > 0.62) {
-        this.prMul = Math.max(0.62, this.prMul - 0.07);
+      if (this.fps < 47 && this.prMul > 0.62) {
+        this.prMul = Math.max(0.62, this.prMul - 0.05);
         this.goodStreak = 0;
         this.emitPr();
       } else if (this.fps >= 58) {
-        if (++this.goodStreak >= 3 && this.prMul < 1) {
+        if (++this.goodStreak >= 4 && this.prMul < 1) {
           this.prMul = Math.min(1, this.prMul + 0.05);
           this.goodStreak = 0;
           this.emitPr();

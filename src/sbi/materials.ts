@@ -457,13 +457,13 @@ export function buildMaterials(): MaterialLib {
   const aoMat = new THREE.MeshBasicMaterial({
     map: track(
       toTex((() => {
-        const [c, ctx] = makeCanvas(128, 128);
-        const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 64);
+        const [c, ctx] = makeCanvas(256, 256);
+        const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
         g.addColorStop(0, "rgba(12,16,26,0.42)");
         g.addColorStop(0.55, "rgba(12,16,26,0.22)");
         g.addColorStop(1, "rgba(12,16,26,0)");
         ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 128, 128);
+        ctx.fillRect(0, 0, 256, 256);
         return c;
       })())
     ),
@@ -473,6 +473,9 @@ export function buildMaterials(): MaterialLib {
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
+  // Floor decals are seen at a grazing angle: anisotropy keeps their soft
+  // edges from breaking into pixels (the "glitchy black patch" under cars).
+  if (aoMat.map) aoMat.map.anisotropy = 8;
 
   const signCache = new Map<string, THREE.MeshStandardMaterial>();
   const posterCache = new Map<string, THREE.MeshStandardMaterial>();

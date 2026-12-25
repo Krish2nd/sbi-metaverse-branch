@@ -236,15 +236,17 @@ export function buildCity(mats: MaterialLib): CitySystem {
   ];
   const fallbackCars: THREE.Object3D[] = [];
   /** Soft shadow under a car, wherever it goes. */
-  const [shade, sx2] = makeCanvas(64, 128);
-  const sg2 = sx2.createRadialGradient(32, 32, 6, 32, 32, 32);
-  sg2.addColorStop(0, "rgba(0,0,0,.62)");
-  sg2.addColorStop(0.55, "rgba(0,0,0,.4)");
+  const [shade, sx2] = makeCanvas(128, 256);
+  const sg2 = sx2.createRadialGradient(64, 64, 10, 64, 64, 64);
+  sg2.addColorStop(0, "rgba(0,0,0,.45)");
+  sg2.addColorStop(0.55, "rgba(0,0,0,.25)");
   sg2.addColorStop(1, "rgba(0,0,0,0)");
   sx2.scale(1, 2);
   sx2.fillStyle = sg2;
-  sx2.fillRect(0, 0, 64, 64);
-  const shadeMat = new THREE.MeshBasicMaterial({ map: toTex(shade), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  sx2.fillRect(0, 0, 128, 128);
+  const shadeTex = toTex(shade);
+  shadeTex.anisotropy = 8;
+  const shadeMat = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
   extraMats.push(shadeMat);
   const shadeGeo = new THREE.PlaneGeometry(2.7, 5.4).rotateX(-Math.PI / 2);
   /** A car as a group of its own: the simple shapes, until the realistic model arrives. */

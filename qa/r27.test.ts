@@ -31,13 +31,13 @@ export function run() {
   for (let i = 0; i < 420; i++) qm.update(25);
   const slowPr = prs[prs.length - 1];
   const minPr = Math.min(...prs);
-  ok(slowPr < startPr - 0.15, `at 40 fps the pixel ratio eases down (${startPr.toFixed(2)} -> ${slowPr.toFixed(2)})`);
+  ok(slowPr < startPr - 0.12, `at 40 fps the pixel ratio eases down (${startPr.toFixed(2)} -> ${slowPr.toFixed(2)})`);
   ok(prs.length >= 4, "and does so in small steps, not one jump");
 
   // A fast frame time again: pixels come back, patiently.
-  for (let i = 0; i < 1200; i++) qm.update(16.7);
+  for (let i = 0; i < 1600; i++) qm.update(16.7);
   const fastPr = prs[prs.length - 1];
-  ok(fastPr > minPr + 0.08, `at 60 fps the pixel ratio climbs back (${minPr.toFixed(2)} -> ${fastPr.toFixed(2)})`);
+  ok(fastPr > minPr + 0.05, `at 60 fps the pixel ratio climbs back (${minPr.toFixed(2)} -> ${fastPr.toFixed(2)})`);
   ok(fastPr <= startPr, "never above the tier's own pixel ratio");
 
   // A fixed choice is respected exactly (no dynamic wandering).
