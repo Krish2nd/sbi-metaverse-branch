@@ -27,6 +27,21 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (later still) — Sea waves, proper birds, four planes, automatic graphics
+
+- A gentle surf sound rises and falls near the shore and fades inland — soft brown noise
+  swelling like lines of waves rolling in, hushed inside the branch.
+- The flat sky-birds are now modelled birds with plump bodies, heads, beaks, fanned tails
+  and two-panel wings that beat at the shoulder; the seagulls over the bay share the model.
+- Graphics gains an **Auto** mode: computers start at High, phones at Medium, and Auto then
+  follows the frame rate — down if the device struggles, back up when it has headroom.
+- Two quick buttons in the top corner (and in the menu) switch the floating place-name
+  tags and the words floating above Riya on and off whenever you like.
+- Two more airliners join the sky — four in all, each on its own route, with better-shaped
+  swept wings, winglets, engine nacelles, a blue tail fin and a window band.
+- The start screen now carries its developer credit, and nothing renders behind that
+  screen any more, so an idle phone stays cool while you read it.
+
 ### 25 December 2026 (later still) — Visible aeroplanes, bird song and seagulls
 
 - Aeroplanes now appear much closer (about 1.5 km instead of 3.6 km), lower and larger, and
