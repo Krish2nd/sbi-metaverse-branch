@@ -53,8 +53,8 @@ function airliner(): THREE.BufferGeometry {
 }
 
 const SPEED = 105;
-/** Half of the way across the sky. */
-const REACH = 3600;
+/** Half of the way across the visible sky. Was 3600: planes spent most of a pass too far away to see. */
+const REACH = 1500;
 
 interface Flight {
   group: THREE.Group;
@@ -87,10 +87,11 @@ export class Planes {
     });
     for (let i = 0; i < 2; i++) {
       const g = new THREE.Group();
+      g.scale.setScalar(1.3);
       g.visible = false;
       g.add(new THREE.Mesh(this.shape, this.body));
       // Two strips at right angles, so the trail shows from every side.
-      const strip = new THREE.PlaneGeometry(13, 760, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -400);
+      const strip = new THREE.PlaneGeometry(20, 760, 1, 1).rotateX(Math.PI / 2).translate(0, 0, -400);
       const trail = new THREE.Mesh(strip, this.smoke);
       const uv = strip.getAttribute("uv") as THREE.BufferAttribute, p = strip.getAttribute("position") as THREE.BufferAttribute;
       for (let k = 0; k < 4; k++) uv.setY(k, p.getZ(k) > -200 ? 1 : 0);
@@ -101,14 +102,14 @@ export class Planes {
       const lamps = new THREE.Points(lamp, this.bulbs);
       g.add(lamps);
       this.group.add(g);
-      this.flights.push({ group: g, trail, lamps, wait: i ? 70 : 12, at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
+      this.flights.push({ group: g, trail, lamps, wait: i ? 45 : 8, at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
     }
   }
 
   setTime(time: SkyTime, rain: boolean): void {
     this.time = time;
     this.group.visible = !rain;
-    this.smoke.uniforms.uOn.value = time === "night" ? 0.05 : 0.55;
+    this.smoke.uniforms.uOn.value = time === "night" ? 0.05 : 0.85;
     (this.smoke.uniforms.uTint.value as THREE.Color).setHex(time === "sunset" ? 0xffd9b8 : 0xffffff);
     this.body.emissive.setHex(time === "night" ? 0x05070a : time === "sunset" ? 0x3a2a24 : 0x59626c);
     this.bulbs.opacity = time === "day" ? 0 : 1;
@@ -126,8 +127,8 @@ export class Planes {
         // It passes high up, to one side of the visitor, on a course of its own.
         const a = Math.random() * Math.PI * 2;
         f.dir.set(Math.sin(a), 0, Math.cos(a));
-        const off = 320 + Math.random() * 480;
-        f.mid.set(eye.x + f.dir.z * off, 640 + i * 140 + Math.random() * 160, eye.z - f.dir.x * off);
+        const off = 170 + Math.random() * 260;
+        f.mid.set(eye.x + f.dir.z * off, 400 + i * 90 + Math.random() * 120, eye.z - f.dir.x * off);
         f.at = -REACH;
         f.group.visible = true;
         f.group.rotation.y = a;
@@ -139,7 +140,7 @@ export class Planes {
       f.lamps.visible = this.time !== "day" && blink < 0.75;
       if (f.at > REACH) {
         f.group.visible = false;
-        f.wait = 35 + Math.random() * 55;
+        f.wait = 18 + Math.random() * 35;
       }
     });
   }

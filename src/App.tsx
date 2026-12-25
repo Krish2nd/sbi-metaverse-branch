@@ -1058,6 +1058,7 @@ export default function App() {
         get player() { return player; },
         applySky,
         get guide() { return guide; },
+        get audio() { return audio; },
         get physics() { return { moveBody, resolveVertical, raycastColliders }; },
         // Debug/introspection surface for the automated UI tests.
         get keys() { return keys; },
@@ -1461,6 +1462,8 @@ export default function App() {
       let uiTimer = 0;
       let fpsUiTimer = 0;
       let annTimer = 55;
+      let chirpTimer = 5;
+      let gullTimer = 18;
       let staffAwayFor = 0;
       let lastTourKey = "";
       const headPos = new THREE.Vector3();
@@ -1575,6 +1578,18 @@ export default function App() {
         // World physics & characters (doors/elevators updated inside world.update)
         audio.inBranch =
           Math.abs(player.pos.x) <= 20.4 && player.pos.z >= -14.4 && player.pos.z <= 14.2 && player.pos.y >= -1 && player.pos.y <= 6.2;
+        // Bird song drifts in outside the glass; near the shore it is louder and a
+        // gull occasionally cries over the water.
+        chirpTimer -= dt;
+        if (chirpTimer <= 0) {
+          chirpTimer = 3.5 + Math.random() * 7;
+          if (!audio.inBranch) audio.chirp(player.pos.z > 42 || player.pos.x < -45 ? 1.25 : 0.85);
+        }
+        gullTimer -= dt;
+        if (gullTimer <= 0) {
+          gullTimer = 22 + Math.random() * 30;
+          if (player.pos.x < -45) audio.cry();
+        }
         const triggers: THREE.Vector3[] = [player.pos, guide.pos, ...npcs.triggers];
         if (curMode === "cinematic") triggers.push(camera.position);
 

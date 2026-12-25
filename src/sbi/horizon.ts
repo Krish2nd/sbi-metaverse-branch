@@ -104,6 +104,13 @@ export class Horizon {
   private hopperCurve!: THREE.CatmullRomCurve3;
   private hopperLen = 1;
   /** Where the flocks fly: elliptical circuits at a bird's pace, so they never hang about in one corner. */
+  private readonly gulls: THREE.InstancedMesh;
+  private readonly gullData: { circuit: number; back: number; side: number; h: number; phase: number; scale: number }[] = [];
+  /** Seagull circuits over the bay and low along the shore. */
+  private readonly gullCircuits = [
+    { cx: -150, cz: 40, rx: 85, rz: 55, h: 16, w: 0.085, ph: 1 },
+    { cx: -105, cz: 95, rx: 55, rz: 40, h: 11, w: -0.11, ph: 3 },
+  ];
   private readonly circuits = [
     { cx: -5, cz: 72, rx: 48, rz: 26, h: 15, w: 0.17, ph: 0 }, // low over the sea front
     { cx: 55, cz: 33, rx: 75, rz: 16, h: 21, w: -0.12, ph: 2 }, // along the avenue
@@ -127,6 +134,7 @@ export class Horizon {
     this.addBridge();
     this.addPlanting();
     this.birds = this.addBirds();
+    this.gulls = this.addGulls();
     this.rain = this.addRain();
   }
 
@@ -173,6 +181,7 @@ export class Horizon {
     this.u.uTime.value = t;
     this.rainU.uEye.value.copy(eye);
     this.updateBirds(t);
+    this.updateGulls(t);
   }
 
   private addBirds(): THREE.InstancedMesh {
@@ -267,6 +276,66 @@ export class Horizon {
       this.birds.setMatrixAt(i++, this.birdM);
     }
     this.birds.instanceMatrix.needsUpdate = true;
+  }
+
+  private addGulls(): THREE.InstancedMesh {
+    // Bigger cousins of the songbirds: the same silhouette, white, slower wings.
+    const verts = new Float32Array([
+      0, 0, 0.2, -0.58, 0.07, -0.12, -0.08, 0, -0.17,
+      0, 0, 0.2, 0.08, 0, -0.17, 0.58, 0.07, -0.12,
+      0, 0, 0.34, -0.07, 0, -0.24, 0.07, 0, -0.24,
+      0, 0, -0.16, -0.17, 0, -0.4, 0.17, 0, -0.4,
+    ]);
+    const geo = this.keep(new THREE.BufferGeometry());
+    geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    const mat = this.keep(new THREE.MeshLambertMaterial({ color: 0xdfe5ea, side: THREE.DoubleSide }));
+    const mesh = new THREE.InstancedMesh(geo, mat, 14);
+    mesh.name = "gulls";
+    mesh.frustumCulled = false;
+    const r = rng(777);
+    for (let circuit = 0; circuit < 2; circuit++) {
+      for (let i = 0; i < 7; i++) {
+        const rank = Math.ceil(i / 2);
+        this.gullData.push({
+          circuit,
+          back: -rank * (3 + r()),
+          side: (i % 2 ? -1 : 1) * rank * (2.4 + r()) + (r() - 0.5) * 2,
+          h: (r() - 0.5) * 3,
+          phase: r() * Math.PI * 2,
+          scale: 2.1 + r() * 0.9,
+        });
+      }
+    }
+    this.group.add(mesh);
+    this.own.push(mesh);
+    return mesh;
+  }
+
+  private updateGulls(t: number): void {
+    let i = 0;
+    for (const b of this.gullData) {
+      const c = this.gullCircuits[b.circuit];
+      const a = c.w * t + c.ph;
+      const cx = c.cx + Math.cos(a) * c.rx;
+      const cz = c.cz + Math.sin(a) * c.rz;
+      const cy = c.h + Math.sin(t * 0.4 + c.ph * 2) * 1.4;
+      const yaw = Math.atan2(-Math.sin(a) * c.w * c.rx, Math.cos(a) * c.w * c.rz);
+      const sy = Math.sin(yaw), cyw = Math.cos(yaw);
+      const ox = b.side * cyw + b.back * sy;
+      const oz = -b.side * sy + b.back * cyw;
+      // Slow wingbeats with flat-winged glides between them.
+      const s = Math.sin(t * 2.3 + b.phase);
+      const flap = s < -0.2 ? 1.0 : 0.78 + 0.3 * s;
+      const bank = -Math.sign(c.w) * 0.3 + Math.sin(t * 2.3 + b.phase) * 0.04;
+      this.birdP.set(cx + ox, cy + b.h, cz + oz);
+      this.birdE.set(0, yaw, bank, "YXZ");
+      this.birdQ.setFromEuler(this.birdE);
+      this.birdS.set(b.scale * flap, b.scale, b.scale);
+      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
+      this.gulls.setMatrixAt(i++, this.birdM);
+    }
+    this.gulls.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {

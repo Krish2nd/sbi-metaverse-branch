@@ -27,6 +27,15 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (later still) — Visible aeroplanes, bird song and seagulls
+
+- Aeroplanes now appear much closer (about 1.5 km instead of 3.6 km), lower and larger, and
+  pass more often — you should actually see them crossing, with their trail, not just hear
+  the faint jet sound from the ground.
+- Birds chirp outside the branch: short synthesized songs drift in while you are outdoors.
+- Seagulls circle over the bay and low along the shore, gliding between wingbeats; near the
+  water you may also hear an occasional gull's cry.
+
 ### 25 December 2026 (later) — Cooler phones, tidier tags, busier sky
 
 - Phones start at Medium graphics instead of High, shadow maps refresh a few times a

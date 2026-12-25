@@ -385,6 +385,79 @@ export class BranchAudio {
     v.src.playbackRate.setTargetAtTime(0.55 + level * 0.3, now, 0.5);
   }
 
+  /**
+   * A short bird song: a few rising sine notes, panned to one side. Synthesized on the
+   * spot, so it costs no download and never repeats the same recording.
+   */
+  chirp(loud = 1): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const ctx = this.ctx;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.05 * loud;
+    if (typeof ctx.createStereoPanner === "function") {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.random() * 1.4 - 0.7;
+      bus.connect(pan);
+      pan.connect(this.master);
+    } else bus.connect(this.master);
+    let t = ctx.currentTime + 0.03;
+    const base = 2400 + Math.random() * 1500;
+    const notes = 2 + Math.floor(Math.random() * 4);
+    for (let n = 0; n < notes; n++) {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      const f0 = base * (0.9 + Math.random() * 0.25);
+      const dur = 0.05 + Math.random() * 0.07;
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f0 * (1.15 + Math.random() * 0.45), t + dur * 0.6);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(300, f0 * 0.9), t + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.8 + Math.random() * 0.4, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(g);
+      g.connect(bus);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+      t += dur + 0.03 + Math.random() * 0.07;
+    }
+  }
+
+  /** A gull's descending cry, heard faintly near the shore. */
+  cry(): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const ctx = this.ctx;
+    const bus = ctx.createGain();
+    bus.gain.value = 0.035;
+    if (typeof ctx.createStereoPanner === "function") {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.random() * 1.2 - 0.6;
+      bus.connect(pan);
+      pan.connect(this.master);
+    } else bus.connect(this.master);
+    let t = ctx.currentTime + 0.03;
+    for (let n = 0; n < 2; n++) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      const f0 = 1350 + Math.random() * 250;
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(620, t + 0.38);
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 1800;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.55, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(bus);
+      osc.start(t);
+      osc.stop(t + 0.46);
+      t += 0.52;
+    }
+  }
+
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */
   onLine: ((text: string, seconds: number) => void) | null = null;
 
