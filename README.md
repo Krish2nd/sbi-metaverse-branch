@@ -27,6 +27,15 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R32) — Service-worker hash now really tracks the code
+
+Includes the R31 fixes below. One correction to R30: the bundle was hashed
+through asset entries only, but at that build stage the JavaScript still
+sits in chunk entries (it is inlined into the page afterwards), so the
+worker version still did not change between releases — the always-revalidate
+shell fetch was what carried updates in the meantime. The hash now includes
+the chunks as well, and a rebuilt worker is verified different before shipping.
+
 ### 25 December 2026 (R31) — The black stripes under the Urus gone; Autopilot runs each car at its own pace
 
 The Urus's deck was a separate asphalt pad drawn at exactly the same height

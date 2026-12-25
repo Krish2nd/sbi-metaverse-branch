@@ -42,7 +42,14 @@ function serviceWorker(): Plugin {
       // The built bundle MUST be in the hash too: code-only releases otherwise
       // leave sw.js byte-identical, phones never update the worker, and the
       // cached shell keeps serving the old build (R26-R29 went unseen that way).
-      for (const f of Object.values(bundle)) if (f.type === "asset") hash.update(f.fileName).update(f.source);
+      // Chunks count, not just assets: the single-file plugin inlines the JS
+      // into index.html only afterwards, so at this stage the code still sits
+      // in chunk entries (hashing assets alone missed every code change).
+      for (const f of Object.values(bundle)) {
+        hash.update(f.fileName);
+        if (f.type === "chunk") hash.update(f.code);
+        else if (f.type === "asset") hash.update(f.source);
+      }
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
