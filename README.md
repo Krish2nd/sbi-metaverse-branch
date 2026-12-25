@@ -27,6 +27,18 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R30) — Updates actually reach phones: service-worker version fixed
+
+R26–R29 were deployed correctly, but phones kept serving the old build: the
+service-worker version was a hash of the template and the model/icon files
+only, so code-only releases left `sw.js` byte-identical and browsers never
+updated the worker (the shell fetch also honoured the server's 10-minute
+HTTP cache). The version hash now covers the built bundle as well — every
+release changes it — the shell and AI worker are fetched with
+`cache: "no-cache"`, registration calls `update()` on load to beat the
+24-hour check throttle, and the menu shows the running version ("Version
+R30") so it is obvious which build a device is on.
+
 ### 25 December 2026 (R29) — Eva no longer stranded on the ramp; car shadow stripes steadied
 
 A leftover boot line from before Eva had a desk was still teleporting her to

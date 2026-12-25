@@ -45,7 +45,9 @@ async function save(key, response, name = CACHE) {
 // Network first, so a new release shows up on the next online launch.
 async function page(event) {
   try {
-    const response = await fetch(event.request);
+    // no-cache: always revalidate the shell, so a new release is never held
+    // back by a stale HTTP-cache entry (Pages allows 10 minutes of it).
+    const response = await fetch(event.request, { cache: "no-cache" });
     event.waitUntil(save(PAGE, response.clone()));
     return response;
   } catch (error) {
@@ -58,7 +60,7 @@ async function page(event) {
 // Network first as well: it is updated together with the page.
 async function worker(event) {
   try {
-    const response = await fetch(event.request);
+    const response = await fetch(event.request, { cache: "no-cache" });
     event.waitUntil(save(AI_WORKER, response.clone()));
     return response;
   } catch (error) {

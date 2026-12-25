@@ -6,7 +6,12 @@ import App from "./App";
 // Needed to install the app and to open it offline. Dev builds have no sw.js.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => undefined);
+    navigator.serviceWorker
+      .register("./sw.js")
+      // update() beats the browser's 24-hour throttle on checking for a new
+      // worker, so a fresh deploy reaches this device on the next launch.
+      .then((registration) => registration.update().catch(() => undefined))
+      .catch(() => undefined);
   });
 }
 

@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
 import { build } from "esbuild";
+import type { OutputBundle } from "rollup";
 import { viteSingleFile } from "vite-plugin-singlefile";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -16,7 +17,7 @@ function serviceWorker(): Plugin {
   return {
     name: "service-worker",
     apply: "build",
-    generateBundle() {
+    generateBundle(_options: unknown, bundle: OutputBundle) {
       const files = ["models/people", "models/street", "icons", "fonts", "art"]
         .flatMap((dir) => readdirSync(path.join(__dirname, "public", dir)).map((name) => `${dir}/${name}`))
         .filter((file) => /\.(glb|png|jpg|webp|woff2)$/.test(file))
@@ -38,6 +39,10 @@ function serviceWorker(): Plugin {
       const template = readFileSync(path.join(__dirname, "src/sw.js"), "utf8");
       const hash = createHash("sha256").update(template);
       for (const file of files) hash.update(file).update(readFileSync(path.join(__dirname, "public", file)));
+      // The built bundle MUST be in the hash too: code-only releases otherwise
+      // leave sw.js byte-identical, phones never update the worker, and the
+      // cached shell keeps serving the old build (R26-R29 went unseen that way).
+      for (const f of Object.values(bundle)) if (f.type === "asset") hash.update(f.fileName).update(f.source);
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
