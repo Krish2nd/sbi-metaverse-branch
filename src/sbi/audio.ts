@@ -275,6 +275,7 @@ export class BranchAudio {
   /** True only while the visitor is on bank premises; loudspeakers stay silent outside. */
   inBranch = true;
   private trafficVoices: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode | null }[] = [];
+  private planeVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
 
   stopSpeech(): void {
     this.busyUntil = 0;
@@ -343,6 +344,45 @@ export class BranchAudio {
       v.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(1.35, 0.74 + c.speed * 0.018 + c.closing * 0.006)), now, 0.08);
       v.pan?.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, c.pan)), now, 0.08);
     });
+  }
+
+  /**
+   * A distant airliner: one looping brown-noise voice through a low muffled filter.
+   * The swell follows the plane's nearness (see Planes.soundLevel), so something is
+   * faintly heard long before the aircraft itself is easy to see. Nothing downloaded.
+   */
+  plane(level: number): void {
+    if (!this.ctx || !this.master) return;
+    if (!this.planeVoice) {
+      const len = this.ctx.sampleRate * 3;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        last = (last + 0.08 * w) / 1.08;
+        d[i] = last * 3.2;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 200;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      src.start();
+      this.planeVoice = { src, gain, filter };
+    }
+    const v = this.planeVoice;
+    const now = this.ctx.currentTime;
+    const audible = this.enabled ? Math.pow(Math.max(0, Math.min(1, level)), 1.5) * 0.045 : 0;
+    v.gain.gain.setTargetAtTime(audible, now, 0.5);
+    v.filter.frequency.setTargetAtTime(170 + level * 190, now, 0.5);
+    v.src.playbackRate.setTargetAtTime(0.55 + level * 0.3, now, 0.5);
   }
 
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */

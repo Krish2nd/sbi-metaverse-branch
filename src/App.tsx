@@ -453,6 +453,10 @@ export default function App() {
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.shadowMap.enabled = true;
+      // Re-rendered on a schedule from the loop (quality.shadowEvery); the sun and
+      // most casters barely move between refreshes, and every-frame shadow passes
+      // are the single largest heat source on phones.
+      renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
@@ -1729,6 +1733,7 @@ export default function App() {
           }
           nearCars.sort((a, b) => a.dist - b.dist);
           audio.traffic(nearCars.slice(0, 2));
+          audio.plane(world.horizon.planes.soundLevel(player.pos));
         }
 
         together.update(dt, player.pos, player.yaw);
@@ -1889,9 +1894,19 @@ export default function App() {
           const proj = new THREE.Vector3();
           const crowded = compactRef.current;
           const shown: { el: HTMLDivElement; d: number; x: number; y: number; w: number }[] = [];
+          // Branch tags are for inside the branch: from the street they would float
+          // through the glass, and inside, street tags would do the same. The toggle
+          // in the menu turns every tag off for experienced visitors.
+          const tagsOn = accessStore.get().labels;
+          const playerInBranch = Math.abs(p.x) <= 20.4 && p.z >= -14.4 && p.z <= 14.2 && p.y >= -1 && p.y <= 6.2;
           for (const h of world.hotspots) {
             const el = labels.get(h.id);
             if (!el) continue;
+            const hInBranch = Math.abs(h.pos.x) <= 20.4 && h.pos.z >= -14.4 && h.pos.z <= 14.2 && h.floorY >= -1 && h.floorY <= 6.2;
+            if (!tagsOn || hInBranch !== playerInBranch) {
+              el.style.display = "none";
+              continue;
+            }
             const dXZ = Math.hypot(h.pos.x - p.x, h.pos.z - p.z);
             const dy = Math.abs(h.floorY - (p.y < -0.2 ? GY + 0.45 : Math.abs(p.y - 5.1) < 2 ? 5.1 : 0));
             // Standing at a place, the hint names it and tags of things behind would only cover it.
@@ -1965,6 +1980,7 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
+        if (frames % quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
         if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
@@ -1977,7 +1993,7 @@ export default function App() {
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
       quality.set(qualityStore.get());
-      quality.onSlow = () => showToast("The picture is slow on this device. Help has a lower graphics quality.");
+      quality.onSlow = (tier) => showToast(`Graphics lowered to ${tier} so this device stays cool. You can change it in the menu.`);
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
@@ -3110,6 +3126,7 @@ export default function App() {
                     ["large", "Larger text"],
                     ["captions", "Captions for speech"],
                     ["simple", "Simple mode with fewer buttons"],
+                    ["labels", "Place name tags"],
                   ] as const
                 ).map(([k, label]) => (
                   <label key={k} className="flex cursor-pointer items-center justify-between gap-2">

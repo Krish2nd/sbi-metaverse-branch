@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (later) — Cooler phones, tidier tags, busier sky
+
+- Phones start at Medium graphics instead of High, shadow maps refresh a few times a
+  second instead of every frame, and a device that stays slow steps its quality down by
+  itself (kept, and announced with a toast) so it stops heating up.
+- Branch place tags no longer float through the glass: they show only while you are inside
+  the branch, and a new Help and settings switch turns all place tags off.
+- Birds now fly real circuits — five flocks (sea front, avenue, north towers, sea bridge,
+  eastern town) plus small birds flying palm to palm along the shore — instead of hanging
+  in one corner of the sky.
+- Aeroplanes pass more often and a little closer, with a faint jet sound that swells as
+  one crosses overhead.
+
 ### 25 December 2026 — Polished icon, dynamic voices, smarter people, living city
 
 - New app icon: navy and gold bank front, more modern and classy.
@@ -188,7 +201,11 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
   Screen**. After the first full load it also opens offline.
 - VR headset mode, and a phone mode in which you look around by moving the phone.
 - **My models:** place your own `.glb` or `.gltf` file in the branch.
-- Graphics quality is High. Help and settings has Medium and Low, and your choice stays.
+- Graphics quality starts at High on computers and Medium on phones. Help and settings has
+  all three tiers, your choice stays, and a device that cannot hold its frame rate steps
+  down one tier by itself so it does not heat up.
+- Floating place tags show only on the side of the glass you are standing on: branch tags
+  inside the branch, street tags outside. They can be switched off in Help and settings.
 
 ## Controls
 

@@ -101,7 +101,7 @@ export class Planes {
       const lamps = new THREE.Points(lamp, this.bulbs);
       g.add(lamps);
       this.group.add(g);
-      this.flights.push({ group: g, trail, lamps, wait: i ? 210 : 35, at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
+      this.flights.push({ group: g, trail, lamps, wait: i ? 70 : 12, at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
     }
   }
 
@@ -126,8 +126,8 @@ export class Planes {
         // It passes high up, to one side of the visitor, on a course of its own.
         const a = Math.random() * Math.PI * 2;
         f.dir.set(Math.sin(a), 0, Math.cos(a));
-        const off = 500 + Math.random() * 700;
-        f.mid.set(eye.x + f.dir.z * off, 760 + i * 170 + Math.random() * 120, eye.z - f.dir.x * off);
+        const off = 320 + Math.random() * 480;
+        f.mid.set(eye.x + f.dir.z * off, 640 + i * 140 + Math.random() * 160, eye.z - f.dir.x * off);
         f.at = -REACH;
         f.group.visible = true;
         f.group.rotation.y = a;
@@ -139,9 +139,21 @@ export class Planes {
       f.lamps.visible = this.time !== "day" && blink < 0.75;
       if (f.at > REACH) {
         f.group.visible = false;
-        f.wait = 120 + Math.random() * 200;
+        f.wait = 35 + Math.random() * 55;
       }
     });
+  }
+
+  /** How loud the nearest airliner feels from `eye`, 0 (nothing) to 1 (passing close overhead). */
+  soundLevel(eye: THREE.Vector3): number {
+    if (!this.group.visible) return 0;
+    let level = 0;
+    for (const f of this.flights) {
+      if (!f.group.visible) continue;
+      const d = f.group.position.distanceTo(eye);
+      level = Math.max(level, Math.max(0, Math.min(1, 1.15 - d / 1900)));
+    }
+    return level;
   }
 
   dispose(): void {

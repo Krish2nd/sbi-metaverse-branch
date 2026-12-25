@@ -99,6 +99,18 @@ export class Horizon {
   private readonly own: { dispose: () => void }[] = [];
   private readonly birds: THREE.InstancedMesh;
   private readonly birdData: { flock: number; back: number; side: number; h: number; phase: number; scale: number }[] = [];
+  /** Palm-to-palm hoppers along the shore: offset along the loop, direction, size, flap phase. */
+  private readonly hoppers: { off: number; dir: 1 | -1; scale: number; phase: number }[] = [];
+  private hopperCurve!: THREE.CatmullRomCurve3;
+  private hopperLen = 1;
+  /** Where the flocks fly: elliptical circuits at a bird's pace, so they never hang about in one corner. */
+  private readonly circuits = [
+    { cx: -5, cz: 72, rx: 48, rz: 26, h: 15, w: 0.17, ph: 0 }, // low over the sea front
+    { cx: 55, cz: 33, rx: 75, rz: 16, h: 21, w: -0.12, ph: 2 }, // along the avenue
+    { cx: -10, cz: -58, rx: 58, rz: 30, h: 33, w: 0.13, ph: 4 }, // over the north towers
+    { cx: -165, cz: 55, rx: 65, rz: 28, h: 24, w: -0.14, ph: 1 }, // by the sea bridge
+    { cx: 150, cz: -15, rx: 55, rz: 34, h: 31, w: 0.11, ph: 3 }, // east over the town
+  ];
   /** City trees close enough to need the full model. The street loader adds them. */
   readonly nearTrees: TreeSpot[] = [];
   farTrees!: FarTrees;
@@ -175,11 +187,12 @@ export class Horizon {
     geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
     geo.computeVertexNormals();
     const mat = this.keep(new THREE.MeshBasicMaterial({ color: 0x22344c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-    const mesh = new THREE.InstancedMesh(geo, mat, 21);
+    const flockBirds = 35;
+    const mesh = new THREE.InstancedMesh(geo, mat, flockBirds + 10);
     mesh.name = "birds";
     mesh.frustumCulled = false;
     const r = rng(4242);
-    for (let flock = 0; flock < 3; flock++) {
+    for (let flock = 0; flock < 5; flock++) {
       for (let i = 0; i < 7; i++) {
         const rank = Math.ceil(i / 2);
         this.birdData.push({
@@ -192,6 +205,17 @@ export class Horizon {
         });
       }
     }
+    // Small shore birds that keep flying from palm crown to palm crown near the branch.
+    const crowns: THREE.Vector3[] = [];
+    for (const z of [-46, -20, 6, 32, 58, 84]) {
+      const x = shoreX(z) + 25 + (r() - 0.5) * 3;
+      crowns.push(new THREE.Vector3(x, this.groundY - drop(x, z) + 8.1, z + (r() - 0.5) * 4));
+    }
+    this.hopperCurve = new THREE.CatmullRomCurve3(crowns, true, "catmullrom", 0.35);
+    this.hopperLen = Math.max(1, this.hopperCurve.getLength());
+    for (let i = 0; i < 10; i++) {
+      this.hoppers.push({ off: i / 10 + r() * 0.03, dir: i % 2 ? -1 : 1, scale: 0.62 + r() * 0.3, phase: r() * Math.PI * 2 });
+    }
     this.group.add(mesh);
     this.own.push(mesh);
     return mesh;
@@ -202,32 +226,46 @@ export class Horizon {
   private readonly birdE = new THREE.Euler();
   private readonly birdP = new THREE.Vector3();
   private readonly birdS = new THREE.Vector3();
+  private readonly birdT = new THREE.Vector3();
+  private readonly birdT2 = new THREE.Vector3();
   private updateBirds(t: number): void {
-    const centres = [
-      [-20 + Math.sin(t * 0.011) * 38, 19 + Math.sin(t * 0.05) * 2, 68 + Math.cos(t * 0.009) * 26],
-      [85 + Math.cos(t * 0.008) * 55, 31 + Math.sin(t * 0.043 + 2) * 3, -70 + Math.sin(t * 0.01 + 1) * 45],
-      [-130 + Math.sin(t * 0.006 + 3) * 60, 35 + Math.cos(t * 0.037) * 3, -25 + Math.cos(t * 0.007 + 2) * 50],
-    ] as const;
-    const headings = [0.7 + Math.sin(t * 0.011) * 0.5, -0.9 + Math.cos(t * 0.008) * 0.5, 1.9 + Math.sin(t * 0.006 + 3) * 0.4];
-    this.birdData.forEach((b, i) => {
-      const c = centres[b.flock];
-      const yaw = headings[b.flock];
+    let i = 0;
+    for (const b of this.birdData) {
+      const c = this.circuits[b.flock];
+      const a = c.w * t + c.ph;
+      const cx = c.cx + Math.cos(a) * c.rx;
+      const cz = c.cz + Math.sin(a) * c.rz;
+      const cy = c.h + Math.sin(t * 0.45 + c.ph * 2) * 1.6;
+      // Heading from the direction of travel; banked into the turn.
+      const yaw = Math.atan2(-Math.sin(a) * c.w * c.rx, Math.cos(a) * c.w * c.rz);
       const sy = Math.sin(yaw), cyw = Math.cos(yaw);
-      // Local formation offsets rotated into the flock heading; a gentle bob sells the flap.
       const ox = b.side * cyw + b.back * sy;
       const oz = -b.side * sy + b.back * cyw;
-      const flap = 0.8 + 0.2 * Math.sin(t * 6.5 + b.phase);
-      this.birdP.set(
-        c[0] + ox,
-        c[1] + b.h + Math.sin(t * 5.2 + b.phase) * 0.35,
-        c[2] + oz
-      );
-      this.birdE.set(0, yaw, Math.sin(t * 6.5 + b.phase) * 0.16, "YXZ");
+      const flap = 0.82 + 0.18 * Math.sin(t * 6.5 + b.phase);
+      const bank = -Math.sign(c.w) * 0.38 + Math.sin(t * 6.5 + b.phase) * 0.05;
+      this.birdP.set(cx + ox, cy + b.h + Math.sin(t * 5.2 + b.phase) * 0.35, cz + oz);
+      this.birdE.set(0, yaw, bank, "YXZ");
       this.birdQ.setFromEuler(this.birdE);
       this.birdS.set(b.scale * flap, b.scale, b.scale);
       this.birdM.compose(this.birdP, this.birdQ, this.birdS);
-      this.birds.setMatrixAt(i, this.birdM);
-    });
+      this.birds.setMatrixAt(i++, this.birdM);
+    }
+    for (const h of this.hoppers) {
+      const u = (((h.off + h.dir * (t * 6.8) / this.hopperLen) % 1) + 1) % 1;
+      this.hopperCurve.getPointAt(u, this.birdP);
+      this.hopperCurve.getTangentAt(u, this.birdT);
+      const yaw = Math.atan2(this.birdT.x, this.birdT.z);
+      this.hopperCurve.getTangentAt((((u + h.dir * 0.012) % 1) + 1) % 1, this.birdT2);
+      const dyaw = Math.atan2(Math.sin(Math.atan2(this.birdT2.x, this.birdT2.z) - yaw), Math.cos(Math.atan2(this.birdT2.x, this.birdT2.z) - yaw));
+      const bank = THREE.MathUtils.clamp(-dyaw * h.dir * 7, -0.55, 0.55);
+      const flap = 0.75 + 0.25 * Math.sin(t * 11 + h.phase);
+      this.birdP.y += Math.sin(t * 11 + h.phase) * 0.16;
+      this.birdE.set(0, yaw, bank, "YXZ");
+      this.birdQ.setFromEuler(this.birdE);
+      this.birdS.set(h.scale * flap, h.scale, h.scale);
+      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
+      this.birds.setMatrixAt(i++, this.birdM);
+    }
     this.birds.instanceMatrix.needsUpdate = true;
   }
 
