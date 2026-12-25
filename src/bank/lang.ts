@@ -56,10 +56,12 @@ export interface Access {
   simple: boolean;
   /** Floating place-name tags. Branch tags only show inside the branch either way. */
   labels: boolean;
+  /** The words floating above Riya while she speaks. */
+  bubble: boolean;
 }
-export const accessStore = new Saved<Access>("sbi-access", { large: false, captions: false, simple: false, labels: true }, (v): v is Access => {
+export const accessStore = new Saved<Access>("sbi-access", { large: false, captions: false, simple: false, labels: true, bubble: true }, (v): v is Access => {
   const a = v as Access | null;
-  return !!a && [a.large, a.captions, a.simple, a.labels].every((x) => typeof x === "boolean");
+  return !!a && [a.large, a.captions, a.simple, a.labels, a.bubble].every((x) => typeof x === "boolean");
 });
 
 /** Marathi and Hindi share a script, so tell them apart by everyday Marathi words. */

@@ -1,50 +1,58 @@
 import { Saved } from "../bank/lang";
 import { LEAN } from "./lean";
 
-export type QualityTier = "low" | "medium" | "high";
+export type QualityTier = "auto" | "low" | "medium" | "high";
+type EffectiveTier = Exclude<QualityTier, "auto">;
+const ORDER: EffectiveTier[] = ["low", "medium", "high"];
+
+/**
+ * What the visitor chose, kept on the device. The default is Auto: computers start
+ * effectively at High and phones at Medium, and Auto then steps the effective tier
+ * up or down with the measured frame rate. A fixed choice is respected as chosen.
+ */
+export const qualityStore = new Saved<QualityTier>("sbi-quality", "auto", (v): v is QualityTier => v === "low" || v === "medium" || v === "high" || v === "auto");
 
 export interface QualityCallbacks {
   onPixelRatio: (pr: number) => void;
   onShadows: (enabled: boolean, mapSize: number) => void;
   onInteriorLights: (full: boolean) => void;
   /** Grass, and the finishing touches on the picture. */
-  onDetail: (tier: QualityTier) => void;
+  onDetail: (tier: EffectiveTier) => void;
 }
 
-/**
- * What the visitor chose, kept on the device. Computers start with High;
- * phones and other lean devices start at Medium — High's resolution and shadows
- * heat a phone up within minutes, and a saved choice is never overridden except
- * by the slow-device step-down in QualityManager.
- */
-export const qualityStore = new Saved<QualityTier>("sbi-quality", LEAN ? "medium" : "high", (v): v is QualityTier => v === "low" || v === "medium" || v === "high");
-
-/** Applies the chosen graphics quality and measures the speed. It never changes the choice by itself. */
+/** Applies the chosen graphics quality and measures the speed. */
 export class QualityManager {
-  tier: QualityTier = "high";
+  mode: QualityTier = "auto";
+  /** The tier actually applied right now (in Auto this moves by itself). */
+  tier: EffectiveTier = LEAN ? "medium" : "high";
   fps = 60;
-  /** The picture stayed slow, so the tier was stepped down. Told with the new tier. */
-  onSlow: (tier: QualityTier) => void = () => {};
+  /** Auto changed the effective tier. Told with the new tier. */
+  onSlow: (tier: EffectiveTier) => void = () => {};
   /** Re-render the shadow map every N frames (moving people/cars still cast, just not every frame). */
   shadowEvery = 3;
   private readonly maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   private accum = 0;
   private frames = 0;
-  private slow = 0;
-  private sinceSet = 0;
+  private sinceApply = 0;
+  private autoTimer = 0;
 
   constructor(private cb: QualityCallbacks) {}
 
-  set(tier: QualityTier): void {
+  set(mode: QualityTier): void {
+    this.mode = mode;
+    this.apply(mode === "auto" ? (LEAN ? "medium" : "high") : mode);
+  }
+
+  private apply(tier: EffectiveTier): void {
     this.tier = tier;
-    this.sinceSet = 0;
-    this.slow = 0;
+    this.sinceApply = 0;
+    this.autoTimer = 0;
     this.shadowEvery = tier === "high" ? 3 : tier === "medium" ? 6 : 12;
     this.cb.onDetail(tier);
-    // Shadow maps are re-rendered every frame for every caster, and this scene
-    // has hundreds of them, so the map size is the single biggest lever on
-    // frame cost. These values trade a little contact-shadow sharpness for a
-    // frame rate that keeps manual movement responsive.
+    // Shadow maps are re-rendered for every caster, and this scene has hundreds of
+    // them, so the map refresh rate and size are the biggest levers on frame cost
+    // and heat. These values trade a little contact-shadow sharpness for a frame
+    // rate that stays smooth (and cool) on manual movement.
     if (tier === "high") {
       this.cb.onPixelRatio(Math.min(this.maxPixelRatio, 1.5));
       this.cb.onShadows(true, 1536);
@@ -63,23 +71,30 @@ export class QualityManager {
   update(dtMs: number): void {
     const dt = dtMs / 1000;
     if (dt <= 0 || dt > 0.5) return;
-    this.sinceSet += dt;
+    this.sinceApply += dt;
     this.accum += dt;
     this.frames++;
-    if (this.accum < 1) return;
-    this.fps = Math.round(this.frames / this.accum);
-    this.accum = 0;
-    this.frames = 0;
-    // A device that cannot hold a frame rate renders the same pixels over and over
-    // and gets hot doing it. After a grace period (loading always stutters), eight
-    // slow seconds step the quality down one rung and keep the new choice, so a
-    // phone that was left on High cools down by itself. The visitor can raise it
-    // again in the menu; it will only step down again if it stays slow.
-    this.slow = this.sinceSet > 15 && this.fps < 24 && this.tier !== "low" ? this.slow + 1 : 0;
-    if (this.slow < 8) return;
-    const next: QualityTier = this.tier === "high" ? "medium" : "low";
-    qualityStore.set(next);
-    this.set(next);
-    this.onSlow(next);
+    if (this.accum >= 1) {
+      this.fps = Math.round(this.frames / this.accum);
+      this.accum = 0;
+      this.frames = 0;
+    }
+    if (this.mode !== "auto") return;
+    // Auto: every few seconds, follow the frame rate. Rendering the same pixels over
+    // and over is what heats a phone, so a slow device steps down (and stays down
+    // while it is slow); a device with headroom steps up, never past Medium on lean
+    // devices. The first seconds are grace: loading always stutters.
+    this.autoTimer += dt;
+    if (this.autoTimer < 2.5 || this.sinceApply < 6) return;
+    this.autoTimer = 0;
+    const maxIdx = LEAN ? ORDER.indexOf("medium") : ORDER.indexOf("high");
+    const idx = ORDER.indexOf(this.tier);
+    let next: EffectiveTier = this.tier;
+    if (this.fps < 27 && idx > 0) next = ORDER[idx - 1];
+    else if (this.fps >= 55 && idx < maxIdx) next = ORDER[idx + 1];
+    if (next !== this.tier) {
+      this.apply(next);
+      this.onSlow(next);
+    }
   }
 }

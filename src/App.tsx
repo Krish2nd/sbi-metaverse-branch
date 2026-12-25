@@ -61,7 +61,7 @@ import { SharedVisit } from "./together/visit";
 import { AvatarLibrary } from "./sbi/avatar";
 import { Effects } from "./sbi/effects";
 import { GY } from "./sbi/city";
-import type { SkyTime } from "./sbi/horizon";
+import { shoreX, type SkyTime } from "./sbi/horizon";
 import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
@@ -1560,6 +1560,8 @@ export default function App() {
         if (disposed) return;
         try {
         const dtMs = clock.getDelta() * 1000;
+        // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
+        if (!startedRef.current) return;
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
@@ -1749,6 +1751,9 @@ export default function App() {
           nearCars.sort((a, b) => a.dist - b.dist);
           audio.traffic(nearCars.slice(0, 2));
           audio.plane(world.horizon.planes.soundLevel(player.pos));
+          // Surf: full at the waterline, easing away inland, hushed inside the branch.
+          const shoreDist = player.pos.x - shoreX(player.pos.z);
+          audio.surf(Math.max(0, Math.min(1, 1 - shoreDist / 230)) * (audio.inBranch ? 0.35 : 1));
         }
 
         together.update(dt, player.pos, player.yaw);
@@ -1913,6 +1918,7 @@ export default function App() {
           // through the glass, and inside, street tags would do the same. The toggle
           // in the menu turns every tag off for experienced visitors.
           const tagsOn = accessStore.get().labels;
+          const bubbleOn = accessStore.get().bubble;
           const playerInBranch = Math.abs(p.x) <= 20.4 && p.z >= -14.4 && p.z <= 14.2 && p.y >= -1 && p.y <= 6.2;
           for (const h of world.hotspots) {
             const el = labels.get(h.id);
@@ -1958,7 +1964,7 @@ export default function App() {
           if (bubbleEl) {
             const now = performance.now() / 1000;
             // One line, shown only while it is being spoken, then gone.
-            if (!dockedRef.current && guide.avatar.ready && guide.speakingUntil > now && guide.lastLine) {
+            if (!dockedRef.current && bubbleOn && guide.avatar.ready && guide.speakingUntil > now && guide.lastLine) {
               proj.set(guide.pos.x, guide.pos.y + 2.5, guide.pos.z).project(camera);
               const dist = guide.pos.distanceTo(camera.position);
               if (proj.z < 1 && dist < 20) {
@@ -2007,8 +2013,11 @@ export default function App() {
       };
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
-      quality.set(qualityStore.get());
-      quality.onSlow = (tier) => showToast(`Graphics lowered to ${tier} so this device stays cool. You can change it in the menu.`);
+      const savedTier = qualityStore.get();
+      const bootTier = savedTier === "high" && LEAN ? "auto" : savedTier;
+      if (bootTier !== savedTier) qualityStore.set(bootTier);
+      quality.set(bootTier);
+      quality.onSlow = (tier) => showToast(`Graphics adjusted to ${tier} automatically for smoothness.`);
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
@@ -2620,6 +2629,8 @@ export default function App() {
                 </div>
               </div>
               <div className="flex-1" />
+              <RoundButton icon="pin" label={access.labels ? "Hide place name tags" : "Show place name tags"} active={access.labels} onClick={() => setAccess("labels")} />
+              <RoundButton icon="eye" label={access.bubble ? "Hide Riya's floating text" : "Show Riya's floating text"} active={access.bubble} onClick={() => setAccess("bubble")} />
               <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
               <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
               <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
@@ -2641,6 +2652,12 @@ export default function App() {
                 <Tool icon="shirt" label="My avatar" on={extra === "me"} title="Choose your person, clothes and name" onClick={() => (extra === "me" ? setExtra(null) : openExtra("me"))} />
                 <button className="tool !px-2.5" aria-label={sound ? "Turn sound off" : "Turn sound on"} title={sound ? "Turn sound off" : "Turn sound on"} onClick={toggleSound}>
                   <Icon name={sound ? "sound" : "mute"} />
+                </button>
+                <button className={`tool !px-2.5 ${access.labels ? "is-on" : ""}`} aria-label="Place name tags" aria-pressed={access.labels} title="Floating place name tags" onClick={() => setAccess("labels")}>
+                  <Icon name="pin" />
+                </button>
+                <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Riya's floating text" aria-pressed={access.bubble} title="Words floating above Riya while she speaks" onClick={() => setAccess("bubble")}>
+                  <Icon name="eye" />
                 </button>
                 <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
                   <Icon name="more" />
@@ -3142,6 +3159,7 @@ export default function App() {
                     ["captions", "Captions for speech"],
                     ["simple", "Simple mode with fewer buttons"],
                     ["labels", "Place name tags"],
+                    ["bubble", "Riya's floating text above her"],
                   ] as const
                 ).map(([k, label]) => (
                   <label key={k} className="flex cursor-pointer items-center justify-between gap-2">
@@ -3160,6 +3178,7 @@ export default function App() {
                     }}
                     className="select"
                   >
+                    <option value="auto">Auto (recommended)</option>
                     <option value="high">High</option>
                     <option value="medium">Medium</option>
                     <option value="low">Low (smoothest)</option>
@@ -3377,6 +3396,7 @@ export default function App() {
             </div>
             <div className="start-small space-y-1">
               <p>Sound starts when you enter. Never type a real PIN here.</p>
+              <p>Developer: <span className="font-semibold text-ink">Krishna Yadav</span></p>
               <p className="font-medium text-ink">Unofficial demo. Not affiliated with or endorsed by State Bank of India.</p>
             </div>
           </div>

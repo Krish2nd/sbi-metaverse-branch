@@ -69,6 +69,45 @@ export interface HorizonLook {
   sun: THREE.Vector3;
 }
 
+/** Merges coloured parts into one geometry, the way the airliner model is built. */
+function mergeParts(parts: [THREE.BufferGeometry, number][]): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [];
+  const c = new THREE.Color();
+  for (const [g, hex] of parts) {
+    const flat = g.index ? g.toNonIndexed() : g;
+    pos.push(...(flat.getAttribute("position").array as Float32Array));
+    nor.push(...(flat.getAttribute("normal").array as Float32Array));
+    c.setHex(hex);
+    for (let i = 0; i < flat.getAttribute("position").count; i++) col.push(c.r, c.g, c.b);
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return out;
+}
+
+/** A small modelled bird body: plump ellipsoid, round head, beak and a fanned tail. */
+function birdBodyGeometry(): THREE.BufferGeometry {
+  return mergeParts([
+    [new THREE.SphereGeometry(0.16, 10, 8).scale(1, 0.92, 2.6), 0xb9c4cf],
+    [new THREE.SphereGeometry(0.115, 9, 7).translate(0, 0.07, 0.4), 0xd3dbe2],
+    [new THREE.ConeGeometry(0.05, 0.26, 6).rotateX(Math.PI / 2).translate(0, 0.05, 0.6), 0xd18a33],
+    [new THREE.BoxGeometry(0.36, 0.03, 0.38).rotateX(-0.3).translate(0, 0.05, -0.55), 0x7d8a97],
+  ]);
+}
+
+/** One wing, root at the body: a broad inner panel and a swept, tapered outer panel. */
+function birdWingGeometry(side: 1 | -1): THREE.BufferGeometry {
+  return mergeParts([
+    [new THREE.BoxGeometry(0.68, 0.04, 0.32).rotateZ(side * 0.14).rotateY(side * 0.1).translate(side * 0.46, 0.05, -0.02), 0x9aa6b2],
+    [new THREE.BoxGeometry(0.72, 0.03, 0.22).rotateZ(side * 0.32).rotateY(side * 0.34).translate(side * 1.04, 0.14, -0.17), 0x6d7987],
+  ]);
+}
+
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
 export class Horizon {
   readonly group = new THREE.Group();
   /** The parts near the campus that a visitor can bump into. */
@@ -105,6 +144,13 @@ export class Horizon {
   private hopperLen = 1;
   /** Where the flocks fly: elliptical circuits at a bird's pace, so they never hang about in one corner. */
   private readonly gulls: THREE.InstancedMesh;
+  private birdWingL!: THREE.InstancedMesh;
+  private birdWingR!: THREE.InstancedMesh;
+  private gullWingL!: THREE.InstancedMesh;
+  private gullWingR!: THREE.InstancedMesh;
+  private birdBodyGeo!: THREE.BufferGeometry;
+  private birdWingLGeo!: THREE.BufferGeometry;
+  private birdWingRGeo!: THREE.BufferGeometry;
   private readonly gullData: { circuit: number; back: number; side: number; h: number; phase: number; scale: number }[] = [];
   /** Seagull circuits over the bay and low along the shore. */
   private readonly gullCircuits = [
@@ -185,21 +231,23 @@ export class Horizon {
   }
 
   private addBirds(): THREE.InstancedMesh {
-    // A tiny gliding silhouette: two swept wings, a slim body and a tail fan.
-    const verts = new Float32Array([
-      0, 0, 0.2, -0.58, 0.07, -0.12, -0.08, 0, -0.17, // left wing
-      0, 0, 0.2, 0.08, 0, -0.17, 0.58, 0.07, -0.12, // right wing
-      0, 0, 0.34, -0.07, 0, -0.24, 0.07, 0, -0.24, // body
-      0, 0, -0.16, -0.17, 0, -0.4, 0.17, 0, -0.4, // tail
-    ]);
-    const geo = this.keep(new THREE.BufferGeometry());
-    geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
-    geo.computeVertexNormals();
-    const mat = this.keep(new THREE.MeshBasicMaterial({ color: 0x22344c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
-    const flockBirds = 35;
-    const mesh = new THREE.InstancedMesh(geo, mat, flockBirds + 10);
-    mesh.name = "birds";
-    mesh.frustumCulled = false;
+    // Modelled birds, not flat silhouettes: body mesh plus left/right wing meshes
+    // that rotate at the shoulder, so the flap is a real wingbeat.
+    this.birdBodyGeo = this.keep(birdBodyGeometry());
+    this.birdWingLGeo = this.keep(birdWingGeometry(-1));
+    this.birdWingRGeo = this.keep(birdWingGeometry(1));
+    const mat = this.keep(new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x35465e, side: THREE.DoubleSide }));
+    const mk = (geo: THREE.BufferGeometry, name: string): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(geo, mat, 45);
+      m.name = name;
+      m.frustumCulled = false;
+      this.group.add(m);
+      this.own.push(m);
+      return m;
+    };
+    this.birdWingL = mk(this.birdWingLGeo, "birdWingsL");
+    this.birdWingR = mk(this.birdWingRGeo, "birdWingsR");
+    const mesh = mk(this.birdBodyGeo, "birds");
     const r = rng(4242);
     for (let flock = 0; flock < 5; flock++) {
       for (let i = 0; i < 7; i++) {
@@ -210,7 +258,7 @@ export class Horizon {
           side: (i % 2 ? -1 : 1) * rank * (1.7 + r() * 0.8) + (r() - 0.5) * 1.6,
           h: (r() - 0.5) * 3.4,
           phase: r() * Math.PI * 2,
-          scale: 1.15 + r() * 0.65,
+          scale: 0.55 + r() * 0.3,
         });
       }
     }
@@ -223,20 +271,68 @@ export class Horizon {
     this.hopperCurve = new THREE.CatmullRomCurve3(crowns, true, "catmullrom", 0.35);
     this.hopperLen = Math.max(1, this.hopperCurve.getLength());
     for (let i = 0; i < 10; i++) {
-      this.hoppers.push({ off: i / 10 + r() * 0.03, dir: i % 2 ? -1 : 1, scale: 0.62 + r() * 0.3, phase: r() * Math.PI * 2 });
+      this.hoppers.push({ off: i / 10 + r() * 0.03, dir: i % 2 ? -1 : 1, scale: 0.34 + r() * 0.14, phase: r() * Math.PI * 2 });
     }
-    this.group.add(mesh);
-    this.own.push(mesh);
+    return mesh;
+  }
+
+  private addGulls(): THREE.InstancedMesh {
+    // The same modelled bird, bigger and white, in lambert so night dims it.
+    const mat = this.keep(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    const mk = (geo: THREE.BufferGeometry, name: string): THREE.InstancedMesh => {
+      const m = new THREE.InstancedMesh(geo, mat, 14);
+      m.name = name;
+      m.frustumCulled = false;
+      this.group.add(m);
+      this.own.push(m);
+      return m;
+    };
+    this.gullWingL = mk(this.birdWingLGeo, "gullWingsL");
+    this.gullWingR = mk(this.birdWingRGeo, "gullWingsR");
+    const mesh = mk(this.birdBodyGeo, "gulls");
+    const r = rng(777);
+    for (let circuit = 0; circuit < 2; circuit++) {
+      for (let i = 0; i < 7; i++) {
+        const rank = Math.ceil(i / 2);
+        this.gullData.push({
+          circuit,
+          back: -rank * (3 + r()),
+          side: (i % 2 ? -1 : 1) * rank * (2.4 + r()) + (r() - 0.5) * 2,
+          h: (r() - 0.5) * 3,
+          phase: r() * Math.PI * 2,
+          scale: 0.7 + r() * 0.3,
+        });
+      }
+    }
     return mesh;
   }
 
   private readonly birdM = new THREE.Matrix4();
+  private readonly birdMW = new THREE.Matrix4();
   private readonly birdQ = new THREE.Quaternion();
+  private readonly birdQ2 = new THREE.Quaternion();
+  private readonly birdQF = new THREE.Quaternion();
   private readonly birdE = new THREE.Euler();
   private readonly birdP = new THREE.Vector3();
   private readonly birdS = new THREE.Vector3();
   private readonly birdT = new THREE.Vector3();
   private readonly birdT2 = new THREE.Vector3();
+
+  /** Writes one bird's body and flapping wings at the current birdP/yaw/bank/scale. */
+  private setBird(body: THREE.InstancedMesh, wl: THREE.InstancedMesh, wr: THREE.InstancedMesh, i: number, yaw: number, bank: number, flap: number, scale: number): void {
+    this.birdE.set(0, yaw, bank, "YXZ");
+    this.birdQ.setFromEuler(this.birdE);
+    this.birdS.set(scale, scale, scale);
+    this.birdM.compose(this.birdP, this.birdQ, this.birdS);
+    body.setMatrixAt(i, this.birdM);
+    for (const side of [-1, 1] as const) {
+      this.birdQF.setFromAxisAngle(Z_AXIS, side * flap);
+      this.birdQ2.copy(this.birdQ).multiply(this.birdQF);
+      this.birdMW.compose(this.birdP, this.birdQ2, this.birdS);
+      (side < 0 ? wl : wr).setMatrixAt(i, this.birdMW);
+    }
+  }
+
   private updateBirds(t: number): void {
     let i = 0;
     for (const b of this.birdData) {
@@ -250,14 +346,11 @@ export class Horizon {
       const sy = Math.sin(yaw), cyw = Math.cos(yaw);
       const ox = b.side * cyw + b.back * sy;
       const oz = -b.side * sy + b.back * cyw;
-      const flap = 0.82 + 0.18 * Math.sin(t * 6.5 + b.phase);
-      const bank = -Math.sign(c.w) * 0.38 + Math.sin(t * 6.5 + b.phase) * 0.05;
+      const s = Math.sin(t * 9 + b.phase);
+      const flap = s < -0.35 ? 0.1 : -0.08 + 0.6 * s;
+      const bank = -Math.sign(c.w) * 0.38 + Math.sin(t * 9 + b.phase) * 0.06;
       this.birdP.set(cx + ox, cy + b.h + Math.sin(t * 5.2 + b.phase) * 0.35, cz + oz);
-      this.birdE.set(0, yaw, bank, "YXZ");
-      this.birdQ.setFromEuler(this.birdE);
-      this.birdS.set(b.scale * flap, b.scale, b.scale);
-      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
-      this.birds.setMatrixAt(i++, this.birdM);
+      this.setBird(this.birds, this.birdWingL, this.birdWingR, i++, yaw, bank, flap, b.scale);
     }
     for (const h of this.hoppers) {
       const u = (((h.off + h.dir * (t * 6.8) / this.hopperLen) % 1) + 1) % 1;
@@ -267,49 +360,11 @@ export class Horizon {
       this.hopperCurve.getTangentAt((((u + h.dir * 0.012) % 1) + 1) % 1, this.birdT2);
       const dyaw = Math.atan2(Math.sin(Math.atan2(this.birdT2.x, this.birdT2.z) - yaw), Math.cos(Math.atan2(this.birdT2.x, this.birdT2.z) - yaw));
       const bank = THREE.MathUtils.clamp(-dyaw * h.dir * 7, -0.55, 0.55);
-      const flap = 0.75 + 0.25 * Math.sin(t * 11 + h.phase);
-      this.birdP.y += Math.sin(t * 11 + h.phase) * 0.16;
-      this.birdE.set(0, yaw, bank, "YXZ");
-      this.birdQ.setFromEuler(this.birdE);
-      this.birdS.set(h.scale * flap, h.scale, h.scale);
-      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
-      this.birds.setMatrixAt(i++, this.birdM);
+      const flap = -0.05 + 0.7 * Math.sin(t * 13 + h.phase);
+      this.birdP.y += Math.sin(t * 13 + h.phase) * 0.14;
+      this.setBird(this.birds, this.birdWingL, this.birdWingR, i++, yaw, bank, flap, h.scale);
     }
-    this.birds.instanceMatrix.needsUpdate = true;
-  }
-
-  private addGulls(): THREE.InstancedMesh {
-    // Bigger cousins of the songbirds: the same silhouette, white, slower wings.
-    const verts = new Float32Array([
-      0, 0, 0.2, -0.58, 0.07, -0.12, -0.08, 0, -0.17,
-      0, 0, 0.2, 0.08, 0, -0.17, 0.58, 0.07, -0.12,
-      0, 0, 0.34, -0.07, 0, -0.24, 0.07, 0, -0.24,
-      0, 0, -0.16, -0.17, 0, -0.4, 0.17, 0, -0.4,
-    ]);
-    const geo = this.keep(new THREE.BufferGeometry());
-    geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
-    geo.computeVertexNormals();
-    const mat = this.keep(new THREE.MeshLambertMaterial({ color: 0xdfe5ea, side: THREE.DoubleSide }));
-    const mesh = new THREE.InstancedMesh(geo, mat, 14);
-    mesh.name = "gulls";
-    mesh.frustumCulled = false;
-    const r = rng(777);
-    for (let circuit = 0; circuit < 2; circuit++) {
-      for (let i = 0; i < 7; i++) {
-        const rank = Math.ceil(i / 2);
-        this.gullData.push({
-          circuit,
-          back: -rank * (3 + r()),
-          side: (i % 2 ? -1 : 1) * rank * (2.4 + r()) + (r() - 0.5) * 2,
-          h: (r() - 0.5) * 3,
-          phase: r() * Math.PI * 2,
-          scale: 2.1 + r() * 0.9,
-        });
-      }
-    }
-    this.group.add(mesh);
-    this.own.push(mesh);
-    return mesh;
+    for (const m of [this.birds, this.birdWingL, this.birdWingR]) m.instanceMatrix.needsUpdate = true;
   }
 
   private updateGulls(t: number): void {
@@ -326,16 +381,12 @@ export class Horizon {
       const oz = -b.side * sy + b.back * cyw;
       // Slow wingbeats with flat-winged glides between them.
       const s = Math.sin(t * 2.3 + b.phase);
-      const flap = s < -0.2 ? 1.0 : 0.78 + 0.3 * s;
+      const flap = s < -0.2 ? 0.12 : -0.04 + 0.42 * s;
       const bank = -Math.sign(c.w) * 0.3 + Math.sin(t * 2.3 + b.phase) * 0.04;
       this.birdP.set(cx + ox, cy + b.h, cz + oz);
-      this.birdE.set(0, yaw, bank, "YXZ");
-      this.birdQ.setFromEuler(this.birdE);
-      this.birdS.set(b.scale * flap, b.scale, b.scale);
-      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
-      this.gulls.setMatrixAt(i++, this.birdM);
+      this.setBird(this.gulls, this.gullWingL, this.gullWingR, i++, yaw, bank, flap, b.scale);
     }
-    this.gulls.instanceMatrix.needsUpdate = true;
+    for (const m of [this.gulls, this.gullWingL, this.gullWingR]) m.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {

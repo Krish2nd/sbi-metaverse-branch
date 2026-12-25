@@ -276,6 +276,7 @@ export class BranchAudio {
   inBranch = true;
   private trafficVoices: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode | null }[] = [];
   private planeVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
+  private surfVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
 
   stopSpeech(): void {
     this.busyUntil = 0;
@@ -456,6 +457,45 @@ export class BranchAudio {
       osc.stop(t + 0.46);
       t += 0.52;
     }
+  }
+
+  /**
+   * The sea breathing: brown noise through a soft lowpass, swelling and easing with a
+   * slow double rhythm like lines of surf rolling in. Gentle by design — the level
+   * (0 inland to 1 at the water) comes from the caller's distance to the shore.
+   */
+  surf(level: number): void {
+    if (!this.ctx || !this.master) return;
+    if (!this.surfVoice) {
+      const len = this.ctx.sampleRate * 4;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        last = (last + 0.16 * w) / 1.16;
+        d[i] = last * 3.0;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.value = 420;
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.master);
+      src.start();
+      this.surfVoice = { src, gain, filter };
+    }
+    const v = this.surfVoice;
+    const ph = performance.now() / 1000;
+    const swell = Math.max(0.3, Math.min(1.1, 0.72 + 0.26 * Math.sin(ph * 0.34) + 0.12 * Math.sin(ph * 0.83 + 1.3)));
+    const target = this.enabled ? Math.max(0, Math.min(1, level)) * swell * 0.055 : 0;
+    v.gain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.7);
+    v.filter.frequency.setTargetAtTime(340 + Math.max(0, Math.min(1, level)) * 340, this.ctx.currentTime, 0.9);
   }
 
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */
