@@ -188,6 +188,48 @@ export class BranchAudio {
     this.beep(494, 0.28, 0.028, "square");
   }
 
+  /** The dull knock of a car meeting a wall, another car or a railing — harder the faster the hit. */
+  thud(level = 1): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const now = performance.now();
+    if (now - this.lastThud < 150) return;
+    this.lastThud = now;
+    const ctx = this.ctx;
+    const lv = Math.max(0.06, Math.min(1, level));
+    const t = ctx.currentTime;
+    // Body thump: a falling sine.
+    const o = ctx.createOscillator();
+    o.type = "sine";
+    o.frequency.setValueAtTime(96, t);
+    o.frequency.exponentialRampToValueAtTime(46, t + 0.17);
+    const og = ctx.createGain();
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.5 * lv, t + 0.009);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    o.connect(og);
+    og.connect(this.master);
+    o.start(t);
+    o.stop(t + 0.26);
+    // Crunch: a short noise burst through a lowpass.
+    if (!this.thudBuf) {
+      const len = Math.floor(ctx.sampleRate * 0.22);
+      this.thudBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = this.thudBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.32));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.thudBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = 420;
+    const g = ctx.createGain();
+    g.gain.value = 0.38 * lv;
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.master);
+    src.start(t);
+  }
+
   beep(freq = 880, dur = 0.1, vol = 0.12, type: OscillatorType = "sine"): void {
     if (!this.ctx || !this.master || !this.enabled) return;
     const t = this.ctx.currentTime;
@@ -270,6 +312,12 @@ export class BranchAudio {
   }
 
   private busyUntil = 0;
+  /** Generation of the current spoken line; stale chunks and timers check it. */
+  private speechGen = 0;
+  private speechTimers: ReturnType<typeof setTimeout>[] = [];
+  private speechHeartbeat: ReturnType<typeof setInterval> | null = null;
+  private lastThud = 0;
+  private thudBuf: AudioBuffer | null = null;
   /** Announcements over the loudspeakers can be switched off on their own. */
   announcements = true;
   /** True only while the visitor is on bank premises; loudspeakers stay silent outside. */
@@ -279,11 +327,22 @@ export class BranchAudio {
   private surfVoice: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode } | null = null;
 
   stopSpeech(): void {
+    this.speechGen++;
     this.busyUntil = 0;
+    for (const t of this.speechTimers) clearTimeout(t);
+    this.speechTimers = [];
+    this.stopHeartbeat();
     try {
       window.speechSynthesis?.cancel();
     } catch {
       /* ignore */
+    }
+  }
+
+  private stopHeartbeat(): void {
+    if (this.speechHeartbeat !== null) {
+      clearInterval(this.speechHeartbeat);
+      this.speechHeartbeat = null;
     }
   }
 
@@ -460,6 +519,51 @@ export class BranchAudio {
   }
 
   /**
+   * Birdsong from far across the grounds: the same kind of notes as chirp(), but
+   * lower, softer, slow and through a muffling lowpass, sometimes answered by a
+   * second, fainter bird. Purely distant and cinematic — the close birds are chirp().
+   */
+  farChirp(): void {
+    if (!this.ctx || !this.master || !this.enabled) return;
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 950;
+    lp.Q.value = 0.4;
+    if (typeof ctx.createStereoPanner === "function") {
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = Math.random() * 1.6 - 0.8;
+      lp.connect(pan);
+      pan.connect(this.master);
+    } else {
+      lp.connect(this.master);
+    }
+    const bird = (at: number, base: number, vol: number): void => {
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) {
+        const st = at + i * (0.24 + Math.random() * 0.16);
+        const o = ctx.createOscillator();
+        o.type = "sine";
+        const f = base * (0.92 + Math.random() * 0.18);
+        o.frequency.setValueAtTime(f, st);
+        o.frequency.exponentialRampToValueAtTime(f * 1.18, st + 0.07);
+        o.frequency.exponentialRampToValueAtTime(f * 0.9, st + 0.15);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(vol, st + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.16);
+        o.connect(g);
+        g.connect(lp);
+        o.start(st);
+        o.stop(st + 0.18);
+      }
+    };
+    const t0 = ctx.currentTime + 0.03;
+    bird(t0, 1700 + Math.random() * 600, 0.02);
+    if (Math.random() < 0.6) bird(t0 + 0.9 + Math.random() * 0.9, 1400 + Math.random() * 500, 0.012);
+  }
+
+  /**
    * The sea breathing: brown noise through a soft lowpass, swelling and easing with a
    * slow double rhythm like lines of surf rolling in. Gentle by design — the level
    * (0 inland to 1 at the water) comes from the caller's distance to the shore.
@@ -508,56 +612,108 @@ export class BranchAudio {
     if (!this.enabled) return dur;
     this.stopSpeech();
     this.busyUntil = performance.now() + dur * 1000;
-    this.device(text, lang, voice);
+    // Chrome needs a moment to let the cancel settle, or it swallows the first
+    // words of the next line — staff answers seemed to vanish after a word or two.
+    const gen = this.speechGen;
+    this.speechTimers.push(setTimeout(() => { if (gen === this.speechGen) this.device(text, lang, voice); }, 70));
     return dur;
   }
 
-  /** The voice that the phone or computer brings along, matched by language and gender. */
+  /**
+   * The voice that the phone or computer brings along, matched by language and gender.
+   * Long lines are read sentence by sentence: Android Chrome cuts long utterances
+   * short, so each chunk waits for the previous one to finish.
+   */
   private device(text: string, lang: string, voice: Voice): void {
     try {
       if (!("speechSynthesis" in window)) return;
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      const base = lang.slice(0, 2).toLowerCase();
-      const male = MALE.has(voice);
-      const all = window.speechSynthesis.getVoices();
-      let pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base));
-      if (!pool.length && base === "mr") pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("hi"));
-      if (!pool.length) pool = all;
-      const genderOf = (v: SpeechSynthesisVoice): number => {
-        const n = v.name.toLowerCase();
-        if (/female|women/.test(n)) return -1;
-        if (/\bmale\b|men/.test(n)) return 1;
-        if (FEMALE_HINT.test(n)) return -1;
-        if (MALE_HINT.test(n)) return 1;
-        return 0;
+      const synth = window.speechSynthesis;
+      synth.resume();
+      const gen = this.speechGen;
+      const chunks = this.chunks(text);
+      const step = (i: number): void => {
+        if (gen !== this.speechGen) return;
+        if (i >= chunks.length) return;
+        const u = this.utterance(chunks[i], lang, voice);
+        if (!u) return;
+        let advanced = false;
+        const next = (): void => { if (!advanced) { advanced = true; step(i + 1); } };
+        u.onend = next;
+        u.onerror = next;
+        // A chunk that never reports back (seen on some Android voices) must not stall the line.
+        this.speechTimers.push(setTimeout(next, 2500 + chunks[i].length * 120));
+        synth.speak(u);
       };
-      const score = (v: SpeechSynthesisVoice): number => {
-        const n = v.name.toLowerCase();
-        const vl = v.lang.replace("_", "-").toLowerCase();
-        const g = genderOf(v);
-        let sc = 0;
-        if (vl === lang.toLowerCase()) sc += 6;
-        else if (vl.startsWith(base)) sc += 3;
-        if (g === (male ? 1 : -1)) sc += 11;
-        else if (g === (male ? -1 : 1)) sc -= 12;
-        if (/natural|neural|premium|enhanced|online/.test(n)) sc += 4;
-        if (/google|siri|microsoft/.test(n)) sc += 1;
-        if (v.localService) sc += 1;
-        return sc;
-      };
-      const best = pool.slice().sort((a, b) => score(b) - score(a))[0];
-      u.lang = best?.lang ?? lang;
-      if (best) u.voice = best;
-      const p = PROFILE[voice] ?? { pitch: 1, rate: 1 };
-      const g = best ? genderOf(best) : 0;
-      const matched = g === (male ? 1 : -1);
-      u.pitch = matched ? Math.max(0.78, Math.min(1.16, p.pitch)) : male ? Math.min(p.pitch, 0.72) : Math.max(p.pitch, 1.14);
-      u.rate = p.rate;
-      window.speechSynthesis.speak(u);
+      // Chrome pauses very long speech unless it is regularly nudged.
+      if (this.speechHeartbeat === null) {
+        this.speechHeartbeat = setInterval(() => {
+          if (gen !== this.speechGen) { this.stopHeartbeat(); return; }
+          try { window.speechSynthesis?.resume(); } catch { /* ignore */ }
+        }, 3500);
+      }
+      step(0);
     } catch {
       /* speech unavailable: the lips and the caption still follow the time */
     }
+  }
+
+  /** Splits a line into sentence-sized pieces the device voice can read in one go. */
+  private chunks(text: string): string[] {
+    const out: string[] = [];
+    for (const part of text.match(/[^.!?…।]+[.!?…।]*\s*/g) ?? [text]) {
+      let t = part.trim();
+      while (t.length > 180) {
+        let cut = Math.max(t.lastIndexOf(", ", 180), t.lastIndexOf(";", 180), t.lastIndexOf(" ", 180));
+        if (cut < 60) cut = 180;
+        out.push(t.slice(0, cut).trim());
+        t = t.slice(cut).trim();
+      }
+      if (t) out.push(t);
+    }
+    return out.length ? out : [text];
+  }
+
+  /** One chunk in the character's device voice, or null when speech is unavailable. */
+  private utterance(text: string, lang: string, voice: Voice): SpeechSynthesisUtterance | null {
+    if (!("speechSynthesis" in window)) return null;
+    const u = new SpeechSynthesisUtterance(text);
+    const base = lang.slice(0, 2).toLowerCase();
+    const male = MALE.has(voice);
+    const all = window.speechSynthesis.getVoices();
+    let pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base));
+    if (!pool.length && base === "mr") pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("hi"));
+    if (!pool.length) pool = all;
+    const genderOf = (v: SpeechSynthesisVoice): number => {
+      const n = v.name.toLowerCase();
+      if (/female|women/.test(n)) return -1;
+      if (/\bmale\b|men/.test(n)) return 1;
+      if (FEMALE_HINT.test(n)) return -1;
+      if (MALE_HINT.test(n)) return 1;
+      return 0;
+    };
+    const score = (v: SpeechSynthesisVoice): number => {
+      const n = v.name.toLowerCase();
+      const vl = v.lang.replace("_", "-").toLowerCase();
+      const g = genderOf(v);
+      let sc = 0;
+      if (vl === lang.toLowerCase()) sc += 6;
+      else if (vl.startsWith(base)) sc += 3;
+      if (g === (male ? 1 : -1)) sc += 11;
+      else if (g === (male ? -1 : 1)) sc -= 12;
+      if (/natural|neural|premium|enhanced|online/.test(n)) sc += 4;
+      if (/google|siri|microsoft/.test(n)) sc += 1;
+      if (v.localService) sc += 1;
+      return sc;
+    };
+    const best = pool.slice().sort((a, b) => score(b) - score(a))[0];
+    u.lang = best?.lang ?? lang;
+    if (best) u.voice = best;
+    const pr = PROFILE[voice] ?? { pitch: 1, rate: 1 };
+    const g = best ? genderOf(best) : 0;
+    const matched = g === (male ? 1 : -1);
+    u.pitch = matched ? Math.max(0.78, Math.min(1.16, pr.pitch)) : male ? Math.min(pr.pitch, 0.72) : Math.max(pr.pitch, 1.14);
+    u.rate = pr.rate;
+    return u;
   }
 
   /** Over the loudspeakers. It never talks over someone who is speaking to the visitor, and it stays inside the bank. */

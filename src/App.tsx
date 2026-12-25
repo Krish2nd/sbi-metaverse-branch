@@ -9,7 +9,7 @@ import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
 import { BranchAudio } from "./sbi/audio";
 import { VOICE_OF } from "./sbi/voices";
 import { settingsStore } from "./sbi/settings";
-import { QualityManager, qualityStore, type QualityTier } from "./sbi/quality";
+import { QualityManager, qualityStore } from "./sbi/quality";
 import { VRExperience, type VRAction } from "./sbi/xr";
 import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/assets";
 import { freeSpot, overlapsAt, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
@@ -707,6 +707,7 @@ export default function App() {
 
       // -------- Driving --------
       const drive = new Drive(world.spatial, world.city.ranRed);
+      drive.onThud = (v) => audio.thud(Math.min(1, v / 15));
       const cockpit = new Cockpit();
       scene.add(cockpit.group);
       const carSpots: Obstacle[] = [];
@@ -1069,6 +1070,7 @@ export default function App() {
         get frames() { return frames; },
         get loopErrors() { return loopErrors; },
         get quality() { return quality; },
+        get drive() { return drive; },
         get effects() { return effects; },
         get visit() { return together; },
         get walk() { return walk; },
@@ -1463,6 +1465,7 @@ export default function App() {
       let fpsUiTimer = 0;
       let annTimer = 55;
       let chirpTimer = 5;
+      let farTimer = 8;
       let gullTimer = 18;
       let staffAwayFor = 0;
       let lastTourKey = "";
@@ -1591,6 +1594,12 @@ export default function App() {
         if (gullTimer <= 0) {
           gullTimer = 22 + Math.random() * 30;
           if (player.pos.x < -45) audio.cry();
+        }
+        // Faint song from birds far across the grounds — never inside the branch.
+        farTimer -= dt;
+        if (farTimer <= 0) {
+          farTimer = 9 + Math.random() * 15;
+          if (!audio.inBranch) audio.farChirp();
         }
         const triggers: THREE.Vector3[] = [player.pos, guide.pos, ...npcs.triggers];
         if (curMode === "cinematic") triggers.push(camera.position);
@@ -1749,11 +1758,11 @@ export default function App() {
             nearCars.push({ dist, speed: c.speed, closing, pan: (dx * rx + dz * rz) / dist });
           }
           nearCars.sort((a, b) => a.dist - b.dist);
-          audio.traffic(nearCars.slice(0, 2));
-          audio.plane(world.horizon.planes.soundLevel(player.pos));
+          audio.traffic(audio.inBranch ? nearCars.slice(0, 2).map((c) => ({ ...c, dist: c.dist * 3.2 })) : nearCars.slice(0, 2));
+          audio.plane(world.horizon.planes.soundLevel(player.pos) * (audio.inBranch ? 0.12 : 1));
           // Surf: full at the waterline, easing away inland, hushed inside the branch.
           const shoreDist = player.pos.x - shoreX(player.pos.z);
-          audio.surf(Math.max(0, Math.min(1, 1 - shoreDist / 230)) * (audio.inBranch ? 0.35 : 1));
+          audio.surf(Math.max(0, Math.min(1, 1 - shoreDist / 230)) * (audio.inBranch ? 0.05 : 1));
         }
 
         together.update(dt, player.pos, player.yaw);
@@ -2620,12 +2629,12 @@ export default function App() {
       {started && !immersive && (
         <>
           {compact ? (
-            <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-2">
-              <div className="glass flex h-11 min-w-0 items-center gap-2.5 rounded-2xl pl-1.5 pr-4">
-                <SbiLogo className="h-8 w-8 shrink-0" />
+            <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-1.5">
+              <div className="glass flex h-9 min-w-0 items-center gap-2 rounded-2xl pl-1.5 pr-3">
+                <SbiLogo className="h-7 w-7 shrink-0" />
                 <div className="min-w-0 leading-tight">
-                  <div className="truncate text-[15px] font-semibold">SBI Metaverse</div>
-                  <div className="truncate text-[13px] text-ink-2">{MODE_NAMES[mode]}</div>
+                  <div className="truncate text-[13px] font-semibold">SBI Metaverse</div>
+                  <div className="truncate text-[10px] text-ink-2">{MODE_NAMES[mode]}</div>
                 </div>
               </div>
               <div className="flex-1" />
@@ -2833,6 +2842,11 @@ export default function App() {
                 void G.current?.vr.enterVR();
               }}
               onHelp={() => openOnly("help")}
+              quality={quality}
+              onQuality={(v) => {
+                qualityStore.set(v);
+                G.current?.quality.set(v);
+              }}
               onClose={() => openOnly(null)}
             />
           )}
@@ -3167,23 +3181,7 @@ export default function App() {
                     <input type="checkbox" checked={access[k]} onChange={() => setAccess(k)} className="switch" />
                   </label>
                 ))}
-                <div className="flex items-center justify-between gap-2">
-                  <span>Graphics quality</span>
-                  <select
-                    value={quality}
-                    onChange={(e) => {
-                      const v = e.target.value as QualityTier;
-                      qualityStore.set(v);
-                      G.current?.quality.set(v);
-                    }}
-                    className="select"
-                  >
-                    <option value="auto">Auto (recommended)</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low (smoothest)</option>
-                  </select>
-                </div>
+                <p className="text-sm text-ink-2">Graphics quality is at the top of the main menu now, where it is easy to reach.</p>
                 <div className="flex items-center justify-between text-ink-2">
                   <span>Speed now</span>
                   <span className="tabular-nums">{fpsInfo.fps} frames a second</span>
@@ -3396,7 +3394,7 @@ export default function App() {
             </div>
             <div className="start-small space-y-1">
               <p>Sound starts when you enter. Never type a real PIN here.</p>
-              <p>Developer: <span className="font-semibold text-ink">Krishna Yadav</span></p>
+              <p>Developed by <span className="font-semibold text-ink">Krishna Yadav</span>, Successor of Doctor Doom</p>
               <p className="font-medium text-ink">Unofficial demo. Not affiliated with or endorsed by State Bank of India.</p>
             </div>
           </div>

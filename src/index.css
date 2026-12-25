@@ -221,7 +221,7 @@ input[type="checkbox"].switch:checked::before {
 
 /* ---------------- On top of the 3D view ---------------- */
 .glass {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  background: color-mix(in srgb, var(--panel) 76%, transparent);
   color: var(--ink);
   box-shadow: var(--shadow);
   -webkit-backdrop-filter: blur(16px);
@@ -294,7 +294,7 @@ input[type="checkbox"].switch:checked::before {
   align-items: center;
   gap: 8px;
   border-radius: 14px;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
   box-shadow: var(--shadow);
   padding: 8px 14px;
   font-size: 14px;
@@ -600,7 +600,7 @@ kbd {
 /* Phones: panels become sheets with finger-sized buttons. Mirrors COMPACT_QUERY. */
 @media (max-width: 767px), (max-height: 500px) {
   .hud-top {
-    padding: calc(10px + var(--safe-t)) calc(12px + var(--safe-r)) 0 calc(12px + var(--safe-l));
+    padding: calc(10px + var(--safe-t)) calc(10px + var(--safe-r)) 0 calc(10px + var(--safe-l));
   }
   .hud-status {
     top: calc(66px + var(--safe-t));

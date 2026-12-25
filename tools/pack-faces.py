@@ -1,7 +1,7 @@
 """Packs the portraits from bake-faces.cjs into public/models/people/faces.webp, one row. Needs Pillow."""
 import os, sys
 from PIL import Image
-W, H, N = 144, 176, 11
+W, H, N = 144, 176, 14
 sheet = Image.new("RGBA", (W * N, H))
 for i in range(N):
     sheet.paste(Image.open(f"{sys.argv[1]}/{i}.png").convert("RGBA").resize((W, H), Image.LANCZOS), (i * W, 0))

@@ -17,6 +17,10 @@ export interface Vehicle {
   /** What to add to the height, for models whose origin is not at the wheels. */
   lift: number;
   paint: number;
+  /** Top speed in m/s (the branch default when absent). */
+  top?: number;
+  /** Acceleration strength (the branch default when absent). */
+  accel?: number;
   body: Collider;
   /** Comes with the branch, so it has wheels that turn and glass. */
   own: boolean;
@@ -53,6 +57,8 @@ export class Drive {
   metres = 0;
   /** Someone stands in front, and the car has stopped for them. */
   waits = false;
+  /** Told with the speed when the car strikes something while driving. */
+  onThud: ((speed: number) => void) | null = null;
   private wrong = 0;
   private quiet = 0;
   /** Coming to a halt before the driver gets out. */
@@ -134,10 +140,12 @@ export class Drive {
       }
     }
 
-    // Speed
+    // Speed (each car has its own pace: a luxury SUV pulls away and tops out faster)
+    const top = car.top ?? TOP;
+    const accel = car.accel ?? 4.4;
     const brake = input.stop || this.leaving || (push && forward && Math.sign(push) !== forward);
     if (brake) this.speed -= Math.sign(v) * Math.min(Math.abs(v), (input.stop ? 11 : 8.5) * dt);
-    else if (push > 0) this.speed = Math.min(TOP, v + push * 4.4 * (1 - (v / (TOP + 3)) ** 2) * dt);
+    else if (push > 0) this.speed = Math.min(top, v + push * accel * (1 - (v / (top + 3)) ** 2) * dt);
     else if (push < 0) this.speed = Math.max(-BACK, v + push * 2.8 * dt);
     else this.speed -= Math.sign(v) * Math.min(Math.abs(v), (0.9 + Math.abs(v) * 0.09) * dt);
     if (limit < Infinity) {
@@ -167,7 +175,11 @@ export class Drive {
         if (alongX) this.x = x;
         else if (alongZ) this.z = z;
         this.speed *= alongX || alongZ ? 0.94 : 0;
-        if (!alongX && !alongZ) break;
+        if (!alongX && !alongZ) {
+          if (Math.abs(v) > 1.4) this.onThud?.(Math.abs(v));
+          break;
+        }
+        if (Math.abs(v) > 4) this.onThud?.(Math.abs(v) * 0.35);
         continue;
       }
       stuck = hit;

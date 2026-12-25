@@ -214,6 +214,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     ["wagon", 0x6f7f78],
     ["compact", 0xe0a52a],
     ["suv", 0xffffff],
+    ["suv", 0x171d29],
   ];
   const parked: [number, number, number, number, boolean][] = [
     [-32.5, -8.7, Math.PI / 2, 0xb92b2b, false],
@@ -222,6 +223,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     [-26.4, -6.2, -Math.PI / 2, 0x2f6b4f, false],
     [-26.4, 1.3, -Math.PI / 2, 0xe2aa23, true],
     [-26.4, 6.3, -Math.PI / 2, 0x2b2e34, false],
+    [-32.5, 8.7, Math.PI / 2, 0x1b2434, true],
   ];
   const fallbackCars: THREE.Object3D[] = [];
   /** Soft shadow under a car, wherever it goes. */
@@ -277,6 +279,12 @@ export function buildCity(mats: MaterialLib): CitySystem {
     boxOf(car, x, GY, z, rotY);
     return car;
   });
+  // The last one is the luxury SUV in the far row: midnight paint, and a quicker car
+  // to drive than the rest (see Vehicle.top/accel in drive.ts).
+  const luxurySuv = parkedCars[parkedCars.length - 1];
+  luxurySuv.name = "Luxury SUV";
+  luxurySuv.top = 27;
+  luxurySuv.accel = 6.4;
   // Parking blue sign
   b.cyl(m.steelDark, 0.05, 0.05, 2.6, -23.4, GY + 1.3, -10.6, { group: G, solid: true });
   b.solid(-23.4, GY + 1.2, -10.6, 0.1, 2.2, 1, "parking sign");
@@ -284,6 +292,17 @@ export function buildCity(mats: MaterialLib): CitySystem {
   const pPlacer = new Placer({ b, mats }, -23.4, GY + 2.9, -10.6, Math.PI / 2, G);
   pPlacer.box(m.sbiBlue, 0.94, 0.94, 0.06, 0, 0, 0);
   pPlacer.screen(pSign, 0.86, 0.86, 0, 0, 0.035);
+  // The same blue board at the south end of the parking, and one more beside the
+  // far row where the luxury SUV stands, so the parking is signed from every side.
+  const parkingBoard = (bx: number, bz: number): void => {
+    b.cyl(m.steelDark, 0.05, 0.05, 2.6, bx, GY + 1.3, bz, { group: G, solid: true });
+    b.solid(bx, GY + 1.2, bz, 0.1, 2.2, 1, "parking sign");
+    const pl = new Placer({ b, mats }, bx, GY + 2.9, bz, Math.PI / 2, G);
+    pl.box(m.sbiBlue, 0.94, 0.94, 0.06, 0, 0, 0);
+    pl.screen(pSign, 0.86, 0.86, 0, 0, 0.035);
+  };
+  parkingBoard(-23.4, 10.6);
+  parkingBoard(-35.3, 8.7);
 
   // Trees (merged foliage, grounded in gardens / planter strips at GY)
   const tree = (tx: number, tz: number, s = 1) => {

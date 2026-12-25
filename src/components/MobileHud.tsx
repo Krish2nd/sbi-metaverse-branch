@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { SkyTime } from "../sbi/horizon";
+import type { QualityTier } from "../sbi/quality";
 import type { IconName } from "../sbi/icons";
 import Icon from "./Icon";
 
@@ -24,9 +25,9 @@ export function RoundButton({ icon, label, onClick, active = false }: { icon: Ic
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`glass flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${active ? "!bg-accent !text-on-accent" : ""}`}
+      className={`glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${active ? "!bg-accent !text-on-accent" : ""}`}
     >
-      <Icon name={icon} solid={active} className="h-6 w-6" />
+      <Icon name={icon} solid={active} className="h-[18px] w-[18px]" />
     </button>
   );
 }
@@ -109,6 +110,9 @@ interface MenuProps {
   onHeadset: () => void;
   onHelp: () => void;
   onClose: () => void;
+  /** Graphics quality, chosen right at the top of the menu so it is never buried. */
+  quality: QualityTier;
+  onQuality: (q: QualityTier) => void;
 }
 
 /** Every control that does not need to be on screen while walking. */
@@ -118,6 +122,27 @@ export function MobileMenu(p: MenuProps) {
       <div className="mb-2 flex items-center">
         <h2 className="panel-title">Menu</h2>
         <CloseButton onClick={p.onClose} label="Close menu" />
+      </div>
+
+      <h3 className="mb-1.5 flex items-baseline gap-2 text-[15px] font-semibold">
+        Graphics quality <span className="text-sm font-normal text-ink-2">{p.quality === "auto" ? "Adjusts itself" : "As chosen"}</span>
+      </h3>
+      <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="Graphics quality">
+        {([
+          ["auto", "Auto"],
+          ["high", "High"],
+          ["medium", "Medium"],
+          ["low", "Low"],
+        ] as const).map(([v, label]) => (
+          <button
+            key={v}
+            aria-pressed={p.quality === v}
+            onClick={() => p.onQuality(v)}
+            className={`rounded-xl py-2 text-[13px] font-medium transition ${p.quality === v ? "bg-panel text-link shadow-sm" : "text-ink-2"}`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {!p.short && (

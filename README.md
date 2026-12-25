@@ -27,6 +27,27 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (later still) — Menu graphics, calmer HUD, luxury SUV, fuller wardrobes
+
+- **Graphics quality** now sits at the very top of the main menu as Auto / High / Medium /
+  Low pills — no more digging through Help and settings (which keeps a small signpost).
+- The phone HUD is smaller and glassier: 36 px translucent buttons, tighter spacing, and
+  proper room for the SBI Metaverse logo, which no longer gets squeezed.
+- **Quiet indoors:** traffic murmur, jet sound and surf all drop away the moment you step
+  inside the branch, and only come back when you step out.
+- A midnight **Luxury SUV** stands in the far parking row (the parking is now signed at
+  both ends, with a board by its row). It pulls away faster and tops out around 97 km/h.
+  Striking anything at speed lands with a proper thud, scaled to the hit, and waiting
+  drivers honk sooner when you get in their way.
+- **Staff voices fixed:** long answers are now read sentence by sentence, so a phone
+  voice no longer vanishes after a word or two, and the whole answer is heard.
+- Faint birdsong from far across the grounds drifts in now and then when you are outdoors.
+- Three more people join "Your avatar" — a businesswoman and two security guards (14 in
+  all) — plus character presets (The Banker, The Executive, The Doctor, The Guard, The
+  Student and The Successor), maroon, peach and silver tops, and burgundy and white
+  bottoms.
+- Credit reads: **Developed by Krishna Yadav, Successor of Doctor Doom.**
+
 ### 25 December 2026 (later still) — Sea waves, proper birds, four planes, automatic graphics
 
 - A gentle surf sound rises and falls near the shore and fades inland — soft brown noise
@@ -347,6 +368,7 @@ npm run preview   # look at the production build
 
 ## Credits
 
+- **Developed by:** Krishna Yadav, Successor of Doctor Doom.
 - **People and movements:** Microsoft Rocketbox Avatar Library (MIT), converted with
   rocketbox-threejs (MIT). See `public/models/people/CREDITS.txt`.
 - **Cars:** "Generic passenger car pack" by Comrade1280 (CC BY 4.0), adapted.

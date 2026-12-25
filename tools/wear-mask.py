@@ -23,8 +23,11 @@ CAST = [
     ("Business_Male_03.mid", suit["top"], suit["low"], .14),
     ("Business_Male_05.mid", suit["top"], suit["low"], .14),
     ("Business_Male_06.mid", [(.3, 0, .7, .86), (0, .43, .31, .84), (.69, .43, 1, .84)], suit["low"], .2),
+    ("Business_Female_01.high", [(.3, 0, .7, .83), (0, .26, 1, .56)], [(0, .56, .31, 1), (.69, .56, 1, 1)], .2),
+    ("Security_Female_01.mid", suit["top"], suit["low"], .18),
+    ("Security_Male_01.mid", suit["top"], suit["low"], .18),
 ]
-sheet = Image.new("RGB", (SIZE * 4, SIZE * 3))
+sheet = Image.new("RGB", (SIZE * 4, SIZE * 4))
 for i, (name, top, low, far) in enumerate(CAST):
     d = open(f"{people}/{name}.glb", "rb").read()
     n = struct.unpack("<I", d[12:16])[0]

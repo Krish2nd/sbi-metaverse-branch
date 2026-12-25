@@ -301,8 +301,8 @@ export class Traffic {
           break;
         }
       }
-      if (byVisitor && clear < 1.8 && (c.held += dt) > 2.5) {
-        c.held = -7;
+      if (byVisitor && clear < 3.4 && (c.held += dt) > 1.4) {
+        c.held = -6;
         this.hooks.horn?.();
       }
       if (clear < 14) target = Math.min(target, clear < 1 ? 0 : (clear - 0.8) * 1.1);

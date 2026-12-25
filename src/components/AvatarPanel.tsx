@@ -42,6 +42,15 @@ export default function AvatarPanel({ onClose }: { onClose: () => void }) {
   const set = (part: Partial<Look>) => meStore.set((m) => ({ ...m, look: { ...m.look, ...part } }));
   const own = t("Own colour", "अपना रंग", "मूळ रंग");
   const any = (n: number) => Math.floor(Math.random() * n);
+  /** Ready-made people: a person with clothes to match. Cast order is in look.ts. */
+  const presets: { name: [string, string, string]; who: number; top: number; bottom: number }[] = [
+    { name: ["The Banker", "बैंकर", "बँकर"], who: 7, top: 4, bottom: 1 },
+    { name: ["The Executive", "कार्यकारी", "कार्यकारी"], who: 4, top: 1, bottom: 1 },
+    { name: ["The Doctor", "डॉक्टर", "डॉक्टर"], who: 5, top: 1, bottom: 3 },
+    { name: ["The Guard", "सुरक्षा गार्ड", "सुरक्षा रक्षक"], who: 13, top: 0, bottom: 0 },
+    { name: ["The Student", "छात्र", "विद्यार्थी"], who: 2, top: 7, bottom: 4 },
+    { name: ["The Successor", "उत्तराधिकारी", "उत्तराधिकारी"], who: 3, top: 6, bottom: 2 },
+  ];
   let women = 0;
   let men = 0;
   return (
@@ -63,6 +72,20 @@ export default function AvatarPanel({ onClose }: { onClose: () => void }) {
             <Icon name="shuffle" className="h-6 w-6" />
             {t("Surprise", "कोई भी", "कोणताही")}
           </button>
+        </div>
+      </fieldset>
+      <fieldset className="mt-5">
+        <legend className="mb-2 text-[15px] font-semibold">{t("Characters", "पात्र", "पात्रे")}</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {presets.map((pr) => (
+            <button
+              key={pr.name[0]}
+              onClick={() => set({ who: pr.who, top: pr.top, bottom: pr.bottom })}
+              className={`rounded-full px-3 py-1.5 text-[13px] font-medium transition active:bg-fill-2 ${look.who === pr.who && look.top === pr.top && look.bottom === pr.bottom ? "bg-accent text-on-accent" : "bg-fill text-ink"}`}
+            >
+              {t(pr.name[0], pr.name[1], pr.name[2])}
+            </button>
+          ))}
         </div>
       </fieldset>
       <Colours title={t("Top:", "ऊपर के कपड़े:", "वरचे कपडे:")} own={own} list={TOPS} value={look.top} onPick={(top) => set({ top })} name="top" />
