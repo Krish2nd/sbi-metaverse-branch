@@ -27,6 +27,15 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R21, hotfix) — No more black screen on entering
+
+Two safeguards after reports of a black screen right after tapping Enter:
+the renderer no longer accepts a 0×0 size mid-transition (entering fullscreen
+could momentarily report an empty box and leave a black canvas), and the seven
+real supercars and the boats now load strictly one at a time, after the street
+cars and trees — decoding them all at once could exhaust a phone's graphics
+memory and lose the picture.
+
 ### 25 December 2026 (R20) — Real supercars & boats to sail, true fullscreen, a proper Start Over
 
 - **Real cars, at last:** the Luxury Collection now holds proper models of the Ferrari SF90 XX,

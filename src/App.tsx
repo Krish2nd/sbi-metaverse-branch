@@ -1450,9 +1450,21 @@ export default function App() {
       };
       const onResize = () => {
         if (disposed) return;
-        camera.aspect = mount.clientWidth / mount.clientHeight;
+        const w = mount.clientWidth, h = mount.clientHeight;
+        // Mid-transition (entering fullscreen, folding chrome) the box can
+        // momentarily report 0x0; sizing the renderer to that leaves a black
+        // canvas behind, so wait for the next frame instead.
+        if (w < 2 || h < 2) {
+          requestAnimationFrame(onResize);
+          return;
+        }
+        camera.aspect = w / h;
         camera.updateProjectionMatrix();
-        renderer.setSize(mount.clientWidth, mount.clientHeight);
+        renderer.setSize(w, h);
+      };
+      const onFsChange = () => {
+        onResize();
+        window.setTimeout(onResize, 150);
       };
       const onContextLost = (e: Event) => {
         e.preventDefault();
@@ -1643,6 +1655,7 @@ export default function App() {
       window.addEventListener("blur", onBlur);
       window.addEventListener("resize", onResize);
       window.visualViewport?.addEventListener("resize", onResize);
+      document.addEventListener("fullscreenchange", onFsChange);
 
 
       // -------- Main loop --------
@@ -2336,6 +2349,7 @@ export default function App() {
         window.removeEventListener("blur", onBlur);
         window.removeEventListener("resize", onResize);
         window.visualViewport?.removeEventListener("resize", onResize);
+        document.removeEventListener("fullscreenchange", onFsChange);
         controls.dispose();
         audio.stopSpeech();
         guide.dispose();

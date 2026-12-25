@@ -728,44 +728,45 @@ export function buildCity(mats: MaterialLib): CitySystem {
   for (const o of [...fallbackCars, ...fallbackTrees]) o.visible = false;
   const loaded = { cars: false, trees: false };
   let loadingModels: Promise<boolean> | null = null;
-  /** Swaps the hand-drawn luxury cars for their real models, one by one as they arrive. */
+  /**
+   * Swaps the hand-drawn luxury cars for their real models. Strictly one at a time,
+   * after the street models: seven Draco decoders and texture sets at once can
+   * exhaust a phone's graphics memory and lose the whole WebGL picture.
+   */
   const loadLuxuryCars = async (): Promise<void> => {
-    await Promise.all(
-      luxuryCars.map(async (car, i) => {
-        const spec = LUX_SPECS[luxSlots[i][0]];
-        if (!spec.file) return;
-        try {
-          const real = await loadRealCar(spec.file, spec.length, spec.paintTest ?? "Paint_Material");
-          const root = car.root;
-          for (const child of [...root.children]) {
-            root.remove(child);
-            child.traverse((o) => {
-              const mesh = o as THREE.Mesh;
-              mesh.geometry?.dispose();
-            });
-          }
-          (root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined)?.dispose();
-          delete root.userData.wheels;
-          delete root.userData.paintMat;
-          root.add(real.group);
-          root.userData.repaint = real.repaint;
-          root.userData.resetPaint = real.resetPaint;
-        } catch (error) {
-          console.warn(`Luxury model unavailable: ${spec.name}`, error);
+    for (let i = 0; i < luxuryCars.length; i++) {
+      const car = luxuryCars[i];
+      const spec = LUX_SPECS[luxSlots[i][0]];
+      if (!spec?.file) continue;
+      try {
+        const real = await loadRealCar(spec.file, spec.length, spec.paintTest ?? "Paint_Material");
+        const root = car.root;
+        for (const child of [...root.children]) {
+          root.remove(child);
+          child.traverse((o) => {
+            const mesh = o as THREE.Mesh;
+            mesh.geometry?.dispose();
+          });
         }
-      })
-    );
+        (root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined)?.dispose();
+        delete root.userData.wheels;
+        delete root.userData.paintMat;
+        root.add(real.group);
+        root.userData.repaint = real.repaint;
+        root.userData.resetPaint = real.resetPaint;
+      } catch (error) {
+        console.warn(`Luxury model unavailable: ${spec.name}`, error);
+      }
+    }
   };
   const loadBoats = async (): Promise<void> => {
-    await Promise.all(
-      boats.map(async (boat) => {
-        try {
-          await loadBoatModel(boat);
-        } catch (error) {
-          console.warn(`Boat unavailable: ${boat.name}`, error);
-        }
-      })
-    );
+    for (const boat of boats) {
+      try {
+        await loadBoatModel(boat);
+      } catch (error) {
+        console.warn(`Boat unavailable: ${boat.name}`, error);
+      }
+    }
   };
 
   const loadModels = (more: TreeSpot[]): Promise<boolean> => {
@@ -787,9 +788,13 @@ export function buildCity(mats: MaterialLib): CitySystem {
     loadingModels = Promise.all([
       attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
       attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
-      loadLuxuryCars(),
-      loadBoats(),
-    ]).then(() => {
+    ])
+      .then(async () => {
+        // The heavy models come after the street set has settled, one by one.
+        await loadLuxuryCars();
+        await loadBoats();
+      })
+      .then(() => {
       loadingModels = null;
       return loaded.cars && loaded.trees;
     });
