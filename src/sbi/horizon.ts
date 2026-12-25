@@ -97,6 +97,8 @@ export class Horizon {
   private readonly bridgeLights = new THREE.MeshLambertMaterial({ color: 0xe9e6da, emissive: 0xffd49a, emissiveIntensity: 0 });
   private readonly hillMats: THREE.MeshBasicMaterial[] = [];
   private readonly own: { dispose: () => void }[] = [];
+  private readonly birds: THREE.InstancedMesh;
+  private readonly birdData: { flock: number; back: number; side: number; h: number; phase: number; scale: number }[] = [];
   /** City trees close enough to need the full model. The street loader adds them. */
   readonly nearTrees: TreeSpot[] = [];
   farTrees!: FarTrees;
@@ -112,6 +114,7 @@ export class Horizon {
     this.addSkyline();
     this.addBridge();
     this.addPlanting();
+    this.birds = this.addBirds();
     this.rain = this.addRain();
   }
 
@@ -157,6 +160,75 @@ export class Horizon {
     this.planes.update(Math.min(0.1, Math.max(0, t - this.u.uTime.value)), t, eye);
     this.u.uTime.value = t;
     this.rainU.uEye.value.copy(eye);
+    this.updateBirds(t);
+  }
+
+  private addBirds(): THREE.InstancedMesh {
+    // A tiny gliding silhouette: two swept wings, a slim body and a tail fan.
+    const verts = new Float32Array([
+      0, 0, 0.2, -0.58, 0.07, -0.12, -0.08, 0, -0.17, // left wing
+      0, 0, 0.2, 0.08, 0, -0.17, 0.58, 0.07, -0.12, // right wing
+      0, 0, 0.34, -0.07, 0, -0.24, 0.07, 0, -0.24, // body
+      0, 0, -0.16, -0.17, 0, -0.4, 0.17, 0, -0.4, // tail
+    ]);
+    const geo = this.keep(new THREE.BufferGeometry());
+    geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    const mat = this.keep(new THREE.MeshBasicMaterial({ color: 0x22344c, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }));
+    const mesh = new THREE.InstancedMesh(geo, mat, 21);
+    mesh.name = "birds";
+    mesh.frustumCulled = false;
+    const r = rng(4242);
+    for (let flock = 0; flock < 3; flock++) {
+      for (let i = 0; i < 7; i++) {
+        const rank = Math.ceil(i / 2);
+        this.birdData.push({
+          flock,
+          back: -rank * (2.1 + r() * 0.7),
+          side: (i % 2 ? -1 : 1) * rank * (1.7 + r() * 0.8) + (r() - 0.5) * 1.6,
+          h: (r() - 0.5) * 3.4,
+          phase: r() * Math.PI * 2,
+          scale: 1.15 + r() * 0.65,
+        });
+      }
+    }
+    this.group.add(mesh);
+    this.own.push(mesh);
+    return mesh;
+  }
+
+  private readonly birdM = new THREE.Matrix4();
+  private readonly birdQ = new THREE.Quaternion();
+  private readonly birdE = new THREE.Euler();
+  private readonly birdP = new THREE.Vector3();
+  private readonly birdS = new THREE.Vector3();
+  private updateBirds(t: number): void {
+    const centres = [
+      [-20 + Math.sin(t * 0.011) * 38, 19 + Math.sin(t * 0.05) * 2, 68 + Math.cos(t * 0.009) * 26],
+      [85 + Math.cos(t * 0.008) * 55, 31 + Math.sin(t * 0.043 + 2) * 3, -70 + Math.sin(t * 0.01 + 1) * 45],
+      [-130 + Math.sin(t * 0.006 + 3) * 60, 35 + Math.cos(t * 0.037) * 3, -25 + Math.cos(t * 0.007 + 2) * 50],
+    ] as const;
+    const headings = [0.7 + Math.sin(t * 0.011) * 0.5, -0.9 + Math.cos(t * 0.008) * 0.5, 1.9 + Math.sin(t * 0.006 + 3) * 0.4];
+    this.birdData.forEach((b, i) => {
+      const c = centres[b.flock];
+      const yaw = headings[b.flock];
+      const sy = Math.sin(yaw), cyw = Math.cos(yaw);
+      // Local formation offsets rotated into the flock heading; a gentle bob sells the flap.
+      const ox = b.side * cyw + b.back * sy;
+      const oz = -b.side * sy + b.back * cyw;
+      const flap = 0.8 + 0.2 * Math.sin(t * 6.5 + b.phase);
+      this.birdP.set(
+        c[0] + ox,
+        c[1] + b.h + Math.sin(t * 5.2 + b.phase) * 0.35,
+        c[2] + oz
+      );
+      this.birdE.set(0, yaw, Math.sin(t * 6.5 + b.phase) * 0.16, "YXZ");
+      this.birdQ.setFromEuler(this.birdE);
+      this.birdS.set(b.scale * flap, b.scale, b.scale);
+      this.birdM.compose(this.birdP, this.birdQ, this.birdS);
+      this.birds.setMatrixAt(i, this.birdM);
+    });
+    this.birds.instanceMatrix.needsUpdate = true;
   }
 
   dispose(): void {
@@ -207,18 +279,28 @@ void main(){
   }
   float disc = smoothstep(0.99925,0.99955,s);
   c = mix(c, uDisc, disc*step(0.01,uDisc.r)); c += uDisc*disc*0.4;
-  // Two cloud decks flattened towards the horizon by perspective
+  // Puffy clouds: warped noise for cauliflower tops, finer detail on the edges,
+  // shaded on the side away from the sun with a soft bright rim.
   if(y>0.004){
-    vec2 p = d.xz/(y+0.09);
-    float n = fbm(p*0.95 + vec2(uTime*0.006,0.0));
-    float n2 = fbm(p*0.95 + uSun.xz*0.22 + vec2(uTime*0.006,0.0));
-    float dens = smoothstep(1.0-uCover, 1.0-uCover+0.26, n);
-    float lit = clamp(0.62+(n-n2)*2.6,0.0,1.0);
-    vec3 cc = mix(uShade,uCloud,lit) + uGlow*pow(s,8.0)*0.25*low;
-    float fade = smoothstep(0.004,0.16,y);
-    c = mix(c, cc, dens*fade*0.92);
-    float ci = fbm(vec2(p.x*0.28+uTime*0.002,p.y*1.5)+11.0);
-    c = mix(c, uCloud, smoothstep(0.52,0.85,ci)*0.34*fade*(1.0-dens));
+    vec2 p = d.xz/(y+0.11);
+    vec2 wind = vec2(uTime*0.007, uTime*0.0015);
+    vec2 warp = vec2(
+      fbm(p*0.32 + wind*0.7),
+      fbm(p*0.32 + vec2(9.2,3.7) - wind*0.5)
+    );
+    float puffs = fbm(p*0.78 + (warp-0.5)*0.85 + wind);
+    vec2 sunDir = normalize(uSun.xz + vec2(0.0013,0.0013));
+    float puffsSun = fbm(p*0.78 + (warp-0.5)*0.85 + wind + sunDir*0.3);
+    float shapeN = puffs;
+    float body = smoothstep(0.98-uCover, 1.32-uCover, shapeN);
+    float lit = clamp(0.58 + (puffs-puffsSun)*3.1, 0.0, 1.0);
+    vec3 cc = mix(uShade,uCloud,lit) + uGlow*pow(s,8.0)*0.22*low;
+    float rim = body*(1.0-body)*4.0;
+    cc += uGlow*rim*0.10*(1.0-uNight*0.7);
+    float wisps = smoothstep(0.6,0.94,fbm(vec2(p.x*0.22 + uTime*0.0025, p.y*1.35) + 4.7));
+    float dens = clamp(body + wisps*0.22*(1.0-body), 0.0, 1.0);
+    float fade = smoothstep(0.004,0.15,y);
+    c = mix(c, cc, dens*fade*0.94);
   }
   c = mix(uHaze, c, smoothstep(-0.002,0.035,y));
   c += (h21(gl_FragCoord.xy)-0.5)/255.0;

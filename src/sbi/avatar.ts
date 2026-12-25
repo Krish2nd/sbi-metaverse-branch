@@ -5,8 +5,27 @@ import { ArmLayer, reach } from "./limbs";
 import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
 
-/** What the arms do on top of the body: greet, talk with the hands, hold something, or drink. */
-export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | "stamp" | "count" | null;
+/** What the arms do on top of the body: greet, offer/point while speaking, hold something, or work at a desk. */
+export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | "stamp" | "count" | "namaste" | "offer" | "point" | "explain" | null;
+/** A spoken line's planned gesture. Chosen from the words, never picked at random. */
+export type PlannedGesture = Exclude<ArmState, "talk" | "hold" | "read" | "drink" | null>;
+
+/** The gesture a line calls for: greeting, offering, pointing at a place/paper, counting cash, stamping, or explaining. */
+export function gestureFor(role: string, text: string): PlannedGesture {
+  const t = text.toLowerCase();
+  if (/\b(hi|hello|namaste|namaskar|good morning|good afternoon|good evening|welcome)\b|नमस्ते|नमस्कार|स्वागत/.test(t)) {
+    return role === "customer" || role === "security" ? "wave" : "namaste";
+  }
+  if (role === "staff" || role === "manager") {
+    if (/stamp|sealed|muहर|मुहर|शिक्का|मुद्रांक/.test(t)) return "stamp";
+    if (/counted|counting|notes|cash|rupees|₹|balance|amount|गिने|नकद|रोख|रकम|शिल्लक|बैलेंस/.test(t)) return "count";
+  }
+  if (/signature|passbook|form|slip|paper|document|sign here|हस्ताक्षर|सही|पासबुक|फॉर्म|स्लिप/.test(t)) return "point";
+  if (/here is|here you are|please take|pass me|give me|hand (it|this)|choose|select|press|tap|enter|show me|यह रहा|यह रही|यहाँ|ये घ्या|ही घ्या/.test(t)) return "offer";
+  if (/left|right|upstairs|downstairs|this way|go to|desk|counter|entrance|atm|lift|over there|बाईं|दाईं|ऊपर|नीचे|काउंटर|डेस्क|एटीएम|लिफ़्ट|डाव्या|उजव्या|वरच्या|खालच्या|काउंटर|डेस्क/.test(t)) return "point";
+  if (text.includes("?")) return "offer";
+  return "explain";
+}
 export type AnimState = "idle" | "walk" | "run" | "sit" | "type" | "talk" | "point" | "wave";
 type Role = "guide" | "player" | "staff" | "manager" | "security" | "customer";
 type Gender = "female" | "male";
@@ -82,6 +101,8 @@ export class Avatar {
   private line = "";
   private lineStart = 0;
   private lineEnd = 0;
+  /** Last clock handed to update (the guide uses performance time, the crowd uses sim time). */
+  private clockNow = 0;
   private jaws = 0;
   private readonly weights = new Float32Array(visemes.length);
   /** What the arms do. The body goes on standing, walking or sitting. */
@@ -90,6 +111,9 @@ export class Avatar {
   readonly grip = new THREE.Vector3();
   private layers?: Record<"wave" | "talk", ArmLayer | undefined>;
   private arm?: [upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, finger: THREE.Object3D];
+  private armL?: [upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, finger: THREE.Object3D];
+  /** Gesture planned for the current spoken line. */
+  gesture: PlannedGesture = "explain";
   /** The arm bones as the clip left them, put back before the next frame. */
   private readonly before = new Map<THREE.Object3D, THREE.Quaternion>();
   private moved = false;
@@ -134,6 +158,8 @@ export class Avatar {
     this.group.add(rig.scene);
     const bones = ["UpperArm", "Forearm", "Hand", "Finger2"].map((n) => rig.getBone(`Bip01 R ${n}`));
     if (bones.every((b) => b)) this.arm = bones as unknown as typeof this.arm;
+    const bonesL = ["UpperArm", "Forearm", "Hand", "Finger2"].map((n) => rig.getBone(`Bip01 L ${n}`));
+    if (bonesL.every((b) => b)) this.armL = bonesL as unknown as typeof this.armL;
     try {
       this.update(this.intent, performance.now() / 1000, 0);
       if (contact) this.group.add(contact);
@@ -148,9 +174,25 @@ export class Avatar {
     this.line = text.toLowerCase();
     this.lineStart = start;
     this.lineEnd = start + duration;
+    this.gesture = gestureFor(this.opts.role, text);
+  }
+
+  /** Overrides the planned gesture (the guide pointing at a tour stop, for example). */
+  planGesture(g: PlannedGesture): void {
+    this.gesture = g;
+  }
+
+  /** Stops lip movement at once, when speech is cut off because the listener left. */
+  silence(now = this.clockNow): void {
+    this.lineEnd = Math.min(this.lineEnd, now);
+  }
+
+  get speaking(): boolean {
+    return this.line.length > 0 && this.clockNow >= this.lineStart && this.clockNow < this.lineEnd;
   }
 
   update(state: AnimState, now: number, dt: number, headYaw = 0, speed = 0): void {
+    this.clockNow = now;
     this.intent = state;
     const rig = this.rig, animator = this.animator, clips = this.clips;
     if (!rig || !animator || !clips) return;
@@ -176,7 +218,7 @@ export class Avatar {
     if (this.moved) for (const [bone, q] of this.before) bone.quaternion.copy(q);
     animator.update(dt);
     this.updateArms(rig, clips, animator, dt);
-    this.yaw = THREE.MathUtils.damp(this.yaw, THREE.MathUtils.clamp(headYaw, -0.62, 0.62), 8, dt);
+    this.yaw = THREE.MathUtils.damp(this.yaw, THREE.MathUtils.clamp(headYaw, -0.9, 0.9), 8, dt);
     this.look.setFromAxisAngle(this.headUp, this.yaw);
     this.head?.quaternion.multiply(this.look);
     this.prevLook.copy(this.look);
@@ -185,14 +227,17 @@ export class Avatar {
     const blink = blinkPhase < 1 ? Math.sin(blinkPhase * Math.PI) ** 1.6 : 0;
     rig.setMorph("AK_09_EyeBlinkLeft", blink);
     rig.setMorph("AK_10_EyeBlinkRight", blink);
-    if (this.opts.role === "guide") this.updateGuideFace(rig, now, dt);
+    this.updateFace(rig, now, dt);
   }
 
   private updateArms(rig: Rig, clips: ClipSet, animator: AvatarAnimator, dt: number): void {
-    const arms = this.arms;
+    // A spoken line carries its own logical gesture unless desk work or a greeting/clip layer is in charge.
+    let arms = this.arms;
+    if ((arms === null || arms === "talk") && this.speaking && this.intent !== "walk" && this.intent !== "run") arms = this.gesture;
+    if (arms === "talk") arms = "explain";
     this.moved = false;
     const work = arms === "stamp" || arms === "count";
-    const held = arms === "hold" || arms === "read" || arms === "drink" || work;
+    const held = arms === "hold" || arms === "read" || arms === "drink" || work || arms === "namaste" || arms === "offer" || arms === "point" || arms === "explain";
     if (!arms && !this.holding && !this.layers?.wave?.weight && !this.layers?.talk?.weight) return;
     if (!this.layers) {
       const layer = (name: string, which: RegExp) => {
@@ -205,11 +250,12 @@ export class Avatar {
       };
       for (const l of [this.layers.wave, this.layers.talk]) for (const b of l?.bones ?? []) this.before.set(b, new THREE.Quaternion());
       for (const b of this.arm ?? []) this.before.set(b, new THREE.Quaternion());
+      for (const b of this.armL ?? []) this.before.set(b, new THREE.Quaternion());
     }
     for (const [bone, q] of this.before) q.copy(bone.quaternion);
     this.moved = true;
     this.layers.wave?.apply(arms === "wave", dt);
-    this.layers.talk?.apply(arms === "talk", dt);
+    this.layers.talk?.apply(false, dt); // the old random talk clip is retired; gestures are planned per line
 
     if (!this.arm || !this.head) return;
     const [upper, fore, hand, finger] = this.arm;
@@ -220,10 +266,17 @@ export class Avatar {
     if (this.holding) {
     // Places are measured from the head, so they fit any height, standing or sitting. +z is ahead.
     const face = g.worldToLocal(tmpA.setFromMatrixPosition(this.head.matrixWorld));
-    const near = tmpB.set(face.x - 0.17, face.y - 0.47, face.z + 0.33);
-    const mouth = tmpC.set(face.x - 0.05, face.y - 0.055, face.z + 0.225);
+    const fx = face.x, fy = face.y, fz = face.z;
+    const near = tmpB.set(fx - 0.17, fy - 0.47, fz + 0.33);
+    const mouth = tmpC.set(fx - 0.05, fy - 0.055, fz + 0.225);
     near.lerp(mouth, this.lift);
-    if (work) this.task = arms;
+    if (arms === "point") near.set(fx - 0.24, fy - 0.1, fz + 0.58);
+    else if (arms === "offer") near.set(fx - 0.1, fy - 0.34, fz + 0.46);
+    else if (arms === "explain") {
+      const gt = performance.now() / 1000 + this.seed;
+      near.set(fx - 0.19 + 0.035 * Math.sin(gt * 1.9), fy - 0.33 + 0.03 * Math.sin(gt * 2.4 + 1), fz + 0.38 + 0.025 * Math.sin(gt * 1.5));
+    } else if (arms === "namaste") near.set(fx - 0.035, fy - 0.36, fz + 0.31);
+    if (arms === "stamp" || arms === "count") this.task = arms;
     if (this.task && this.lift < 0.05) {
       const t = performance.now() / 1000 + this.seed;
       // The stamp goes up, waits, and comes down hard. Notes go past one by one.
@@ -237,24 +290,34 @@ export class Avatar {
     now.lerp(near, this.holding * this.holding * (3 - 2 * this.holding));
     const pole = tmpA.set(-0.75, -0.9, -0.15).normalize().transformDirection(g.matrixWorld);
     reach(upper, fore, hand, g.localToWorld(now), pole);
+    if (arms === "namaste" && this.armL) {
+      const [lu, lf, lh] = this.armL;
+      const leftTarget = g.localToWorld(tmpD.set(fx + 0.035, fy - 0.36, fz + 0.31));
+      const poleL = tmpA.set(0.75, -0.9, -0.15).normalize().transformDirection(g.matrixWorld);
+      reach(lu, lf, lh, leftTarget, poleL);
+    }
     }
     // In the palm, half way to the knuckles
     this.grip.setFromMatrixPosition(hand.matrixWorld).lerp(tmpA.setFromMatrixPosition(finger.matrixWorld), 0.95);
     g.worldToLocal(this.grip);
   }
 
-  private updateGuideFace(rig: Rig, now: number, dt: number): void {
-    const progress = (now - this.lineStart) / (this.lineEnd - this.lineStart);
+  private updateFace(rig: Rig, now: number, dt: number): void {
+    const span = Math.max(0.001, this.lineEnd - this.lineStart);
+    const progress = (now - this.lineStart) / span;
     const talking = this.line.length > 0 && progress >= 0 && progress < 1;
     const charIndex = talking ? progress * this.line.length : 0;
     const letter = talking ? this.line.charAt(Math.floor(charIndex)) : " ";
-    const shape = speechShape(letter);
+    // Latin letters use viseme shapes; other scripts still move the lips and jaw with the words.
+    const glyph = talking && /[\p{L}\p{M}\p{N}]/u.test(letter);
+    let shape = speechShape(letter);
+    if (shape < 0 && glyph) shape = 1 + (Math.abs(letter.charCodeAt(0)) % 6);
     const pulse = Math.sin((charIndex % 1) * Math.PI);
     for (let i = 0; i < visemes.length; i++) {
       this.weights[i] = THREE.MathUtils.damp(this.weights[i], shape === i ? 0.2 + 0.46 * pulse : 0, 20, dt);
       rig.setMorph(visemes[i], this.weights[i]);
     }
-    this.jaws = THREE.MathUtils.damp(this.jaws, /[a-z]/.test(letter) && shape !== 0 ? 0.08 + pulse * 0.09 : 0, 17, dt);
+    this.jaws = THREE.MathUtils.damp(this.jaws, glyph && shape !== 0 ? 0.08 + pulse * 0.09 : 0, 17, dt);
     rig.setMorph("AK_25_JawOpen", this.jaws);
     rig.setMorph("AK_44_MouthSmileLeft", talking ? 0.06 : 0.2);
     rig.setMorph("AK_45_MouthSmileRight", talking ? 0.06 : 0.19);

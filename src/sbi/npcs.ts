@@ -378,7 +378,7 @@ export class NPCManager {
         break;
       case "served": {
         n.yaw = Math.PI / 2;
-        n.avatar.arms = Math.sin(t * 0.55 + n.speed * 9) > 0.35 ? "talk" : null;
+        n.avatar.arms = null; // being served: hands down, attention on the teller
         // Makes room when the visitor comes to this counter
         if (Math.hypot(visitor.x - n.pos.x, visitor.z - n.pos.z) < 1.7) e.until = Math.min(e.until, t + 2.5);
         if (t < e.until) break;
@@ -433,9 +433,10 @@ export class NPCManager {
     return this.npcs.find((n) => n.job === job);
   }
   /** A member of staff speaks, with their hands too. */
-  talk(person: NPC, seconds: number): void {
+  talk(person: NPC, seconds: number, text = ""): void {
     person.helloUntil = 0;
     person.talkUntil = this.now + seconds;
+    if (text) person.avatar.speak(text, this.now, seconds);
   }
 
   /** Someone turns to the visitor and greets them. */
@@ -471,7 +472,16 @@ export class NPCManager {
       const hello = t < n.helloUntil;
       const talking = t < n.talkUntil;
       // People on a chair stay on it and wave from there.
-      n.avatar.arms = n.role !== "staff" && n.role !== "sitter" && !n.seated ? null : hello ? "wave" : talking ? "talk" : null;
+      n.avatar.arms =
+        n.role !== "staff" && n.role !== "sitter" && !n.seated
+          ? null
+          : hello
+            ? n.role === "staff" || n.role === "sitter"
+              ? "namaste"
+              : "wave"
+            : talking
+              ? "talk"
+              : null;
       const facing = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
       if (hello && !n.seated && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
         // Stops for a moment, turns round and waves
@@ -485,7 +495,7 @@ export class NPCManager {
           let diff = want - n.baseYaw;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          n.headYaw = Math.max(-0.75, Math.min(0.75, diff));
+          n.headYaw = Math.max(-0.9, Math.min(0.9, diff));
           if (n.baseState === "talk") {
             // The teacher stands, so he turns to whoever comes up to him
             state = talking ? "talk" : "idle";
@@ -502,7 +512,7 @@ export class NPCManager {
         }
       } else if (n.role === "sitter") {
         state = "sit";
-        if (hello) n.headYaw = Math.max(-0.75, Math.min(0.75, Math.atan2(Math.sin(facing - n.baseYaw), Math.cos(facing - n.baseYaw))));
+        if (hello) n.headYaw = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(facing - n.baseYaw), Math.cos(facing - n.baseYaw))));
       } else if (n.role === "guard") {
         state = "idle";
         const d = Math.hypot(n.pos.x - playerPos.x, n.pos.z - playerPos.z);
@@ -635,6 +645,14 @@ export class NPCManager {
         }
       }
       n.walking = state === "walk";
+
+      // While greeting or answering, look at the visitor: head for those fixed in place,
+      // a turn of the head (the body does the rest) for everyone else.
+      if ((hello || talking) && Math.abs(playerPos.y - n.pos.y) < 2.5) {
+        const rel = Math.atan2(Math.sin(facing - n.avatar.group.rotation.y), Math.cos(facing - n.avatar.group.rotation.y));
+        const fixedInPlace = n.seated || n.role === "staff" || n.role === "sitter";
+        n.headYaw = THREE.MathUtils.clamp(rel, -0.9, 0.9) * (fixedInPlace ? 1 : 0.35);
+      }
 
       if (dt > 0) n.pace += (Math.hypot(n.pos.x - prevX, n.pos.z - prevZ) / dt - n.pace) * (1 - Math.exp(-dt * 9));
       n.avatar.group.position.copy(n.pos);

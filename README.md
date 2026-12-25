@@ -97,8 +97,9 @@ trust on the phone. Here they can make every mistake for free. Three rules shape
 
 ### Voices
 
-- Riya, the staff and the announcements speak with recorded, natural voices in the languages
-  they use. Free-form answers, such as those of an AI model, still use the device's own voice.
+- Riya, the staff and the announcements speak with voices generated on the device: every line,
+  prepared or free-form, uses a voice matched to the language and to the person speaking.
+  Announcements are only heard while you are on the branch premises.
 - Announcements have a switch of their own in the menu.
 
 ### Map
@@ -201,7 +202,7 @@ built-in keys. The building, its materials and most scenery are made in code.
 | `src/together/` | Shared visits: messages, friends, panel |
 | `src/components/` | Phone controls, avatar panel, map, own models, install button |
 | `qa/` | Tests; see `qa/README.md` |
-| `tools/` | Scripts that made the portraits, the clothes mask and the distant trees, and recorded the voices |
+| `tools/` | Scripts that made the portraits, the clothes mask and the distant trees |
 
 Files worth knowing in `src/sbi/`:
 
@@ -215,8 +216,8 @@ Files worth knowing in `src/sbi/`:
 - `entrance.ts` and `upstairs.ts` build the entrance and the first floor.
 - `roads.ts` knows the streets; `traffic.ts` drives the other cars, `drive.ts` the visitor's;
   `planes.ts` and `cityplan.ts` are the airplanes and the city map.
-- `voices.ts` names the recorded lines. After changing a spoken text, record it with
-  `tools/voices.py`; until then the device's own voice reads it.
+- `voices.ts` names the voices; `audio.ts` matches each line to a device voice by language
+  and gender, so new texts speak at once with nothing to record or download.
 - `chairs.ts` takes the visitor from one chair to another.
 - `lean.ts` lowers the load on weak devices; `quality.ts` applies the chosen graphics quality.
 
@@ -259,7 +260,7 @@ npm run preview   # look at the production build
 9. **WhatsApp banking:** practise the chat, then open the real one. Steadier people on the
    street, chairs that ask first, and a graphics quality that stays as chosen.
 10. **A living branch:** new entrance, light and first floor, customers who come and go, natural
-    voices, cars to drive, traffic with rules, and a map of the city.
+    voices for every answer, cars to drive, traffic with rules, and a map of the city.
 
 ## Known limits
 
@@ -276,8 +277,6 @@ npm run preview   # look at the production build
 - **Cars:** "Generic passenger car pack" by Comrade1280 (CC BY 4.0), adapted.
 - **Trees:** made with EZ-Tree by Daniel Greenheck (MIT), bark from Poly Haven (CC0). The palms
   are our own, with an AI-generated leaf picture. See `public/models/street/CREDITS.txt`.
-- **Recorded voices:** Kokoro-82M (Apache 2.0) with kokoro-onnx (MIT). Riya's English lines
-  were made with an AI speech service.
 - **Typeface:** [Anek](https://github.com/EkType/Anek) by Ek Type (SIL Open Font License 1.1,
   `public/fonts/OFL.txt`). **Icons:** [Phosphor](https://phosphoricons.com) (MIT).
 - **Shared visits:** [Trystero](https://github.com/dmotz/trystero) (MIT). **AI on your

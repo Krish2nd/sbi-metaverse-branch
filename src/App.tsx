@@ -278,6 +278,9 @@ export default function App() {
   const [talkTo, setTalkTo] = useState<Job | null>(null);
   const talkRef = useRef<Job | null>(null);
   talkRef.current = extra === "talk" ? talkTo : null;
+  /** The staff member currently answering, even after their panel is closed. */
+  const speechJobRef = useRef<Job | null>(null);
+  const speechUntilRef = useRef(0);
   const [leaflet, setLeaflet] = useState<string | null>(null);
   const [held, setHeld] = useState<{ kind: HeldKind; sips: number; coffee: boolean } | null>(null);
   /** Where the visitor is walking to on their own. */
@@ -549,7 +552,9 @@ export default function App() {
         if (guide.speakingUntil > performance.now() / 1000 || talkRef.current || deskRef.current) return;
         const lang = langStore.get();
         const text = say(lang, LINES.guard[0]);
-        audio.speak(text, speechTag(lang), "guard");
+        const seconds = audio.speak(text, speechTag(lang), "guard");
+        const guard = npcs.npcs.find((n) => n.role === "guard");
+        if (guard) npcs.talk(guard, seconds, text);
         showToast(text);
       };
 
@@ -1291,6 +1296,7 @@ export default function App() {
           at: Date.now(),
           pos: [round(p.x), round(p.y), round(p.z)],
           yaw: round(player.yaw),
+          facing: round(player.facingYaw),
           pitch: round(player.pitch),
           mode: modeRef.current,
           seat: player.seat ? world.seats.indexOf(player.seat) : -1,
@@ -1347,6 +1353,7 @@ export default function App() {
           player.teleport(free.x, y, free.z, s.yaw);
         }
         player.pitch = s.pitch;
+        if (!seat && s.facing !== undefined) player.faceYaw(s.facing);
         guide.met = s.met;
         guide.walksAlong = s.company;
         setCompanyState(s.company);
@@ -1450,6 +1457,7 @@ export default function App() {
       let uiTimer = 0;
       let fpsUiTimer = 0;
       let annTimer = 55;
+      let staffAwayFor = 0;
       let lastTourKey = "";
       const headPos = new THREE.Vector3();
       const desPos = new THREE.Vector3();
@@ -1498,11 +1506,10 @@ export default function App() {
         player.pitch = 0;
         setDocked(false);
       };
-      void audio.loadVoices();
       audio.onLine = (text, seconds) => {
         window.clearTimeout(captionTimer);
         setCaption(text);
-        captionTimer = window.setTimeout(() => setCaption(""), seconds * 1000 + 800);
+        captionTimer = window.setTimeout(() => setCaption(""), seconds * 1000 + 350);
       };
       let captionTimer = 0;
       world.helpScreen.actions = {
@@ -1562,6 +1569,8 @@ export default function App() {
         }
 
         // World physics & characters (doors/elevators updated inside world.update)
+        audio.inBranch =
+          Math.abs(player.pos.x) <= 20.4 && player.pos.z >= -14.4 && player.pos.z <= 14.2 && player.pos.y >= -1 && player.pos.y <= 6.2;
         const triggers: THREE.Vector3[] = [player.pos, guide.pos, ...npcs.triggers];
         if (curMode === "cinematic") triggers.push(camera.position);
 
@@ -1667,6 +1676,60 @@ export default function App() {
         crowdObstacles[1].copy(guide.pos);
         npcs.setObstacles(crowdObstacles);
         npcs.update(dt, t, player.pos, world, world.city, vr.active ? player.pos : camera.position);
+
+        // A staff answer keeps playing after the talk panel closes. It stops when the
+        // visitor walks away from that person, or clearly turns away from them.
+        {
+          const job = speechJobRef.current;
+          if (job) {
+            const person = npcs.at(job);
+            const nowSec = performance.now() / 1000;
+            if (!person || nowSec > speechUntilRef.current) speechJobRef.current = null;
+            else {
+              const dx = person.pos.x - player.pos.x;
+              const dz = person.pos.z - player.pos.z;
+              const dist = Math.hypot(dx, dz);
+              const dy = Math.abs(person.pos.y - player.pos.y);
+              let dot = 1;
+              if (dist > 0.01 && curMode !== "orbit" && curMode !== "cinematic" && !vr.active) {
+                dot = (-Math.sin(player.yaw) * dx - Math.cos(player.yaw) * dz) / dist;
+              }
+              const tooFar = dist > 3.4 || dy > 2.4;
+              const turnedAway = dot < -0.25;
+              staffAwayFor = tooFar || turnedAway ? staffAwayFor + dt : 0;
+              if (staffAwayFor > (tooFar ? 0.2 : 0.8)) {
+                audio.stopSpeech();
+                person.talkUntil = 0;
+                person.avatar.arms = null;
+                person.avatar.silence(t);
+                speechJobRef.current = null;
+                staffAwayFor = 0;
+              }
+            }
+          } else staffAwayFor = 0;
+        }
+
+        // Passing traffic: volume, height and stereo position follow each nearby car.
+        if (frames % 6 === 0) {
+          const pvx = drive.car ? Math.sin(drive.yaw) * drive.speed : player.vel.x;
+          const pvz = drive.car ? Math.cos(drive.yaw) * drive.speed : player.vel.z;
+          const rx = Math.cos(player.yaw);
+          const rz = -Math.sin(player.yaw);
+          const nearCars: { dist: number; speed: number; closing: number; pan: number }[] = [];
+          for (const c of world.city.drivers.cars) {
+            if (!c.group.visible) continue;
+            const dx = c.x - player.pos.x;
+            const dz = c.z - player.pos.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist > 42 || dist < 0.01) continue;
+            const cvx = Math.sin(c.yaw) * c.speed;
+            const cvz = Math.cos(c.yaw) * c.speed;
+            const closing = -((cvx - pvx) * dx + (cvz - pvz) * dz) / dist;
+            nearCars.push({ dist, speed: c.speed, closing, pan: (dx * rx + dz * rz) / dist });
+          }
+          nearCars.sort((a, b) => a.dist - b.dist);
+          audio.traffic(nearCars.slice(0, 2));
+        }
 
         together.update(dt, player.pos, player.yaw);
         // Advance uploads' animations and keep their colliders in step.
@@ -1864,18 +1927,16 @@ export default function App() {
 
           if (bubbleEl) {
             const now = performance.now() / 1000;
-            if (!dockedRef.current && guide.avatar.ready && (guide.speakingUntil > now || guide.mode === "tour" || guide.pos.distanceTo(p) < 7)) {
-              const txt = guide.lastLine && guide.lastLine.length < 150 ? guide.lastLine : guide.speakingUntil > now ? guide.lastLine : isTouchDevice ? "Tap the chat button to ask me." : "Ask me in chat (G)!";
-              if (txt) {
-                proj.set(guide.pos.x, guide.pos.y + 2.5, guide.pos.z).project(camera);
-                const dist = guide.pos.distanceTo(camera.position);
-                if (proj.z < 1 && dist < 20 && guide.lastLine) {
-                  bubbleEl.style.display = "block";
-                  bubbleEl.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-                  bubbleEl.style.top = `${(-proj.y * 0.5 + 0.5) * hh}px`;
-                  bubbleEl.textContent = txt;
-                } else bubbleEl.style.display = "none";
-              }
+            // One line, shown only while it is being spoken, then gone.
+            if (!dockedRef.current && guide.avatar.ready && guide.speakingUntil > now && guide.lastLine) {
+              proj.set(guide.pos.x, guide.pos.y + 2.5, guide.pos.z).project(camera);
+              const dist = guide.pos.distanceTo(camera.position);
+              if (proj.z < 1 && dist < 20) {
+                bubbleEl.style.display = "block";
+                bubbleEl.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
+                bubbleEl.style.top = `${(-proj.y * 0.5 + 0.5) * hh}px`;
+                bubbleEl.textContent = guide.lastLine;
+              } else bubbleEl.style.display = "none";
             } else bubbleEl.style.display = "none";
           }
 
@@ -2297,7 +2358,10 @@ export default function App() {
     const g = G.current;
     const who = talkTo && g?.npcs.at(talkTo);
     if (!g || !who) return;
-    g.npcs.talk(who, g.audio.speak(text, speechTag(detectLang(text, langStore.get())), VOICE_OF[talkTo]));
+    const seconds = g.audio.speak(text, speechTag(detectLang(text, langStore.get())), VOICE_OF[talkTo]);
+    speechJobRef.current = talkTo;
+    speechUntilRef.current = performance.now() / 1000 + seconds;
+    g.npcs.talk(who, seconds, text);
   };
   const goToFriend = (id: string) => {
     const g = G.current;
@@ -2361,13 +2425,16 @@ export default function App() {
     if (extra !== "me" || !g) return;
     const before = modeRef.current;
     const pitch = g.player.pitch;
+    const facing = g.player.facingYaw;
     if (before !== "tp") switchMode("tp");
     g.walk.stop();
     g.player.pitch = 0;
+    if (!g.player.seat) g.player.faceYaw(Math.atan2(-Math.sin(g.player.yaw), -Math.cos(g.player.yaw)));
     mirrorRef.current = g.player.seat ? g.player.seat.rotY + Math.PI : g.player.yaw;
     return () => {
       if (mirrorRef.current !== null && !g.player.seat) g.player.yaw = mirrorRef.current;
       mirrorRef.current = null;
+      if (!g.player.seat) g.player.faceYaw(facing);
       g.player.pitch = pitch;
       if (before !== "tp" && modeRef.current === "tp") switchMode(before);
     };
@@ -2378,7 +2445,8 @@ export default function App() {
   }, [extra, leaflet, slip]);
   useEffect(() => {
     if (extra !== "map") setMapNote(null);
-    if (extra !== "talk") G.current?.audio.stopSpeech();
+    // Closing a panel does not cut a spoken answer off. Staff answers stop when the
+    // visitor walks or turns away (see the render loop); Riya finishes her sentence.
   }, [extra]);
   const [live] = useState(() => (): MapLive | null => {
     const g = G.current;
@@ -2583,9 +2651,6 @@ export default function App() {
             )}
           </div>
 
-          {mode === "fp" && !docked && !sheetOpen && !desk && (
-            <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1.5px_rgba(18,21,28,.4)]" />
-          )}
 
           {/* What the visitor is looking at */}
           {hint && !sheetOpen && !docked && !desk && (

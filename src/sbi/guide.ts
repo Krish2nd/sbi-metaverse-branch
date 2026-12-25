@@ -223,6 +223,7 @@ export class Guide {
   /** Waves back at the visitor. */
   wave(): void {
     this.greetWaveTimer = 2.4;
+    this.avatar.planGesture("wave");
   }
 
   /** Stands near the visitor at once, or at the place where she would wait for them. */
@@ -408,6 +409,7 @@ export class Guide {
     this.lastPos.copy(this.pos);
     let moving = false;
     const speaking = t < this.speakingUntil;
+    if (!speaking) this.lastLine = "";
     if (this.greetWaveTimer > 0) this.greetWaveTimer -= dt;
     if (this.pointTimer > 0) this.pointTimer -= dt;
 
@@ -568,8 +570,12 @@ export class Guide {
     const speed = dt > 0 ? Math.hypot(this.pos.x - this.lastPos.x, this.pos.z - this.lastPos.z) / dt : 0;
     let state: AnimState = "idle";
     if (speed > 0.18) state = "walk";
-    else if (this.greetWaveTimer > 0) state = "wave";
-    else if (this.pointTimer > 0) state = "point";
+    else if (this.greetWaveTimer > 0) state = this.avatar.gesture === "wave" ? "wave" : "talk";
+    else if (this.pointTimer > 0) {
+      // At a stop she points at the thing she has just described.
+      this.avatar.planGesture("point");
+      state = "talk";
+    }
     else if (speaking) state = "talk";
 
     this.avatar.group.position.set(this.pos.x, this.pos.y, this.pos.z);

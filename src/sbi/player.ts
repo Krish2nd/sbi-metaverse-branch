@@ -23,6 +23,8 @@ export class Player {
   pos = new THREE.Vector3(0, 0, 18.5);
   vel = new THREE.Vector3();
   yaw = 0; // Three.js camera yaw: 0 faces -Z (north toward the branch facade)
+  /** Where the person's body faces (+Z local). Kept when the camera moves, so turning the view does not spin them. */
+  facingYaw = Math.PI;
   pitch = 0;
   radius = 0.3;
   height = 1.74;
@@ -97,9 +99,16 @@ export class Player {
     return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)).normalize();
   }
 
+  /** Face a direction (body yaw, +Z forward) at once. */
+  faceYaw(yaw: number): void {
+    this.facingYaw = yaw;
+    this.avatar.group.rotation.y = yaw;
+  }
+
   /** Sits down, and turns to the front. `yaw` is where the camera should look, if not ahead. */
   sit(seat: Seat, yaw = seat.rotY + Math.PI): void {
     this.before = { x: this.pos.x, z: this.pos.z };
+    this.facingYaw = seat.rotY;
     this.seat = seat;
     this.vel.set(0, 0, 0);
     this.hold = true;
@@ -146,6 +155,7 @@ export class Player {
     this.smoothEyeY = this.pos.y + eye;
     const g = this.avatar.group;
     g.position.copy(this.pos);
+    this.facingYaw = seat.rotY;
     g.rotation.y += angle(seat.rotY - g.rotation.y) * (1 - Math.exp(-dt * 12));
     const up = !!s?.up;
     this.avatar.arms = this.waving ? "wave" : this.arm;
@@ -201,12 +211,13 @@ export class Player {
     if (this.grounded) this.smoothEyeY += (targetEye - this.smoothEyeY) * Math.min(1, dt * 16);
     else this.smoothEyeY = targetEye;
 
-    // Avatar third-person rig
+    // Avatar third-person rig. The body keeps the facing it was left in; only
+    // actual walking turns it. Rotating the camera does not spin the person.
     this.avatar.group.position.set(this.pos.x, this.pos.y, this.pos.z);
     const pace = dt > 0 ? moved / dt : 0;
     const moving = pace > 0.16;
-    const yaw = moving ? Math.atan2(this.pos.x - beforeX, this.pos.z - beforeZ) : Math.atan2(fx, fz);
-    const turn = yaw - this.avatar.group.rotation.y;
+    if (moving) this.facingYaw = Math.atan2(this.pos.x - beforeX, this.pos.z - beforeZ);
+    const turn = this.facingYaw - this.avatar.group.rotation.y;
     this.avatar.group.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-dt * 14));
     // Standing with empty hands the whole body waves, otherwise only the arm.
     const waving = this.waving;
@@ -224,6 +235,7 @@ export class Player {
     this.smoothEyeY = at.y + 1.18;
     const g = this.avatar.group;
     g.position.set(at.x - Math.cos(at.yaw) * 0.36 - Math.sin(at.yaw) * 0.12, at.y - 0.2, at.z + Math.sin(at.yaw) * 0.36 - Math.cos(at.yaw) * 0.12);
+    this.facingYaw = at.yaw;
     g.rotation.y = at.yaw;
     this.avatar.arms = null;
     this.avatar.update("sit", performance.now() / 1000, dt, at.steer * 0.6, 0);
@@ -239,7 +251,11 @@ export class Player {
     this.vel.set(0, 0, 0);
     this.grounded = this.body.grounded = true;
     this.smoothEyeY = y + this.eye;
-    if (yaw !== undefined) this.yaw = yaw;
+    if (yaw !== undefined) {
+      this.yaw = yaw;
+      this.facingYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+      this.avatar.group.rotation.y = this.facingYaw;
+    }
     this.avatar.group.position.copy(this.pos);
   }
 }

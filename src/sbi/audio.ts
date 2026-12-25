@@ -1,6 +1,25 @@
-import { clipKey, type Voice } from "./voices";
+import type { Voice } from "./voices";
 
-const DEEP: readonly Voice[] = ["raj", "dev", "sunil", "guard", "man", "caller"];
+/** Male-coded characters; everyone else uses a female-profile voice. */
+const MALE: ReadonlySet<Voice> = new Set(["raj", "dev", "sunil", "guard", "man", "caller"]);
+/** Small rate/pitch differences so regulars sound different without sounding cartoonish. */
+const PROFILE: Record<Voice, { pitch: number; rate: number }> = {
+  riya: { pitch: 1.06, rate: 1.0 },
+  speaker: { pitch: 1.0, rate: 0.94 },
+  caller: { pitch: 0.9, rate: 0.98 },
+  guard: { pitch: 0.82, rate: 0.96 },
+  teller: { pitch: 1.04, rate: 1.0 },
+  woman: { pitch: 1.1, rate: 1.02 },
+  man: { pitch: 0.86, rate: 1.02 },
+  anita: { pitch: 1.02, rate: 1.0 },
+  meera: { pitch: 1.08, rate: 0.98 },
+  kiran: { pitch: 1.0, rate: 1.03 },
+  raj: { pitch: 0.84, rate: 1.0 },
+  dev: { pitch: 0.8, rate: 1.05 },
+  sunil: { pitch: 0.87, rate: 0.97 },
+};
+const FEMALE_HINT = /female|zira|jenny|aria|samantha|veena|heera|priya|priyamvada|swara|neerja|kavya|ananya|aashi|isha|madhumita|tara|lindsay|emma|allison|susan|ava|ana|elsa|ines|kate|serena/;
+const MALE_HINT = /male|david|guy|daniel|ravi|hemant|prabhat|madhur|arjun|manohar|aarav|deep|christopher|eric|brian|andrew|alex|fred|thomas|george|harry|liam|michael|rohit|omkar/;
 
 export class BranchAudio {
   private ctx: AudioContext | null = null;
@@ -250,79 +269,15 @@ export class BranchAudio {
     src.start(t);
   }
 
-  /** Seconds of every recorded line, by its short name. */
-  private clips: Record<string, number> = {};
-  private readonly heard = new Map<string, AudioBuffer>();
-  private talking: AudioBufferSourceNode | null = null;
-  private calling: AudioBufferSourceNode | null = null;
-  /** Counts up with every line, so one that arrives late is dropped. */
-  private turn = 0;
   private busyUntil = 0;
   /** Announcements over the loudspeakers can be switched off on their own. */
   announcements = true;
-
-  /** Which lines were recorded. Without this list the voice of the device is used. */
-  async loadVoices(): Promise<void> {
-    try {
-      const r = await fetch(new URL("./voice/list.json", document.baseURI).href);
-      if (r.ok) this.clips = await r.json();
-    } catch {
-      /* offline before the first visit: the device's own voice still works */
-    }
-  }
-
-  private async clip(key: string): Promise<AudioBuffer> {
-    const known = this.heard.get(key);
-    if (known) return known;
-    const r = await fetch(new URL(`./voice/${key}.mp3`, document.baseURI).href);
-    if (!r.ok) throw new Error(`voice ${r.status}`);
-    const buf = await this.ctx!.decodeAudioData(await r.arrayBuffer());
-    if (this.heard.size > 24) this.heard.delete(this.heard.keys().next().value!);
-    this.heard.set(key, buf);
-    return buf;
-  }
-
-  private play(buf: AudioBuffer, gain: number, hall: boolean): AudioBufferSourceNode {
-    const ctx = this.ctx!;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.value = gain;
-    if (hall) {
-      // Ceiling loudspeakers: no deep notes, and the hall answers a moment later.
-      const thin = ctx.createBiquadFilter();
-      thin.type = "highpass";
-      thin.frequency.value = 320;
-      const late = ctx.createDelay(0.4);
-      late.delayTime.value = 0.085;
-      const echo = ctx.createGain();
-      echo.gain.value = 0.22;
-      src.connect(thin);
-      thin.connect(g);
-      thin.connect(late);
-      late.connect(echo);
-      echo.connect(g);
-      echo.connect(late);
-    } else src.connect(g);
-    g.connect(this.master!);
-    src.start();
-    return src;
-  }
-
-  private static end(src: AudioBufferSourceNode | null): null {
-    try {
-      src?.stop();
-    } catch {
-      /* it has already ended */
-    }
-    return null;
-  }
+  /** True only while the visitor is on bank premises; loudspeakers stay silent outside. */
+  inBranch = true;
+  private trafficVoices: { src: AudioBufferSourceNode; gain: GainNode; filter: BiquadFilterNode; pan: StereoPannerNode | null }[] = [];
 
   stopSpeech(): void {
-    this.turn++;
     this.busyUntil = 0;
-    this.talking = BranchAudio.end(this.talking);
-    this.calling = BranchAudio.end(this.calling);
     try {
       window.speechSynthesis?.cancel();
     } catch {
@@ -330,76 +285,137 @@ export class BranchAudio {
     }
   }
 
+  /** Rough speaking time for a line the device voice will read. */
+  private estimate(text: string): number {
+    const words = text.trim().split(/\s+/).filter(Boolean).length;
+    return Math.min(30, Math.max(1.5, 1.2 + words * 0.42 + text.length * 0.012));
+  }
+
+  /**
+   * Passing traffic, streamed from two reusable noise voices. Volume follows distance,
+   * pitch/filter follow speed and closing rate (the Doppler rise and fall), and the
+   * stereo position follows which side the car passes on. Nothing is downloaded.
+   */
+  traffic(cars: readonly { dist: number; speed: number; closing: number; pan: number }[]): void {
+    if (!this.ctx || !this.master) return;
+    if (!this.trafficVoices.length) {
+      const len = this.ctx.sampleRate * 2;
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        last = (last + 0.35 * w) / 1.35;
+        d[i] = last * 2.4;
+      }
+      for (let i = 0; i < 2; i++) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = 420;
+        filter.Q.value = 0.7;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0;
+        const pan = typeof this.ctx.createStereoPanner === "function" ? this.ctx.createStereoPanner() : null;
+        src.connect(filter);
+        filter.connect(gain);
+        if (pan) {
+          gain.connect(pan);
+          pan.connect(this.master);
+        } else gain.connect(this.master);
+        src.start();
+        this.trafficVoices.push({ src, gain, filter, pan });
+      }
+    }
+    const now = this.ctx.currentTime;
+    this.trafficVoices.forEach((v, i) => {
+      const c = cars[i];
+      if (!c || !this.enabled) {
+        v.gain.gain.setTargetAtTime(0, now, 0.08);
+        return;
+      }
+      const near = Math.max(0, 1 - c.dist / 40);
+      const vol = 0.16 * near * near * Math.min(1.3, 0.35 + c.speed / 13);
+      v.gain.gain.setTargetAtTime(vol, now, 0.07);
+      v.filter.frequency.setTargetAtTime(300 + c.speed * 30 + Math.max(-8, Math.min(10, c.closing)) * 14, now, 0.08);
+      v.src.playbackRate.setTargetAtTime(Math.max(0.55, Math.min(1.35, 0.74 + c.speed * 0.018 + c.closing * 0.006)), now, 0.08);
+      v.pan?.pan.setTargetAtTime(Math.max(-0.85, Math.min(0.85, c.pan)), now, 0.08);
+    });
+  }
+
   /** Told about every spoken line, so it can be shown as a caption even with sound off. */
   onLine: ((text: string, seconds: number) => void) | null = null;
 
-  /** Says a line and returns how long it takes. Fixed lines were recorded; the device reads the others. */
+  /** Says a line and returns how long it takes. Every line is read dynamically, in the character's voice profile. */
   speak(text: string, lang = "en-IN", voice: Voice = "riya"): number {
-    const key = clipKey(voice, lang.slice(0, 2), text);
-    const secs = this.clips[key];
-    const dur = secs ? secs + 0.25 : Math.min(13, 2.6 + text.length * 0.048);
+    const dur = this.estimate(text);
     this.onLine?.(text, dur);
     if (!this.enabled) return dur;
     this.stopSpeech();
     this.busyUntil = performance.now() + dur * 1000;
-    if (!secs || !this.ctx) {
-      this.device(text, lang, voice);
-      return dur;
-    }
-    const turn = this.turn;
-    this.clip(key).then(
-      (buf) => {
-        if (turn === this.turn && this.enabled) this.talking = this.play(buf, 2, false);
-      },
-      () => {
-        if (turn === this.turn && this.enabled) this.device(text, lang, voice);
-      }
-    );
+    this.device(text, lang, voice);
     return dur;
   }
 
-  /** The voice that the phone or computer brings along. */
+  /** The voice that the phone or computer brings along, matched by language and gender. */
   private device(text: string, lang: string, voice: Voice): void {
     try {
       if (!("speechSynthesis" in window)) return;
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      const base = lang.slice(0, 2);
-      const all = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base) || (base === "mr" && v.lang.toLowerCase().startsWith("hi")));
-      // Newer voices sound far more natural, and they say so in their names.
-      const score = (v: SpeechSynthesisVoice): number =>
-        (/natural|neural|premium|enhanced|online/i.test(v.name) ? 4 : /google|siri/i.test(v.name) ? 2 : 0) + (v.lang.replace("_", "-").toLowerCase() === lang.toLowerCase() ? 3 : 0) + (v.lang.toLowerCase().startsWith(base) ? 2 : 0);
-      const best = all.sort((a, b) => score(b) - score(a))[0];
+      const base = lang.slice(0, 2).toLowerCase();
+      const male = MALE.has(voice);
+      const all = window.speechSynthesis.getVoices();
+      let pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(base));
+      if (!pool.length && base === "mr") pool = all.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("hi"));
+      if (!pool.length) pool = all;
+      const genderOf = (v: SpeechSynthesisVoice): number => {
+        const n = v.name.toLowerCase();
+        if (/female|women/.test(n)) return -1;
+        if (/\bmale\b|men/.test(n)) return 1;
+        if (FEMALE_HINT.test(n)) return -1;
+        if (MALE_HINT.test(n)) return 1;
+        return 0;
+      };
+      const score = (v: SpeechSynthesisVoice): number => {
+        const n = v.name.toLowerCase();
+        const vl = v.lang.replace("_", "-").toLowerCase();
+        const g = genderOf(v);
+        let sc = 0;
+        if (vl === lang.toLowerCase()) sc += 6;
+        else if (vl.startsWith(base)) sc += 3;
+        if (g === (male ? 1 : -1)) sc += 11;
+        else if (g === (male ? -1 : 1)) sc -= 12;
+        if (/natural|neural|premium|enhanced|online/.test(n)) sc += 4;
+        if (/google|siri|microsoft/.test(n)) sc += 1;
+        if (v.localService) sc += 1;
+        return sc;
+      };
+      const best = pool.slice().sort((a, b) => score(b) - score(a))[0];
       u.lang = best?.lang ?? lang;
       if (best) u.voice = best;
-      u.rate = 1;
-      u.pitch = DEEP.includes(voice) ? 0.85 : 1.03;
+      const p = PROFILE[voice] ?? { pitch: 1, rate: 1 };
+      const g = best ? genderOf(best) : 0;
+      const matched = g === (male ? 1 : -1);
+      u.pitch = matched ? Math.max(0.78, Math.min(1.16, p.pitch)) : male ? Math.min(p.pitch, 0.72) : Math.max(p.pitch, 1.14);
+      u.rate = p.rate;
       window.speechSynthesis.speak(u);
     } catch {
       /* speech unavailable: the lips and the caption still follow the time */
     }
   }
 
-  /** Over the loudspeakers. It never talks over someone who is speaking to the visitor. */
+  /** Over the loudspeakers. It never talks over someone who is speaking to the visitor, and it stays inside the bank. */
   announce(text: string): void {
-    if (!this.enabled || !this.announcements || performance.now() < this.busyUntil) return;
+    if (!this.enabled || !this.announcements || !this.inBranch || performance.now() < this.busyUntil) return;
     this.beep(660, 0.14, 0.1);
     setTimeout(() => this.beep(660, 0.14, 0.1), 240);
-    const key = clipKey("speaker", "en", text);
-    const secs = this.clips[key];
-    this.onLine?.(text, secs ?? 5);
-    if (!secs) {
-      setTimeout(() => this.device(text, "en-IN", "speaker"), 600);
-      return;
-    }
-    void this.clip(key).then(
-      (buf) =>
-        setTimeout(() => {
-          if (!this.enabled || !this.announcements || performance.now() < this.busyUntil) return;
-          this.calling = BranchAudio.end(this.calling);
-          this.calling = this.play(buf, 1.25, true);
-        }, 600),
-      () => undefined
-    );
+    this.onLine?.(text, this.estimate(text));
+    setTimeout(() => {
+      if (!this.enabled || !this.announcements || !this.inBranch || performance.now() < this.busyUntil) return;
+      this.device(text, "en-IN", "speaker");
+    }, 600);
   }
 }

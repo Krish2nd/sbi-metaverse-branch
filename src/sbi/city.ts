@@ -622,6 +622,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
     ["town", 0, "hatch", 0xb93a2c],
     ["town", 0, "suv", 0x4c5a66],
     ["town", 0, "van", 0xd8c9a0],
+    ["east", -95, "compact", 0xe8b13a],
+    ["west", -135, "sedan", 0x51606e],
+    ["town", 0, "compact", 0x5f8f5a],
+    ["town", 0, "wagon", 0xd8d3c3],
   ];
   const cityCars = drivers.map(([where, at, model, tint], i) => {
     const cg = makeCar(tint, model === "suv" || model === "van");
