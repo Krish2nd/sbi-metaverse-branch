@@ -202,7 +202,7 @@ export default function BranchMap({
             <button className="btn btn-sm !bg-panel" onClick={onStop}>{t("Stop", "रुकें", "थांबा")}</button>
           </div>
         ) : note ? (
-          <div className="mt-3 rounded-2xl bg-warn-soft px-4 py-3 text-[15px] leading-snug text-warn">
+          <div className="map-go-bar mt-3 rounded-2xl bg-warn-soft px-4 py-3 text-[15px] leading-snug text-warn">
             {note.text}
             {note.action && <button className="btn btn-sm btn-go mt-2.5 flex" onClick={note.action.run}>{note.action.label}</button>}
           </div>

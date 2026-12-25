@@ -27,6 +27,25 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R23) — People load in sequence, seated skipper, steering fixed, landscape steadied
+
+Opening the branch no longer decodes all eleven characters at once: Riya and
+your avatar load first, and the crowd follows when the browser is idle or the
+moment you tap Enter. On the water the skipper now sits at the helm (hands to
+the wheel, head turning with the steer) instead of standing frozen on deck,
+and the boat answers the stick the right way round — pushing right turns the
+bow right, as cars already did. Seated drivers sink a little in the low
+supercars (F40, SF90, Revuelto, Artura) so their heads stay under the roof
+instead of poking through the glass; the tall Urus and the open Elva are
+unchanged. In the city map the picked-place bar with its "Go there now"
+button now sticks to the bottom of the sheet, reachable even though the map
+captures drags to pan itself. Landscape is steadied: the canvas refits on
+orientation changes once settled, and the panel frustum is sized from the
+canvas rather than the window, which settle at different moments after a
+rotation — a mismatch that could leave a black picture. Cooling: Auto quality
+now steps down after ~3 s of grace instead of 6, and the recorded birdsong
+fetches the robin first with the blackbird waiting for an idle moment.
+
 ### 25 December 2026 (R22, cleanup) — Workspace and boot loads trimmed
 
 Baseline clean-up before further improvements. The first-visit service worker

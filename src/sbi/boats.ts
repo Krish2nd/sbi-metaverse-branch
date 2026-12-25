@@ -25,18 +25,20 @@ export interface BoatSpec {
   draft: number;
   /** Helm place, as shares of (beam, height from keel, length); aft is negative z. */
   helm: [number, number, number];
+  /** How far the seated skipper sinks below the helm point, onto the bench. */
+  seatDrop?: number;
   blurb: [string, string, string];
 }
 
 export const BOAT_SPECS: BoatSpec[] = [
   {
     name: "Cruiser Motor Yacht", file: "cruiser-motor-yacht.glb", length: 12.8, beam: 3, top: 13,
-    spin: Math.PI, squashY: 1, draft: 0.31, helm: [0, 0.95, -0.28],
+    spin: Math.PI, squashY: 1, draft: 0.31, helm: [0, 0.95, -0.28], seatDrop: 0.3,
     blurb: ["A proper cruiser with a textured hull and cabin. Anchor's up — the bay is yours.", "एक असली क्रूजर जिसकी पतवार और केबिन की बनावट है। लंगर उठा — खाड़ी आपकी है।", "खरा क्रूझर ज्याच्या हल आणि केबिनची पोत आहे. नांगर वर — खाडी तुमची आहे."],
   },
   {
     name: "Catamaran Sailboat", file: "catamaran-sailboat.glb", length: 13, beam: 6.2, top: 11,
-    spin: 0, squashY: 1, draft: 0.3, helm: [0, 0.36, -0.3],
+    spin: 0, squashY: 1, draft: 0.3, helm: [0, 0.36, -0.3], seatDrop: 0.3,
     blurb: ["Twin hulls and a tall rig: quiet, wide and fast.", "जुड़वां पतवार और ऊँचा मस्तूल: शांत, चौड़ी और तेज़।", "जुळी पतवारे आणि उंच मस्तूल: शांत, रुंद आणि वेगवान."],
   },
 ];
@@ -171,7 +173,10 @@ export class Sail {
     else if (push < 0) this.speed = Math.max(-3, this.speed + push * 2.2 * dt);
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (0.25 + Math.abs(this.speed) * 0.12) * dt);
     const bite = 0.22 + 0.8 * Math.min(1, Math.abs(this.speed) / top);
-    this.yaw += steer * bite * dt * (this.speed < 0 ? -1 : 1) * 0.62;
+    // Right input must swing the bow screen-right. The camera looks along the
+    // bow (+z), so screen-right is -x and a right turn decreases yaw — hence
+    // the subtraction (cars compensate the same way in Drive).
+    this.yaw -= steer * bite * dt * (this.speed < 0 ? -1 : 1) * 0.62;
     this.yaw = Math.atan2(Math.sin(this.yaw), Math.cos(this.yaw));
     let nx = b.x + Math.sin(this.yaw) * this.speed * dt;
     let nz = b.z + Math.cos(this.yaw) * this.speed * dt;

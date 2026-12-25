@@ -1,4 +1,5 @@
 import type { Voice } from "./voices";
+import { whenIdle } from "./lean";
 
 /** Male-coded characters; everyone else uses a female-profile voice. */
 const MALE: ReadonlySet<Voice> = new Set(["raj", "dev", "sunil", "guard", "man", "caller"]);
@@ -525,15 +526,24 @@ export class BranchAudio {
     if (!this.ctx) return;
     const ctx = this.ctx;
     this.birdBuffers = [];
-    const files = ["robin.ogg", "blackbird.ogg"];
-    void Promise.allSettled(
-      files.map(async (f) => {
+    const one = async (f: string): Promise<AudioBuffer | null> => {
+      try {
         const res = await fetch(new URL(`./audio/${f}`, document.baseURI).href);
-        if (!res.ok) throw new Error(f);
-        return ctx.decodeAudioData(await res.arrayBuffer());
-      })
-    ).then((results) => {
-      this.birdBuffers = results.filter((r): r is PromiseFulfilledResult<AudioBuffer> => r.status === "fulfilled").map((r) => r.value);
+        if (!res.ok) return null;
+        return await ctx.decodeAudioData(await res.arrayBuffer());
+      } catch {
+        return null;
+      }
+    };
+    // The robin first; the blackbird (the larger file) waits for an idle moment,
+    // so the first distant song never stalls on two downloads at once.
+    void one("robin.ogg").then((buf) => {
+      if (buf && this.birdBuffers) this.birdBuffers.push(buf);
+      void whenIdle(4000)
+        .then(() => one("blackbird.ogg"))
+        .then((bb) => {
+          if (bb && this.birdBuffers) this.birdBuffers.push(bb);
+        });
     });
   }
 

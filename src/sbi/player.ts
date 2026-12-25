@@ -227,14 +227,16 @@ export class Player {
   }
 
   /** In a car, which decides where they are. The driver sits on the right. */
-  ride(dt: number, at: { x: number; y: number; z: number; yaw: number; steer: number }): void {
+  ride(dt: number, at: { x: number; y: number; z: number; yaw: number; steer: number; seatDrop?: number }): void {
     this.seat = this.slide = null;
     this.pos.set(at.x, at.y, at.z);
     this.vel.set(0, 0, 0);
     this.grounded = this.body.grounded = true;
-    this.smoothEyeY = at.y + 1.18;
+    // Low supercars: sink the seated driver (and view) so the head stays inside.
+    const drop = at.seatDrop ?? 0;
+    this.smoothEyeY = at.y + 1.18 - drop * 0.7;
     const g = this.avatar.group;
-    g.position.set(at.x - Math.cos(at.yaw) * 0.36 - Math.sin(at.yaw) * 0.12, at.y - 0.2, at.z + Math.sin(at.yaw) * 0.36 - Math.cos(at.yaw) * 0.12);
+    g.position.set(at.x - Math.cos(at.yaw) * 0.36 - Math.sin(at.yaw) * 0.12, at.y - 0.2 - drop, at.z + Math.sin(at.yaw) * 0.36 - Math.cos(at.yaw) * 0.12);
     this.facingYaw = at.yaw;
     g.rotation.y = at.yaw;
     this.avatar.arms = null;

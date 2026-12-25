@@ -465,6 +465,26 @@ export default function App() {
     });
   };
 
+  /**
+   * Booting loads only Riya and the visitor. The rest of the crowd follows when
+   * the browser is idle (or at once on Enter, see enter()), so the opening
+   * minute decodes two characters instead of eleven.
+   */
+  const loadLeadPeople = () => {
+    const library = G.current?.people;
+    if (!library) return;
+    setPeopleStatus("loading");
+    void library.loadLead().then((missing) => {
+      if (G.current?.people !== library) return;
+      setPeopleStatus(missing ? "partial" : "ready");
+      void whenIdle(2000)
+        .then(() => library.load())
+        .then((rest) => {
+          if (rest && G.current?.people === library) setPeopleStatus("partial");
+        });
+    });
+  };
+
   useEffect(() => {
     const mount = mountRef.current;
     const labelsEl = labelsRef.current;
@@ -1474,6 +1494,13 @@ export default function App() {
         onResize();
         window.setTimeout(onResize, 150);
       };
+      const onOrient = () => {
+        // Rotating resizes in steps on some phones (and some report 0 briefly);
+        // refit now and again once the new orientation has settled.
+        onResize();
+        window.setTimeout(onResize, 150);
+        window.setTimeout(onResize, 450);
+      };
       const onContextLost = (e: Event) => {
         e.preventDefault();
         contextGone = true;
@@ -1671,6 +1698,8 @@ export default function App() {
       window.addEventListener("resize", onResize);
       window.visualViewport?.addEventListener("resize", onResize);
       document.addEventListener("fullscreenchange", onFsChange);
+      window.addEventListener("orientationchange", onOrient);
+      screen.orientation?.addEventListener("change", onOrient);
 
 
       // -------- Main loop --------
@@ -1900,12 +1929,17 @@ export default function App() {
         if (sail.boat) {
           // Under way: the helm moves with the boat and the boat answers the stick.
           const hands = allowMove && !dockedRef.current;
-          sail.update(dt, hands ? inputState.f - inputState.b : 0, hands ? inputState.r - inputState.l : 0, t);
+          const steerNow = hands ? inputState.r - inputState.l : 0;
+          sail.update(dt, hands ? inputState.f - inputState.b : 0, steerNow, t);
           player.pos.copy(sail.helm(helmTmp));
           player.yaw += Math.atan2(Math.sin(sail.yaw - lastSailYaw), Math.cos(sail.yaw - lastSailYaw));
           lastSailYaw = sail.yaw;
-          player.avatar.group.position.copy(player.pos);
+          // Seated at the helm. player.update does not run while sailing, so the
+          // sit pose is set here; the avatar settles by the spec's seatDrop.
+          player.avatar.group.position.set(player.pos.x, player.pos.y - (sail.boat.spec.seatDrop ?? 0), player.pos.z);
           player.avatar.group.rotation.y = Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
+          player.avatar.arms = null;
+          player.avatar.update("sit", performance.now() / 1000, dt, steerNow * 0.6, 0);
           audio.engine(sail.speed, hands ? Math.max(0, inputState.f) : 0);
           seaTimer += dt;
           if (seaTimer > 0.8) {
@@ -2327,7 +2361,7 @@ export default function App() {
       quality.onSlow = (tier) => showToast(`Graphics adjusted to ${tier} automatically for smoothness.`);
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
-      loadPeople();
+      loadLeadPeople();
       // Distant-tree photographs are horizon dressing: fetch them once idle, not
       // in the same breath as the people and street models everyone sees first.
       const far = whenIdle(3000)
@@ -2370,6 +2404,8 @@ export default function App() {
         window.removeEventListener("resize", onResize);
         window.visualViewport?.removeEventListener("resize", onResize);
         document.removeEventListener("fullscreenchange", onFsChange);
+        window.removeEventListener("orientationchange", onOrient);
+        screen.orientation?.removeEventListener("change", onOrient);
         controls.dispose();
         audio.stopSpeech();
         guide.dispose();
@@ -2463,6 +2499,8 @@ export default function App() {
     if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
+    // Entering starts the crowd loading at once (it otherwise waits for idle).
+    void g.people.load();
     g.audio.ensure();
     if (!g.audio.enabled) {
       g.audio.toggle();
@@ -2843,15 +2881,25 @@ export default function App() {
     if (!cam) return;
     if ((!desk && !extra) || immersive) return cam.clearViewOffset();
     const fit = () => {
-      const w = window.innerWidth;
-      const h = window.innerHeight;
+      // Size the frustum from the canvas itself: after a rotation the window
+      // and the canvas settle at different moments, and a frustum larger than
+      // the canvas renders an empty (black) picture.
+      const el = G.current?.renderer.domElement;
+      const w = el?.clientWidth || window.innerWidth;
+      const h = el?.clientHeight || window.innerHeight;
+      if (w < 2 || h < 2) return;
       if (!compact) cam.setViewOffset(w, h, 221, 0, w, h);
       else if (landscape) cam.setViewOffset(w, h, Math.min(440, w * 0.58) / 2, 0, w, h);
       else cam.setViewOffset(w, h, 0, h * (extra === "me" ? 0.22 : 0.36), w, h);
     };
     fit();
+    const later = () => window.setTimeout(fit, 200);
     window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+    window.addEventListener("orientationchange", later);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("orientationchange", later);
+    };
   }, [desk, extra, compact, landscape, immersive]);
 
   // Keep the newest message in view.

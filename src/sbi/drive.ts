@@ -21,6 +21,8 @@ export interface Vehicle {
   top?: number;
   /** Acceleration strength (the branch default when absent). */
   accel?: number;
+  /** Metres to sink the seated driver so their head stays under a low roof. */
+  seatDrop?: number;
   body: Collider;
   /** Comes with the branch, so it has wheels that turn and glass. */
   own: boolean;
@@ -49,6 +51,11 @@ export type Fault = "red" | "side" | null;
 /** One car with its driver: speed, steering, and what stops it. */
 export class Drive {
   car: Vehicle | null = null;
+
+  /** How far the seated driver sinks for this car's roof height. */
+  get seatDrop(): number {
+    return this.car?.seatDrop ?? 0;
+  }
   x = 0;
   y = 0;
   z = 0;

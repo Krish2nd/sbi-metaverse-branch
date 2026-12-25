@@ -370,9 +370,24 @@ export class AvatarLibrary {
   }
 
   load(): Promise<number> {
-    if (!this.inFlight) this.inFlight = this.loadMissing().finally(() => { this.inFlight = undefined; });
+    return this.kick(false);
+  }
+
+  /**
+   * Loads only the guide and the visitor — the two people the opening minute
+   * cannot start without. The crowd (staff, customers, security: nine more
+   * models) follows on `load()` once the browser is idle or the visitor enters,
+   * so starting the app no longer decodes eleven characters at once.
+   */
+  loadLead(): Promise<number> {
+    return this.kick(true);
+  }
+
+  private kick(leadOnly: boolean): Promise<number> {
+    const wanted = (a: Avatar) => !a.ready && (!leadOnly || a.opts.role === "guide" || a.opts.role === "player");
+    if (!this.inFlight) this.inFlight = this.loadMissing(leadOnly).finally(() => { this.inFlight = undefined; });
     // Someone who arrives while others load gets a turn of their own afterwards.
-    else if (this.actors.some((a) => !a.ready && !this.batch.has(a))) return this.inFlight.then(() => this.load());
+    else if (this.actors.some((a) => wanted(a) && !this.batch.has(a))) return this.inFlight.then(() => this.kick(leadOnly));
     return this.inFlight;
   }
 
@@ -389,11 +404,11 @@ export class AvatarLibrary {
     return pending;
   }
 
-  private async loadMissing(): Promise<number> {
-    this.batch = new Set(this.actors);
+  private async loadMissing(leadOnly = false): Promise<number> {
+    const wanted = this.actors.filter((a) => !a.ready && (!leadOnly || a.opts.role === "guide" || a.opts.role === "player"));
+    this.batch = new Set(wanted);
     const byFile = new Map<string, Avatar[]>();
-    for (const actor of this.actors) {
-      if (actor.ready) continue;
+    for (const actor of wanted) {
       const actors = byFile.get(actor.file) ?? [];
       actors.push(actor);
       byFile.set(actor.file, actors);
@@ -440,7 +455,7 @@ export class AvatarLibrary {
         }
       }
     }));
-    return this.actors.filter(actor => !actor.ready).length;
+    return wanted.filter(actor => !actor.ready).length;
   }
 
   dispose(): void {

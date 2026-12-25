@@ -87,7 +87,7 @@ export class QualityManager {
     // while it is slow); a device with headroom steps up, never past Medium on lean
     // devices. The first seconds are grace: loading always stutters.
     this.autoTimer += dt;
-    if (this.autoTimer < 2.5 || this.sinceApply < 6) return;
+    if (this.autoTimer < 2.5 || this.sinceApply < 3) return;
     this.autoTimer = 0;
     const maxIdx = LEAN ? ORDER.indexOf("medium") : ORDER.indexOf("high");
     const idx = ORDER.indexOf(this.tier);

@@ -318,6 +318,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
     const car: Vehicle = {
       name: spec.name, root: cg, half: spec.length / 2, side: spec.width / 2, turn: 0, lift: 0,
       paint: spec.paint, top: spec.top, accel: spec.accel, own: true, luxury: true, blurb: spec.blurb,
+      // A seated head needs ~1.36 m; coupés with less roof than that would wear
+      // the driver's head through the glass, so they sink by the difference.
+      seatDrop: spec.roadster ? 0 : THREE.MathUtils.clamp(1.36 - (spec.hoodH + spec.roofRise), 0, 0.24),
       body: { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, label: "luxury car" },
     };
     boxOf(car, x, GY, z, rotY);

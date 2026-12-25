@@ -153,7 +153,7 @@ export default function CityMap({ plan, live, onPin, onGo }: { plan: CityPlan; l
       </div>
       <div aria-live="polite">
         {picked ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-soft py-1.5 pl-4 pr-1.5 text-link">
+          <div className="map-go-bar mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-soft py-1.5 pl-4 pr-1.5 text-link">
             <span className="min-w-0 flex-1 text-[15px] font-medium">{picked}</span>
             <button className="btn btn-sm btn-go" onClick={onGo}>{t("Go there now", "अभी वहाँ जाएँ", "आत्ता तिथे जा")}</button>
             <button className="btn btn-sm !bg-panel" onClick={() => { onPin(null); setPicked(null); }}>{t("Clear", "हटाएँ", "काढा")}</button>

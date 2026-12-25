@@ -1328,6 +1328,15 @@ button.desk-choice:hover {
   touch-action: none;
   cursor: grab;
 }
+/* The picked-place bar (with its Go button) sticks to the bottom of the sheet
+   while scrolling, so it stays reachable even underneath a map that captures
+   drags to pan itself. */
+.map-go-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  box-shadow: var(--shadow);
+}
 .city-land {
   fill: color-mix(in srgb, #7f9a6a 24%, var(--panel));
 }
