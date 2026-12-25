@@ -43,7 +43,7 @@ memory and lose the picture.
   Ferrari F40 (CC BY 4.0, credited in the app). They load after the branch is already open,
   painted as their makers finished them; the touchscreen panel still repaints them.
 - **Boats you can sail:** a wooden jetty on the west beach (walk out along it) with a sport
-  fishing yacht and a catamaran sailboat moored either side. Step aboard, sail the bay under
+  cruiser motor yacht and a catamaran sailboat moored either side. Step aboard, sail the bay under
   the sea bridge and out to sea marks — the Bridge Tower, the Mid-Bay buoy, Sunset Point, the
   Far Horizon — each paying rupees into your purse (shown while aboard), with a fair-wind bonus
   every 750 metres. Press E to step ashore back at the jetty.
