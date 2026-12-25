@@ -1,5 +1,5 @@
 import type { IconName } from "../sbi/icons";
-import type { Desk } from "./riya";
+import type { Desk } from "./eva";
 import type { Line } from "./lang";
 
 /** The people who work here. Each answers questions about their own work. */

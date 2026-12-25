@@ -5,7 +5,7 @@ import { whenIdle } from "./lean";
 const MALE: ReadonlySet<Voice> = new Set(["raj", "dev", "sunil", "guard", "man", "caller"]);
 /** Small rate/pitch differences so regulars sound different without sounding cartoonish. */
 const PROFILE: Record<Voice, { pitch: number; rate: number }> = {
-  riya: { pitch: 1.06, rate: 1.0 },
+  eva: { pitch: 1.06, rate: 1.0 },
   speaker: { pitch: 1.0, rate: 0.94 },
   caller: { pitch: 0.9, rate: 0.98 },
   guard: { pitch: 0.82, rate: 0.96 },
@@ -684,7 +684,7 @@ export class BranchAudio {
   onLine: ((text: string, seconds: number) => void) | null = null;
 
   /** Says a line and returns how long it takes. Every line is read dynamically, in the character's voice profile. */
-  speak(text: string, lang = "en-IN", voice: Voice = "riya"): number {
+  speak(text: string, lang = "en-IN", voice: Voice = "eva"): number {
     const dur = this.estimate(text);
     this.onLine?.(text, dur);
     if (!this.enabled) return dur;
@@ -786,7 +786,7 @@ export class BranchAudio {
     const best = pool.slice().sort((a, b) => score(b) - score(a))[0];
     u.lang = best?.lang ?? lang;
     if (best) u.voice = best;
-    const pr = PROFILE[voice] ?? { pitch: 1, rate: 1 };
+    const pr = (PROFILE[voice] ?? PROFILE.eva) ?? { pitch: 1, rate: 1 };
     const g = best ? genderOf(best) : 0;
     const matched = g === (male ? 1 : -1);
     u.pitch = matched ? Math.max(0.78, Math.min(1.16, pr.pitch)) : male ? Math.min(pr.pitch, 0.72) : Math.max(pr.pitch, 1.14);

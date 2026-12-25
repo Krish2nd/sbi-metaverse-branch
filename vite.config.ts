@@ -57,7 +57,7 @@ function modelWorker(): Plugin {
     apply: "build",
     async generateBundle() {
       const out = await build({
-        entryPoints: [path.join(__dirname, "src/ai/riya-worker.ts")],
+        entryPoints: [path.join(__dirname, "src/ai/eva-worker.ts")],
         bundle: true,
         minify: true,
         format: "esm",
@@ -67,7 +67,7 @@ function modelWorker(): Plugin {
         external: ["url", "module", "path", "fs", "ws", "perf_hooks", "crypto"],
         legalComments: "none",
       });
-      this.emitFile({ type: "asset", fileName: "ai/riya-worker.js", source: out.outputFiles[0].contents });
+      this.emitFile({ type: "asset", fileName: "ai/eva-worker.js", source: out.outputFiles[0].contents });
     },
   };
 }

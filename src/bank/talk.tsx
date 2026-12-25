@@ -3,7 +3,7 @@ import Icon from "../components/Icon";
 import { post, practice, rupees } from "./account";
 import { DESKS } from "./index";
 import { detectLang, langStore, say, useLang, useSaved, type Line } from "./lang";
-import type { Desk } from "./riya";
+import type { Desk } from "./eva";
 import { slipCounter, slipStore } from "./slip";
 import { answerOf, STAFF, whoKnows, type Job } from "./staff";
 import { DeskSheet } from "./ui";
@@ -31,7 +31,7 @@ export default function TalkPanel({
   job: Job;
   /** Says a line with this person's voice and hands. */
   speak: (text: string) => void;
-  /** Riya's answer, for questions that are nobody's special work. */
+  /** Eva's answer, for questions that are nobody's special work. */
   ask: (question: string) => { text: string; hotspotId?: string; desk?: Desk };
   onWalk: (hotspotId: string) => void;
   onDesk: (d: Desk) => void;

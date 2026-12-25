@@ -341,10 +341,10 @@ export const fixTypos = (q: string): string =>
   });
 
 /**
- * Riya's answer when she has one of her own, in the language of the question.
+ * Eva's answer when she has one of her own, in the language of the question.
  * Returns null for English questions that the branch guide answers better.
  */
-export function riya(question: string, preferred: Lang): Reply | null {
+export function eva(question: string, preferred: Lang): Reply | null {
   const lang = detectLang(question, preferred);
   const q = fixTypos(question);
   const sum = workOutEmi(q, lang);

@@ -1,5 +1,5 @@
 import { checkAnswer, hideNumbers } from "../src/ai/facts";
-import { riya } from "../src/bank/riya";
+import { eva } from "../src/bank/eva";
 import { Allowance, cleanText, inviteLink, newCode, readCode, readHello, readPose, wireHello } from "../src/together/protocol";
 
 const ok = (c: unknown, m: string) => {
@@ -37,7 +37,7 @@ export function run(): void {
   ok(checkAnswer("<think>hmm</think>**Take a token** first.") === "Take a token first.", "tidies formatting");
 
   // These always get the prepared answer
-  for (const q of ["someone called asking for my OTP", "I lost my card", "EMI for 20 lakh for 15 years", "मेरा कार्ड खो गया", "माझे कार्ड हरवले"]) ok(riya(q, "en")?.fixed, `fixed: ${q}`);
+  for (const q of ["someone called asking for my OTP", "I lost my card", "EMI for 20 lakh for 15 years", "मेरा कार्ड खो गया", "माझे कार्ड हरवले"]) ok(eva(q, "en")?.fixed, `fixed: ${q}`);
 
   const code = newCode();
   ok(readCode(code) === code && readCode(inviteLink(code, "https://a.b/c/#x")) === code, "code round trip");

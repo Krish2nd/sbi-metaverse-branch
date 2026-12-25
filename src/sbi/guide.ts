@@ -6,7 +6,7 @@ import type { Avatar, AvatarLibrary, AnimState } from "./avatar";
 import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
 import { FLOOR_HEIGHTS } from "./elevators";
 import type { BranchAudio } from "./audio";
-import { indoors, OUTING, postFor, type Post, type Waiting } from "./manners";
+import { DESK, indoors, OUTING, postFor, type Post, type Waiting } from "./manners";
 
 interface WalkTask {
   kind: "walk";
@@ -39,7 +39,7 @@ function makeTagSprite(): THREE.Sprite {
     ctx.font = `600 52px ${FACE}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("Riya, guide", 256, 74);
+    ctx.fillText("Eva, guide", 256, 74);
   };
   draw();
   const tex = new THREE.CanvasTexture(c);
@@ -58,11 +58,20 @@ const PATIENCE = 12;
 
 export class Guide {
   avatar: Avatar;
-  pos = new THREE.Vector3(1.8, 0, 9.0);
+  /** She begins (and by default stays) seated at her own desk by the entrance. */
+  pos = DESK.chair.clone();
   vel = new THREE.Vector3();
   body: PhysicsBody;
   yaw = 0; // avatar faces local +Z -> forward = (sin(yaw), cos(yaw))
-  mode: "idle" | "follow" | "tour" | "escort" = "idle";
+  mode: "idle" | "follow" | "tour" | "escort" | "desk" = "desk";
+  /** Seated at her desk right now (the sit pose, facing the entrance). */
+  seated = true;
+  /** Gliding the last step into her chair after walking home to the desk. */
+  private seating = false;
+  /** Greet the visitor in words when she first reaches them after being called from her desk. */
+  private pendingGreet = false;
+  /** Just wave when she reaches them (she was waved at from her desk). */
+  private pendingWave = false;
   tourIdx = -1;
   dwell = 0;
   dwellNeed = 0;
@@ -101,6 +110,8 @@ export class Guide {
     this.avatar.group.add(this.tag);
     scene.add(this.avatar.group);
     this.body = { pos: this.pos, vel: this.vel, radius: 0.28, height: 1.72, grounded: true };
+    // Seated at her desk, facing the entrance doors.
+    this.targetYaw = Math.atan2(DESK.look.x - DESK.chair.x, DESK.look.z - DESK.chair.z);
   }
 
   attach(world: World, audio: BranchAudio, onSayText: (text: string) => void): void {
@@ -131,15 +142,57 @@ export class Guide {
     this.tag.material.dispose();
   }
 
-  greet(): void {
+  /**
+   * Called by the visitor (a chat question, the company switch, a wave at her desk):
+   * she rises and walks to them, greeting them when she arrives. While she is
+   * already with the visitor this only confirms she should walk along.
+   */
+  summon(): void {
+    if (this.mode !== "desk") {
+      this.walksAlong = true;
+      return;
+    }
+    this.standUp();
     this.mode = "follow";
-    this.greetWaveTimer = 3.5;
-    this.say(
-      "Namaste! I am Riya, your guide. I will walk with you and answer your questions. Start the tour to see both floors, or simply ask me anything."
-    );
+    this.walksAlong = true;
+    this.tasks = [];
+    this.followPath = [];
+    this.followRepath = 0;
+    this.outing = null;
+    this.pendingGreet = true;
+    this.pendingWave = false;
+  }
+
+  /** Gets up from the desk chair to the clear standing spot behind it. */
+  private standUp(): void {
+    if (!this.seated && !this.seating) return;
+    this.seated = false;
+    this.seating = false;
+    this.pos.copy(DESK.approach);
+    this.vel.set(0, 0, 0);
+  }
+
+  /** Walks back to her own desk by the entrance and sits down there. */
+  goToDesk(): void {
+    this.walksAlong = false;
+    this.pendingGreet = false;
+    this.pendingWave = false;
+    if (this.mode === "desk" && this.seated) return;
+    this.mode = "desk";
+    this.seated = false;
+    this.seating = false;
+    this.tasks = this.legsToTasks(this.world.nav.planRoute(this.pos, DESK.approach, 0));
+    this.tasks.push({ kind: "walk", pts: [DESK.approach.clone()] });
+    this.followPath = [];
+    this.onRouteDone = () => {
+      this.seating = true;
+    };
   }
 
   startTour(from = 0): void {
+    this.standUp();
+    this.pendingGreet = false;
+    this.pendingWave = false;
     this.mode = "tour";
     this.walksAlong = true;
     this.tourIdx = Math.min(from, this.world.tourStops.length - 1);
@@ -148,12 +201,14 @@ export class Guide {
     this.beginStop(this.tourIdx);
   }
 
-  stopTour(toFollow = true): void {
-    this.mode = toFollow ? "follow" : "idle";
+  /** Stops the tour. By default she walks back to her desk; `false` keeps her at the visitor's side. */
+  stopTour(toDesk = true): void {
     this.tourIdx = -1;
     this.tasks = [];
     this.followPath = [];
     this.onRouteDone = null;
+    if (toDesk) this.goToDesk();
+    else this.mode = "follow";
   }
 
   nextStop(): void {
@@ -167,9 +222,10 @@ export class Guide {
   }
 
   private finishTour(): void {
-    this.mode = "follow";
     this.tourIdx = -1;
     this.tasks = [];
+    this.say("That completes the tour. I will be at my desk by the entrance if you need anything else.");
+    this.goToDesk();
   }
 
   get currentTourTitle(): string {
@@ -200,6 +256,9 @@ export class Guide {
   }
 
   escortTo(targetStand: THREE.Vector3, lookAt: THREE.Vector3 | null): void {
+    this.standUp();
+    this.pendingGreet = false;
+    this.pendingWave = false;
     this.mode = "escort";
     this.walksAlong = true;
     this.escortGoal.copy(targetStand);
@@ -220,15 +279,25 @@ export class Guide {
     };
   }
 
-  /** Waves back at the visitor. */
+  /** Waves back at the visitor. From her desk, being waved at calls her to them (quietly). */
   wave(): void {
+    if (this.mode === "desk") {
+      this.summon();
+      this.pendingGreet = false;
+      this.pendingWave = true;
+      return;
+    }
     this.greetWaveTimer = 2.4;
     this.avatar.planGesture("wave");
   }
 
   /** Stands near the visitor at once, or at the place where she would wait for them. */
   joinAt(playerPos: THREE.Vector3): void {
+    this.standUp();
+    this.pendingGreet = false;
+    this.pendingWave = false;
     this.mode = "follow";
+    this.walksAlong = true;
     this.tasks = [];
     this.followPath = [];
     const post = postFor(playerPos, { met: this.met, asked: !this.walksAlong });
@@ -413,6 +482,22 @@ export class Guide {
     if (this.greetWaveTimer > 0) this.greetWaveTimer -= dt;
     if (this.pointTimer > 0) this.pointTimer -= dt;
 
+    // Called from her desk: greet (or just wave) on first reaching the visitor, never on the way.
+    if (this.pendingGreet || this.pendingWave) {
+      const near = Math.hypot(playerPos.x - this.pos.x, playerPos.z - this.pos.z) < 5 && Math.abs(playerPos.y - this.pos.y) < 2.2;
+      if (near) {
+        const greet = this.pendingGreet;
+        this.pendingGreet = false;
+        this.pendingWave = false;
+        this.greetWaveTimer = greet ? 3.5 : 2.4;
+        this.avatar.planGesture("wave");
+        if (greet)
+          this.say(
+            "Namaste! I am Eva, your guide. I will walk with you and answer your questions. Start the tour to see both floors, or simply ask me anything."
+          );
+      }
+    }
+
     const post = this.currentPost(playerPos, dt);
     const why = this.mode === "follow" && this.tasks.length === 0 ? (post?.why ?? null) : null;
     if (why !== this.waiting && (this.mode !== "follow" || this.tasks.length === 0)) {
@@ -428,7 +513,25 @@ export class Guide {
       this.vel.set(0, 0, 0);
     }
 
-    if (this.tasks.length > 0 && this.leadPause(dt, playerPos)) {
+    if (this.seating) {
+      // Settling into her desk chair: pathing stops short of the (solid) chair, so the last step is a short glide in.
+      const dx = DESK.chair.x - this.pos.x;
+      const dz = DESK.chair.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.08) {
+        this.pos.set(DESK.chair.x, DESK.chair.y, DESK.chair.z);
+        this.seating = false;
+        this.seated = true;
+        this.vel.set(0, 0, 0);
+        this.faceTowards(DESK.look);
+      } else {
+        const sp = 1.1;
+        this.pos.x += (dx / d) * sp * dt;
+        this.pos.z += (dz / d) * sp * dt;
+        this.targetYaw = Math.atan2(dx, dz);
+      }
+      resolveVertical(this.world.spatial, this.body, dt, this.world.baseGround, { stepHeight: 0.25, snapDown: 0.4 });
+    } else if (this.tasks.length > 0 && this.leadPause(dt, playerPos)) {
       // Showing the way: she stops until the visitor has caught up.
       this.vel.set(0, 0, 0);
       this.faceTowards(playerPos);
@@ -577,6 +680,7 @@ export class Guide {
       state = "talk";
     }
     else if (speaking) state = "talk";
+    if (this.seated) state = "sit";
 
     this.avatar.group.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.avatar.group.rotation.y = this.yaw;
@@ -588,13 +692,14 @@ export class Guide {
       for (const mesh of this.avatar.meshes) mesh.castShadow = castShadows;
     }
     this.tag.visible = this.avatar.ready;
+    this.tag.position.y = this.seated ? 1.5 : 1.91;
     this.avatar.update(state, t, dt, lookYaw, speed);
   }
 
   private followRepath = 2;
 
-  /** False while the visitor has asked to walk alone. */
-  walksAlong = true;
+  /** False while she is at her desk, not yet called to the visitor. */
+  walksAlong = false;
   /** Set once the visitor has been inside; before that she waits at the front. */
   met = false;
   /** She starts to wait somewhere, or is back at the visitor's side (null). */
@@ -607,13 +712,15 @@ export class Guide {
   private outing: { at: THREE.Vector3; left: number } | null = null;
   private escortPause = 0;
 
-  /** The visitor wants company again, or would rather be alone. */
+  /** Called to the visitor, or sent back to her desk. */
   setCompany(on: boolean): void {
-    this.walksAlong = on;
-    if (this.mode === "tour" && !on) this.stopTour(true);
-    this.tasks = [];
-    this.followPath = [];
-    this.followRepath = 0;
+    if (on) {
+      this.summon();
+      return;
+    }
+    this.walksAlong = false;
+    if (this.mode === "tour") this.stopTour();
+    else this.goToDesk();
   }
 
   private currentPost(playerPos: THREE.Vector3, dt: number): Post | null {
@@ -660,6 +767,8 @@ export class Guide {
 
   // ---------------- Conversational banking intelligence (simulated, no sensitive data collected) ----------------
   answer(q: string, playerPos?: THREE.Vector3): { text: string; hotspotId?: string } {
+    // Asked from afar (chat, help screen): she comes to the visitor as she answers.
+    if (this.mode === "desk") this.summon();
     const s = q.toLowerCase().trim();
     const has = (...words: string[]) => words.some((w) => s.includes(w));
 
@@ -805,10 +914,10 @@ export class Guide {
       hotspotId = "parking";
       topic = "Parking";
     } else if (has("hello", "hi", "hey", "namaste", "good morning", "good evening")) {
-      text = "Namaste! I am Riya. Shall I show you both floors, or are you looking for something, such as the cash machine, a loan or a new account?";
+      text = "Namaste! I am Eva. Shall I show you both floors, or are you looking for something, such as the cash machine, a loan or a new account?";
       topic = "Welcome";
     } else if (has("who are you", "your name")) {
-      text = "I am Riya, the guide of this branch. I am a computer voice, not a person. I can walk with you, answer questions and take you to any place here.";
+      text = "I am Eva, the guide of this branch. I am a computer voice, not a person. I can walk with you, answer questions and take you to any place here.";
       topic = "Guide";
     } else if (qlen <= 5 && this.lastTopic) {
       const h = this.hotspotForTopic(this.lastTopic);

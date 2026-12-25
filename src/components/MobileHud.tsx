@@ -91,7 +91,7 @@ interface MenuProps {
   onSky: (t: SkyTime) => void;
   onRain: () => void;
   onSound: () => void;
-  /** Riya walks along with the visitor. */
+  /** Eva walks along with the visitor. */
   company: boolean;
   onCompany: () => void;
   onStartOver: () => void;
@@ -215,7 +215,7 @@ export function MobileMenu(p: MenuProps) {
         <Switch icon="rain" label="Rain" on={p.rain} onClick={p.onRain} />
         <Switch icon={p.sound ? "sound" : "mute"} label="Sound and voice" on={p.sound} onClick={p.onSound} />
         <Switch icon="speaker" label="Announcements" on={p.calls && p.sound} onClick={p.onCalls} />
-        <Switch icon="walk" label="Riya walks with me" on={p.company} onClick={p.onCompany} />
+        <Switch icon="walk" label="Eva walks with me" on={p.company} onClick={p.onCompany} />
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>

@@ -27,6 +27,25 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R26) — Meet Eva at her desk; High looks high again; cooler rendering
+
+The guide is renamed **Eva** (tag, chat, voice and AI persona included) and
+she no longer greets you on entry or walks beside you by default. She sits at
+her own desk just inside the entrance — there is even a "Guide Desk" stop on
+the map — and only rises when you call her: opening a chat question, pressing
+the company switch, waving at her, starting the tour or asking her to walk you
+somewhere. She greets you when she reaches you, and “wait here” (or stopping
+the tour) sends her back to her desk. A returning visit also starts with her
+at the desk, unless a tour was running when she left.
+
+Graphics: a phone-cooling change had quietly switched off anti-aliasing and
+the soft-shading/glow finish even at High quality, which is why High no
+longer looked as it first did. Both are restored at High on every device;
+Auto still steps down before a phone struggles (now below 38 fps, back up at
+47). The render loop also caps its rate — 60 fps while moving, 30 fps while
+standing still, never the 90/120 Hz your screen allows — which is the single
+biggest saver of phone heat and battery with no visible loss.
+
 ### 25 December 2026 (R25) — Startup: everything non-essential queues behind idle time
 
 The boot burst is now just the world build and the two lead characters.

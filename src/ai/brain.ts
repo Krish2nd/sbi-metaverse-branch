@@ -104,7 +104,7 @@ class DeviceBrain {
     const adapter = await gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
     if (!adapter) return this.set("unsupported");
     void navigator.storage?.persist?.().catch(() => false);
-    const worker = (this.worker = new Worker(new URL("./ai/riya-worker.js", document.baseURI), { type: "module" }));
+    const worker = (this.worker = new Worker(new URL("./ai/eva-worker.js", document.baseURI), { type: "module" }));
     worker.onmessage = (e: MessageEvent<FromWorker>) => {
       if (this.worker !== worker) return;
       const m = e.data;

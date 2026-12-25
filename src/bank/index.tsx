@@ -4,7 +4,7 @@ import { AccountDesk, Atm, Cdm, Kiosk, LoanDesk, TellerVisit } from "./desks";
 import { useLang, type Line } from "./lang";
 import { ForexDesk, PlanDesk } from "./lounge";
 import { CallMission, CardMission, Hub, WithdrawMission } from "./missions";
-import type { Desk } from "./riya";
+import type { Desk } from "./eva";
 import { WhatsAppDesk } from "./whatsapp";
 import { DeskSheet, type Branch } from "./ui";
 

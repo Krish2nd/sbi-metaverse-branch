@@ -1,4 +1,4 @@
-import type { Desk } from "../bank/riya";
+import type { Desk } from "../bank/eva";
 import type { SkyTime } from "./horizon";
 
 /**
@@ -23,7 +23,7 @@ export interface Session {
   serving: number;
   token: number | null;
   access: string[];
-  /** Riya has already welcomed them inside, and walks along. */
+  /** Eva has been called to walk with them (otherwise she is at her desk). */
   met: boolean;
   company: boolean;
   tour: number;

@@ -2,7 +2,7 @@ import type { Voice } from "../sbi/voices";
 import type { ReactNode } from "react";
 import Icon from "../components/Icon";
 import type { IconName } from "../sbi/icons";
-import type { Desk } from "./riya";
+import type { Desk } from "./eva";
 import { LANGS, langStore, useLang } from "./lang";
 
 /** What the banking activities need from the 3D branch. */

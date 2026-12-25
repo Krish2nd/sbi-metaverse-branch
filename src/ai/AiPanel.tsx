@@ -5,7 +5,7 @@ import { aiStore, device, tryKey, type Trouble } from "./brain";
 
 const onPhone = (): boolean => /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-/** Where Riya's answers come from. */
+/** Where Eva's answers come from. */
 export default function AiPanel({ onClose }: { onClose: () => void }) {
   const { t } = useLang();
   const ai = useSaved(aiStore);
@@ -44,10 +44,10 @@ export default function AiPanel({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <DeskSheet title={t("Riya's answers", "रिया के उत्तर", "रियाची उत्तरे")} icon="chat" onClose={onClose}>
+    <DeskSheet title={t("Eva's answers", "ईवा के उत्तर", "ईवाची उत्तरे")} icon="chat" onClose={onClose}>
       <p className="desk-lead">
         {t(
-          "Riya can use a real AI model for open questions. Questions about fraud, a lost card, PINs and EMI always get the checked, prepared answer.",
+          "Eva can use a real AI model for open questions. Questions about fraud, a lost card, PINs and EMI always get the checked, prepared answer.",
           "खुले सवालों के लिए रिया असली AI का उपयोग कर सकती है। धोखाधड़ी, खोए कार्ड, PIN और EMI के सवालों पर हमेशा जाँचा हुआ तैयार उत्तर मिलता है।",
           "खुल्या प्रश्नांसाठी रिया खरे AI वापरू शकते. फसवणूक, हरवलेले कार्ड, PIN आणि EMI च्या प्रश्नांना नेहमी तपासलेले तयार उत्तर मिळते."
         )}

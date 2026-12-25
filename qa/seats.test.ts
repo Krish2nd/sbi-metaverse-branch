@@ -8,7 +8,7 @@ import { overlapsAt } from "../src/sbi/physics";
 import { readSession } from "../src/sbi/session";
 import { companyWish, hello } from "../src/sbi/greetings";
 
-/** Sitting down and getting up, going back to a visit, and asking Riya for company. */
+/** Sitting down and getting up, going back to a visit, and asking Eva for company. */
 const noop = () => {};
 let failed = 0;
 const ok = (cond: boolean, what: string) => {

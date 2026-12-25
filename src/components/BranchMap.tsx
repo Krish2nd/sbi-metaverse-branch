@@ -10,7 +10,7 @@ import Icon from "./Icon";
 /** What moves on the map. Read a few times a second, without going through React. */
 export interface MapLive {
   me: { x: number; y: number; z: number; yaw: number };
-  riya: { x: number; y: number; z: number };
+  eva: { x: number; y: number; z: number };
   friends: { x: number; y: number; z: number }[];
   route: (floor: number) => { x: number; z: number }[];
   /** In the city: other people's cars, cars to drive, and the destination. */
@@ -35,7 +35,7 @@ function Ground({ plan, floor }: { plan: FloorPlan; floor: number }) {
   );
 }
 
-/** Keeps the visitor, Riya, friends and the route in place. */
+/** Keeps the visitor, Eva, friends and the route in place. */
 function useLive(svg: RefObject<SVGSVGElement | null>, live: () => MapLive | null, floor: number | null, follow?: { w: number; h: number }, onFloor?: (f: 0 | 1) => void, off = false) {
   const told = useRef(onFloor);
   told.current = onFloor;
@@ -55,7 +55,7 @@ function useLive(svg: RefObject<SVGSVGElement | null>, live: () => MapLive | nul
       const on = floor ?? mine;
       told.current?.(mine);
       put(part("me"), l.me, on, (-l.me.yaw * 180) / Math.PI);
-      put(part("riya"), l.riya, on);
+      put(part("eva"), l.eva, on);
       const friends = part("friends");
       while (friends.childElementCount < l.friends.length) friends.append(document.createElementNS("http://www.w3.org/2000/svg", "circle"));
       while (friends.childElementCount > l.friends.length) friends.lastElementChild!.remove();
@@ -84,7 +84,7 @@ const Movers = () => (
     <polyline data-live="route" className="map-route" />
     <circle data-live="goal" r="0.6" className="map-goal" />
     <g data-live="friends" className="map-friend" />
-    <circle data-live="riya" r="0.6" className="map-riya" />
+    <circle data-live="eva" r="0.6" className="map-eva" />
     <g data-live="me"><path className="map-cone" d="M0 0L-2.1 -4A4.6 4.6 0 0 1 2.1 -4z" /><circle r="0.75" className="map-me" /></g>
   </>
 );

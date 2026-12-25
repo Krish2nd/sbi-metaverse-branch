@@ -87,8 +87,7 @@ export class QualityManager {
     if (this.mode !== "auto") return;
     // Auto: every few seconds, follow the frame rate. Rendering the same pixels over
     // and over is what heats a phone, so a slow device steps down (and stays down
-    // while it is slow); a device with headroom steps up to High — phones apply
-    // their High with smaller shadows and no effects (see apply()). The first
+    // while it is slow); a device with headroom steps up to High. The first
     // seconds are grace: loading always stutters.
     this.autoTimer += dt;
     if (this.autoTimer < 2.5 || this.sinceApply < 3) return;
@@ -97,10 +96,10 @@ export class QualityManager {
     const idx = ORDER.indexOf(this.tier);
     let next: EffectiveTier = this.tier;
     // A phone can be getting hot even at 30–40 fps. Step down before it is
-    // barely usable, while the 55 fps upgrade threshold gives hysteresis and
+    // barely usable, while the 47 fps upgrade threshold gives hysteresis and
     // prevents the quality from oscillating between tiers.
-    if (this.fps < 40 && idx > 0) next = ORDER[idx - 1];
-    else if (this.fps >= 55 && idx < maxIdx) next = ORDER[idx + 1];
+    if (this.fps < 38 && idx > 0) next = ORDER[idx - 1];
+    else if (this.fps >= 47 && idx < maxIdx) next = ORDER[idx + 1];
     if (next !== this.tier) {
       this.apply(next);
       this.onSlow(next);

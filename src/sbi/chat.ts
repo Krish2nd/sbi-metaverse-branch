@@ -33,7 +33,7 @@ export interface ChatState {
 }
 
 export const DEFAULT_TITLE = "Branch visit";
-export const GREETING = "Namaste! I'm Riya, your SBI guide. Ask me anything or press 'Start Guided Tour'.";
+export const GREETING = "Namaste! I'm Eva, your SBI guide. Ask me anything and I'll come to you — or press 'Start Guided Tour'.";
 
 const STORAGE_KEY = "sbi.guideChat.v2";
 const MAX_THREADS = 6;

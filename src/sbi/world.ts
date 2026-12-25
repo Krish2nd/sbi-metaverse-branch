@@ -8,6 +8,7 @@ import { buildFacade, type Facade } from "./facade";
 import { buildCity, GY, type CitySystem } from "./city";
 import { ElevatorBank } from "./elevators";
 import { NavSystem } from "./nav";
+import { DESK } from "./manners";
 import {
   Placer,
   brochureRack,
@@ -928,6 +929,9 @@ export function buildWorld(events: BranchEvents): World {
   hangingSign(env, 3.2, 0.56, mats.sign("MAY I HELP YOU", "Reception • Guidance • Enquiry", { logo: true, fs: 0.8 }), -7.2, 3.3, 9.2, SOUTH, 4.85, "GF");
 
   tokenMachine(env, 3.8, 0, 10.6, NORTH, "GF");
+  // Eva's own guide desk, just inside the doors on the east side (see manners.DESK).
+  execDesk(env, DESK.desk.x, 0, DESK.desk.z, NORTH, "GF", 2.0);
+  taskChair(env, DESK.chair.x, 0, DESK.chair.z, NORTH, "GF");
   selfKiosk(env, -3.8, 0, 10.6, NORTH, "GF");
   // Digital help screen: inside the hall, turned towards visitors coming in
   const helpScreen = new HelpScreen(env, 5.4, 4.3, -0.4);
@@ -1284,6 +1288,7 @@ export function buildWorld(events: BranchEvents): World {
   hs("atm_ext", "24×7 ATM Street Entry", [16.0, GY, 14.5], [16, 1.5, 12], "24×7 ATM Street Entrance", "Direct street-level automatic glass entrance into the self-banking suite — available 24×7 even after branch hours.");
   hs("lobby", "Lobby", [0, 0, 9.8], [0, 1.5, 7.4], "Entrance Lobby & Security", "Automatic glass doors open into a double-height atrium lobby with metal-detector security screening and CCTV cameras.");
   hs("reception", "Reception", [-5.2, 0, 7.6], [-7.2, 1.3, 9.2], "Reception & 'May I Help You'", "Staff assist with directions, forms, passbook guidance and general enquiries.");
+  hs("guide_desk", "Guide Desk", [8.8, 0, 8.2], [8.8, 1.1, 9.55], "Eva — Your Guide", "Eva sits at her own desk just inside the entrance. Open the chat or ask anything and she will come to you; she can walk you to any place in the branch.", "info");
   hs("token", "Token Machine", [3.8, 0, 9.1], [3.8, 1.4, 10.6], "Token / Queue Machine", "Press 'Get Token' to join the branch queue. Watch the 'Now Serving' boards and listen for announcements.", "token");
   hs("directory", "Directory Kiosk", [-3.8, 0, 9.1], [-3.8, 1.4, 10.6], "Branch Information Kiosk", "Branch directory and touch information — click 'Guide Me Here' on any hotspot to have the AI guide escort you there.");
   hs("help_screen", "Help Screen", [5.4 + helpScreen.normal.x * 1.7, 0, 4.3 + helpScreen.normal.z * 1.7], [5.4, 1.4, 4.3], "Digital Help Screen", "Touch a topic or type a question to see the answer on the screen. You can also take a queue token or ask for directions.", "screen");

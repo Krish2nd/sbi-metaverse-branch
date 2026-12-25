@@ -1,13 +1,13 @@
 import { emi, inWords, notesFor, sampleEligibility } from "../src/bank/account";
 import { detectLang } from "../src/bank/lang";
-import { fixTypos, riya } from "../src/bank/riya";
+import { fixTypos, eva } from "../src/bank/eva";
 
 const ok = (c: unknown, m: string) => {
   if (!c) throw new Error(m);
 };
 const eq = (a: unknown, b: unknown, m: string) => ok(JSON.stringify(a) === JSON.stringify(b), `${m}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
 
-/** Money sums, language detection and Riya's own answers. Bundle and call run(). */
+/** Money sums, language detection and Eva's own answers. Bundle and call run(). */
 export function run(): void {
   // Standard reducing-balance figure: ₹30 lakh, 8.5%, 20 years
   eq(Math.round(emi(3000000, 8.5, 240)), 26035, "home loan EMI");
@@ -29,7 +29,7 @@ export function run(): void {
   eq(detectLang("maza card haravle", "en"), "mr", "Latin Marathi");
   eq(detectLang("Where is the ATM?", "en"), "en", "English");
 
-  const about = (q: string, lang: "en" | "hi" | "mr" = "en") => riya(q, lang);
+  const about = (q: string, lang: "en" | "hi" | "mr" = "en") => eva(q, lang);
   eq(about("मेरा कार्ड खो गया")?.desk, "card", "lost card, Hindi");
   eq(about("माझे कार्ड हरवले")?.desk, "card", "lost card, Marathi");
   eq(about("mera card kho gaya")?.desk, "card", "lost card, Latin Hindi");
@@ -51,11 +51,11 @@ export function run(): void {
   eq(fixTypos("accuont opning"), "account opning", "swapped letters");
   eq(fixTypos("how much does the counter count"), "how much does the counter count", "good words stay");
   for (const q of ["mujhe kisi ne call pe OTP maanga hai", "किसी ने फोन पर OTP माँगा", "someone called asking for my PIN"])
-    if (riya(q, "en")?.desk !== "call") throw new Error(`An OTP request must get the fraud answer: ${q}`);
+    if (eva(q, "en")?.desk !== "call") throw new Error(`An OTP request must get the fraud answer: ${q}`);
   for (const q of ["Is there WhatsApp banking?", "how to see my real balance", "missed call balance", "व्हाट्सऐप से बैलेंस कैसे देखें?", "व्हॉट्सॲपवर शिल्लक कशी पाहायची?", "मेरा असली बैलेंस"])
-    if (riya(q, "en")?.desk !== "whatsapp") throw new Error(`WhatsApp banking: ${q}`);
-  if (riya("someone on whatsapp asked for my OTP", "en")?.desk !== "call") throw new Error("A cheat on WhatsApp is fraud");
-  if (riya("how do I set a new PIN", "en")?.desk === "call") throw new Error("Setting a PIN is not fraud");
-  if (riya("चेक कैसे जमा करें?", "en")?.hotspotId !== "cheque") throw new Error("Cheques go to the drop box");
+    if (eva(q, "en")?.desk !== "whatsapp") throw new Error(`WhatsApp banking: ${q}`);
+  if (eva("someone on whatsapp asked for my OTP", "en")?.desk !== "call") throw new Error("A cheat on WhatsApp is fraud");
+  if (eva("how do I set a new PIN", "en")?.desk === "call") throw new Error("Setting a PIN is not fraud");
+  if (eva("चेक कैसे जमा करें?", "en")?.hotspotId !== "cheque") throw new Error("Cheques go to the drop box");
   console.log("bank: all checks passed");
 }

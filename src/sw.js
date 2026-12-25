@@ -14,7 +14,7 @@ const CACHE = PREFIX + VERSION;
 const BASE = new URL(self.registration.scope);
 const PAGE = BASE.href;
 // The AI worker is large and optional, so it is kept only once it has been used.
-const AI_WORKER = new URL("ai/riya-worker.js", BASE).href;
+const AI_WORKER = new URL("ai/eva-worker.js", BASE).href;
 // Speech is generated dynamically by the device voice, so there is no voice cache to keep.
 const cacheable = new Set(FILES.map((file) => new URL(file, BASE).href));
 

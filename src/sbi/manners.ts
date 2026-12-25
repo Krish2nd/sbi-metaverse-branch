@@ -17,6 +17,19 @@ const ENTRANCE = { at: new THREE.Vector3(1.9, 0, 8.4), look: new THREE.Vector3(0
 /** Where she meets people for the first time, beside the ramp. */
 const WELCOME = { at: new THREE.Vector3(1.45, -0.32, 18.1), look: new THREE.Vector3(0, 0, 21) };
 
+/**
+ * Her own desk just inside the doors, on the east side of the lobby.
+ * `chair` is where she sits facing the entrance; `approach` is the clear spot
+ * behind the chair where she walks to settle into it, and rises to.
+ */
+export const DESK = {
+  desk: new THREE.Vector3(8.8, 0, 9.55),
+  chair: new THREE.Vector3(8.8, 0, 10.42),
+  approach: new THREE.Vector3(8.8, 0, 11.3),
+  look: new THREE.Vector3(2.0, 0, 7.9),
+};
+const DESK_POST = { at: DESK.approach, look: DESK.look };
+
 const DOORS: { y: number; x: number; z: number; why: Waiting }[] = [
   ...[-13, -9.7, -6.45].map((x) => ({ y: 0, x, z: -8.6, why: "washroom" as const })),
   ...[0, 7.4].map((x) => ({ y: 0, x, z: -8.6, why: "private" as const })),
@@ -46,9 +59,9 @@ function besideDoor(y: number, x: number, north: boolean): Post | null {
 export function postFor(p: THREE.Vector3, state: { met: boolean; asked: boolean }): Post | null {
   if (!indoors(p)) {
     // Nobody has been inside yet: she waits where she said hello.
-    return state.met ? { why: state.asked ? "asked" : "outside", ...ENTRANCE } : { why: "outside", ...WELCOME };
+    return state.met ? { why: state.asked ? "asked" : "outside", ...(state.asked ? DESK_POST : ENTRANCE) } : { why: "outside", ...WELCOME };
   }
-  if (state.asked) return { why: "asked", ...ENTRANCE };
+  if (state.asked) return { why: "asked", ...DESK_POST };
   // The fire stairs, including the landings between the floors
   if (p.x < -14.6 && p.z < -4.5) {
     const y = p.y > 3.6 ? F1 : 0;

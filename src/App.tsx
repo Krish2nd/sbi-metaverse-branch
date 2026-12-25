@@ -26,7 +26,7 @@ import Icon from "./components/Icon";
 import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
 import BankDesk, { deskAt, DESKS } from "./bank";
 import { accessStore, detectLang, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
-import { deskFor, riya, type Desk } from "./bank/riya";
+import { deskFor, eva, type Desk } from "./bank/eva";
 import { LangPicker, type Branch } from "./bank/ui";
 import type { IconName } from "./sbi/icons";
 import {
@@ -168,7 +168,7 @@ interface GameRefs {
   use: (what: Thing) => void;
   /** Uses what is in the hand. */
   useHeld: () => void;
-  /** Riya's prepared answer, outside her own conversations. */
+  /** Eva's prepared answer, outside her own conversations. */
   ask: (question: string) => { text: string; hotspotId?: string; desk?: Desk };
   /** Puts the visitor back where they were. */
   resume: (s: Session) => void;
@@ -197,7 +197,7 @@ export default function App() {
   const [started, setStarted] = useState(!!last?.now);
   const startedRef = useRef(started);
   startedRef.current = started;
-  const [company, setCompanyState] = useState(true);
+  const [company, setCompanyState] = useState(false);
   const [mode, setModeState] = useState<Mode>("tp");
   const [sky, setSky] = useState<SkyTime>(last?.now ? last.session.sky : "day");
   const [rain, setRain] = useState(!!last?.now && last.session.rain);
@@ -424,7 +424,9 @@ export default function App() {
         g.guide.speakLine(wish.reply, speechTag(detectLang(text, langStore.get())));
         return;
       }
-      const own = riya(text, langStore.get());
+      // Asking a question calls her: from her desk she walks to you as she answers.
+      g.guide.summon();
+      const own = eva(text, langStore.get());
       const res = own ?? { ...g.guide.answer(text, g.player.pos), desk: deskFor(text), lang: "en" as const, fixed: false };
       const nextContext = g.guide.getContextTopic();
       // Restore the guide to the conversation actually on screen.
@@ -442,8 +444,8 @@ export default function App() {
           ai = true;
         } catch (e) {
           const why = e instanceof AiError ? e.trouble : "failed";
-          if (why === "key") showToast("Google no longer accepts your key. Riya is using her prepared answers.");
-          else if (why === "busy") showToast("The free AI limit is used up for now. Riya is using her prepared answers.");
+          if (why === "key") showToast("Google no longer accepts your key. Eva is using her prepared answers.");
+          else if (why === "busy") showToast("The free AI limit is used up for now. Eva is using her prepared answers.");
         }
         setDraft(null);
         if (G.current !== g) return;
@@ -466,7 +468,7 @@ export default function App() {
   };
 
   /**
-   * Booting loads only Riya and the visitor. The rest of the crowd follows when
+   * Booting loads only Eva and the visitor. The rest of the crowd follows when
    * the browser is idle (or at once on Enter, see enter()), so the opening
    * minute decodes two characters instead of eleven.
    */
@@ -494,11 +496,11 @@ export default function App() {
     const timers: number[] = [];
 
     try {
-      // Phones should use the efficient graphics chip and avoid multisample
-      // rendering. A discrete/high-performance GPU can otherwise stay busy and
-      // hot even when the scene itself is small.
+      // Anti-aliasing everywhere: without it, phone edges shimmer and High
+      // looks worse than it is. (At High the effects chain renders into its
+      // own MSAA target, so this mainly sharpens the plain path below High.)
       const renderer = new THREE.WebGLRenderer({
-        antialias: !LEAN,
+        antialias: true,
         powerPreference: LEAN ? "low-power" : "high-performance",
       });
       renderer.setSize(mount.clientWidth, mount.clientHeight);
@@ -530,7 +532,7 @@ export default function App() {
           const g = G.current;
           if (!g) return;
           if (!g.world.canOpen(d)) {
-            showToast(`${d.label} is a restricted area. Join the guided tour or ask Riya for access.`);
+            showToast(`${d.label} is a restricted area. Join the guided tour or ask Eva for access.`);
             g.audio.beep(210, 0.22, 0.12);
           } else {
             showToast(`${d.open > 0.5 ? "Closing" : "Opening"} — ${d.label}`);
@@ -748,12 +750,12 @@ export default function App() {
         player.wave(player.seat ? 3 : 2.4);
         together.wave();
         const near = npcs.greetNear(player.pos);
-        const riyaNear = guide.pos.distanceTo(player.pos) < 8;
-        if (riyaNear) guide.wave();
+        const evaNear = guide.pos.distanceTo(player.pos) < 8;
+        if (evaNear) guide.wave();
         const lang = langStore.get();
         const hi = say(lang, ["Hi!", "नमस्ते!", "नमस्कार!"]);
         if (guide.speakingUntil < performance.now() / 1000 && !talkRef.current) audio.speak(hi, speechTag(lang), CAST[meStore.get().look.who].female ? "woman" : "man");
-        showToast(near || riyaNear ? `${hi} People near you wave back.` : `${hi} Nobody is close enough to see it.`);
+        showToast(near || evaNear ? `${hi} People near you wave back.` : `${hi} Nobody is close enough to see it.`);
       };
 
       // -------- Driving --------
@@ -1028,9 +1030,10 @@ export default function App() {
           if (held.sips === 1) timers.push(window.setTimeout(() => showToast("The cup is empty. You throw it in the bin."), 1900));
         } else if (held.kind) actionsRef.current[held.kind === "slip" ? "forms" : "leaflets"]();
       };
-      /** Riya's prepared answers, without touching the thread of her own conversations. */
-      const askRiya = (question: string) => {
-        const own = riya(question, langStore.get());
+      /** Eva's prepared answers, without touching the thread of her own conversations. */
+      const askEva = (question: string) => {
+        guide.summon();
+        const own = eva(question, langStore.get());
         if (own) return own;
         const topic = guide.getContextTopic();
         guide.setContextTopic("");
@@ -1155,9 +1158,11 @@ export default function App() {
       effects.glow = 0.1;
       const quality = new QualityManager({
         onDetail: (tier) => {
-          // The post-processing chain uses several full-screen, multi-tap
-          // passes. It is a desktop finishing effect, not a phone effect.
-          effects.setEnabled(tier === "high" && !LEAN);
+          // The post-processing chain (soft shading where surfaces meet, glow,
+          // vignette) belongs to High on every device — it is much of what makes
+          // High look high. Phones that cannot hold the frame rate step down in
+          // Auto instead; the frame cap keeps the heat in check either way.
+          effects.setEnabled(tier === "high");
           world.city.setTufts(tier === "high" ? 1 : tier === "medium" ? 0.4 : 0);
         },
         onPixelRatio: (pr) => renderer.setPixelRatio(pr),
@@ -1245,7 +1250,7 @@ export default function App() {
         plans: floorPlans(world),
         use: useThing,
         useHeld,
-        ask: askRiya,
+        ask: askEva,
         resume: (s) => resume(s),
         startOver: () => startOver(),
         sitAsked: () => asked && sitDown(asked),
@@ -1598,10 +1603,13 @@ export default function App() {
         player.pitch = s.pitch;
         if (!seat && s.facing !== undefined) player.faceYaw(s.facing);
         guide.met = s.met;
-        guide.walksAlong = s.company;
-        setCompanyState(s.company);
-        guide.joinAt(player.pos);
-        if (s.tour >= 0) guide.startTour(s.tour);
+        // A returning visit starts with Eva at her desk again, unless a tour was running.
+        guide.setCompany(false);
+        setCompanyState(false);
+        if (s.tour >= 0) {
+          guide.startTour(s.tour);
+          setCompanyState(true);
+        }
         if (s.mode !== modeRef.current) switchMode(s.mode);
         wantSound = s.sound;
         blend = 1;
@@ -1641,11 +1649,9 @@ export default function App() {
         switchMode("tp");
         player.teleport(0, GY, 20.8, 0);
         player.pitch = 0;
-        guide.stopTour(true);
         guide.met = false;
-        guide.walksAlong = true;
-        setCompanyState(true);
-        guide.pos.set(1.45, -0.32, 18.1);
+        guide.setCompany(false);
+        setCompanyState(false);
       };
       let sleepTimer = 0;
       // The visibility handlers are installed before the loop is declared. Keep
@@ -1722,6 +1728,12 @@ export default function App() {
       let gullTimer = 18;
       let staffAwayFor = 0;
       let lastTourKey = "";
+      // Frame pacing state (see the loop head): last presented frame, and how
+      // long the visitor has been standing still without turning the view.
+      let lastPresentMs = 0;
+      let idleFor = 0;
+      const lastStillPos = new THREE.Vector3();
+      const lastStillQuat = new THREE.Quaternion();
       const headPos = new THREE.Vector3();
       const desPos = new THREE.Vector3();
       // Facing the help screen from a distance that fits it to the current window
@@ -1778,7 +1790,7 @@ export default function App() {
       world.helpScreen.actions = {
         answer: (question) => {
           // The screen keeps its own thread of thought, separate from the chat.
-          const res = askRiya(question);
+          const res = askEva(question);
           screenLang = res.lang;
           return res;
         },
@@ -1815,14 +1827,35 @@ export default function App() {
       const loop = () => {
         if (disposed || document.hidden) return;
         try {
-        const dtMs = clock.getDelta() * 1000;
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
-        if (!startedRef.current) return;
+        if (!startedRef.current) {
+          clock.getDelta();
+          return;
+        }
+        // Frame pacing — the main heat lever. Rendering at a 90/120 Hz display
+        // rate wastes half the battery for nothing, and a still scene needs far
+        // less: 60 fps while moving or in a vehicle, 30 when standing still and
+        // not turning, uncapped in VR. (60/30 divide the common display rates
+        // evenly, so presented frames stay at a steady interval.) Skipped
+        // ticks do not consume the clock, so the next dt — and the fps Auto
+        // quality measures — is the true presented interval.
+        const nowMs = performance.now();
+        const targetFps = vr.active ? 240 : drive.car || sail.boat || idleFor <= 1.5 ? 60 : 30;
+        if (nowMs - lastPresentMs < 1000 / targetFps) return;
+        lastPresentMs = nowMs;
+        const dtMs = clock.getDelta() * 1000;
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
         quality.update(dtMs);
         vr.update(dt);
+
+        // Stillness probe for the frame cap: no step and no view turn for a
+        // moment means the visitor is reading or chatting, not moving through.
+        if (player.pos.distanceTo(lastStillPos) > 0.05 || camera.quaternion.angleTo(lastStillQuat) > 0.004) idleFor = 0;
+        else idleFor += dt;
+        lastStillPos.copy(player.pos);
+        lastStillQuat.copy(camera.quaternion);
 
         frames++;
         const curMode = modeRef.current;
@@ -2223,7 +2256,7 @@ export default function App() {
           if (thing) {
             nh = thing === (held.coffee ? "coffee" : "water") && held.kind === "cup" ? "Fill your cup again" : THINGS[thing];
             atPlace = true;
-          } else if (aim) nh = "seat" in aim ? (player.seat ? "Get up and sit there" : "Sit down") : "guide" in aim ? "Talk to Riya" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
+          } else if (aim) nh = "seat" in aim ? (player.seat ? "Get up and sit there" : "Sit down") : "guide" in aim ? "Talk to Eva" : "person" in aim && aim.person.job ? `Talk to ${STAFF[aim.person.job].name?.[0] ?? "the staff"}` : "Say hello";
           else for (const hit of hits) {
             const h = hit.object.userData.hotspot as Hotspot | undefined;
             const d = hit.object.userData.door as Door | undefined;
@@ -2542,8 +2575,11 @@ export default function App() {
     const begin = () => {
       if (G.current !== g) return;
       arrivedRef.current = () => {};
-      g.guide.greet();
-      showToast(isTouchDevice ? "Walk up the ramp to the entrance. Tap the chat button to talk to Riya." : "Walk up the ramp to the entrance, or press G to talk to Riya");
+      showToast(
+        isTouchDevice
+          ? "Walk up the ramp to the entrance. Eva, your guide, sits at her desk by the door — tap the chat button to call her."
+          : "Walk up the ramp to the entrance. Eva, your guide, sits at her desk by the door — press G to call her."
+      );
     };
     if (invited || calm) setTimeout(begin, 700);
     else {
@@ -2709,7 +2745,7 @@ export default function App() {
     g.guide.escortTo(h.stand, h.look);
     setCompanyState(true);
     setPanel(null);
-    showToast(`Riya is walking to ${h.title}. Follow her.`);
+    showToast(`Eva is walking to ${h.title}. Follow her.`);
   };
 
   const liftsForPanel = G.current ? G.current.world.elevators.cars : [];
@@ -2744,7 +2780,7 @@ export default function App() {
     if (document.pointerLockElement) document.exitPointerLock();
     setExtra(what);
   };
-  /** Walks to a point without Riya. A refusal is explained on the map, or in a notice. */
+  /** Walks to a point without Eva. A refusal is explained on the map, or in a notice. */
   const walkTo = (to: { id?: string; label: string; goal: THREE.Vector3; look?: THREE.Vector3 }): void => {
     const g = G.current;
     if (!g) return;
@@ -2761,7 +2797,7 @@ export default function App() {
       return;
     }
     const area = no === "blocked" ? undefined : no.requiredAccess;
-    const text = no === "blocked" ? tr("There is no way to that spot.", "उस जगह तक रास्ता नहीं है।", "त्या जागेकडे जायला वाट नाही.") : tr("This room is private. Riya can ask for permission.", "यह कमरा निजी है। रिया अनुमति ले सकती है।", "ही खोली खासगी आहे. रिया परवानगी घेऊ शकते.");
+    const text = no === "blocked" ? tr("There is no way to that spot.", "उस जगह तक रास्ता नहीं है।", "त्या जागेकडे जायला वाट नाही.") : tr("This room is private. Eva can ask for permission.", "यह कमरा निजी है। ईवा अनुमति ले सकती है।", "ही खोली खासगी आहे. ईवा परवानगी घेऊ शकते.");
     if (extraRef.current !== "map") return showToast(text);
     setMapNote({
       text,
@@ -2893,14 +2929,14 @@ export default function App() {
   useEffect(() => {
     if (extra !== "map") setMapNote(null);
     // Closing a panel does not cut a spoken answer off. Staff answers stop when the
-    // visitor walks or turns away (see the render loop); Riya finishes her sentence.
+    // visitor walks or turns away (see the render loop); Eva finishes her sentence.
   }, [extra]);
   const [live] = useState(() => (): MapLive | null => {
     const g = G.current;
     if (!g) return null;
     const friends: THREE.Vector3[] = [];
     g.together.addPlaces(friends);
-    return { me: { x: g.player.pos.x, y: g.player.pos.y, z: g.player.pos.z, yaw: g.player.yaw }, riya: g.guide.pos, friends, route: (f) => g.walk.routeOn(f), cars: g.world.city.drivers.cars.filter((c) => c.group.visible), parked: g.world.city.parked.filter((v) => v !== g.drive.car).map((v) => v.root.position), pin: pinRef.current };
+    return { me: { x: g.player.pos.x, y: g.player.pos.y, z: g.player.pos.z, yaw: g.player.yaw }, eva: g.guide.pos, friends, route: (f) => g.walk.routeOn(f), cars: g.world.city.drivers.cars.filter((c) => c.group.visible), parked: g.world.city.parked.filter((v) => v !== g.drive.car).map((v) => v.root.position), pin: pinRef.current };
   });
 
   // Keep the scene centred in the part of the window that the practice panel leaves free.
@@ -2961,7 +2997,7 @@ export default function App() {
     const gp = g.guide.pos;
     const free = freeSpot(g.world.spatial, gp.x + 1.4, gp.y, gp.z + 0.8, 0.32, 1.74, gp) ?? gp;
     g.player.teleport(free.x, gp.y, free.z, Math.atan2(free.x - gp.x, free.z - gp.z));
-    showToast("You are next to Riya");
+    showToast("You are next to Eva");
   };
   const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
   const statusPills = (
@@ -3055,7 +3091,7 @@ export default function App() {
               </div>
               <div className="flex-1" />
               <RoundButton icon="pin" label={access.labels ? "Hide place name tags" : "Show place name tags"} active={access.labels} onClick={() => setAccess("labels")} />
-              <RoundButton icon="eye" label={access.bubble ? "Hide Riya's floating text" : "Show Riya's floating text"} active={access.bubble} onClick={() => setAccess("bubble")} />
+              <RoundButton icon="eye" label={access.bubble ? "Hide Eva's floating text" : "Show Eva's floating text"} active={access.bubble} onClick={() => setAccess("bubble")} />
               <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
               <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
               <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
@@ -3071,7 +3107,7 @@ export default function App() {
                 <button className={`tool tool-go ${desk ? "is-on" : ""}`} aria-pressed={!!desk} onClick={() => actionsRef.current.practice()} title="Missions, counter, ATM and loans (key B)">
                   <Icon name="practice" solid /> Practice banking
                 </button>
-                <Tool icon="chat" label="Ask Riya" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { setDesk(null); setChatOpen((v) => !v); }} />
+                <Tool icon="chat" label="Ask Eva" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { setDesk(null); setChatOpen((v) => !v); }} />
                 <Tool icon="users" label="Visit together" on={extra === "visit" || !!visitCode} title="Walk around with friends" onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} />
                 <Tool icon="map" label="Map" on={extra === "map"} title="See both floors and walk to a place (key M)" onClick={() => actionsRef.current.map()} />
                 <Tool icon="shirt" label="My avatar" on={extra === "me"} title="Choose your person, clothes and name" onClick={() => (extra === "me" ? setExtra(null) : openExtra("me"))} />
@@ -3081,7 +3117,7 @@ export default function App() {
                 <button className={`tool !px-2.5 ${access.labels ? "is-on" : ""}`} aria-label="Place name tags" aria-pressed={access.labels} title="Floating place name tags" onClick={() => setAccess("labels")}>
                   <Icon name="pin" />
                 </button>
-                <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Riya's floating text" aria-pressed={access.bubble} title="Words floating above Riya while she speaks" onClick={() => setAccess("bubble")}>
+                <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Eva's floating text" aria-pressed={access.bubble} title="Words floating above Eva while she speaks" onClick={() => setAccess("bubble")}>
                   <Icon name="eye" />
                 </button>
                 <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
@@ -3161,9 +3197,9 @@ export default function App() {
               <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
                 <Icon name="flag" solid className="h-5 w-5 shrink-0 text-link" />
                 <div className="min-w-0 flex-1 truncate text-[15px] font-medium">{tourUi.title}</div>
-                <button onClick={joinGuide} title="Go to Riya at once" className="btn btn-sm">Join</button>
+                <button onClick={joinGuide} title="Go to Eva at once" className="btn btn-sm">Join</button>
                 <button onClick={() => G.current?.guide.nextStop()} title="Go to the next stop" className="btn btn-sm btn-go">Next</button>
-                <button onClick={() => G.current?.guide.stopTour(true)} aria-label="Stop tour" title="Stop tour" className="icon-btn">
+                <button onClick={() => { G.current?.guide.stopTour(); setCompanyState(false); }} aria-label="Stop tour" title="Stop tour" className="icon-btn">
                   <Icon name="close" />
                 </button>
               </div>
@@ -3404,7 +3440,7 @@ export default function App() {
               {panel.area && !G.current?.world.hasAccess(panel.area) && (
                 <div className="mb-4 flex items-start gap-2 rounded-xl bg-warn-soft px-3 py-2.5 text-sm text-warn">
                   <Icon name="lock" solid className="mt-0.5 h-[18px] w-[18px] shrink-0" />
-                  You need permission here. Join the guided tour or let Riya take you.
+                  You need permission here. Join the guided tour or let Eva take you.
                 </div>
               )}
               <div className="grid gap-2">
@@ -3440,7 +3476,7 @@ export default function App() {
                     }}
                     className="btn !px-2 !text-[15px]"
                   >
-                    Ask Riya
+                    Ask Eva
                   </button>
                 </div>
               </div>
@@ -3487,9 +3523,9 @@ export default function App() {
           {chatOpen && (
             <div className="hud-panel hud-chat absolute z-30">
               <div className="flex items-center gap-3 px-4 pb-2 pt-3">
-                <img src="./art/riya.jpg" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full" />
+                <img src="./art/eva.jpg" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-full" />
                 <div className="min-w-0 flex-1 leading-tight">
-                  <h2 className="text-[19px] font-semibold leading-tight">{tr("Riya", "रिया", "रिया")}</h2>
+                  <h2 className="text-[19px] font-semibold leading-tight">{tr("Eva", "ईवा", "ईवा")}</h2>
                   <p className="truncate text-sm text-ink-2">{tr("Your branch guide", "आपकी शाखा गाइड", "तुमची शाखा गाइड")}</p>
                 </div>
                 <LangPicker />
@@ -3525,7 +3561,7 @@ export default function App() {
               </div>
               <div className="chat-extra flex gap-2 border-b border-line px-4 pb-3">
                 {tourUi.running ? (
-                  <button onClick={() => G.current?.guide.stopTour(true)} className="btn btn-sm flex-1">
+                  <button onClick={() => { G.current?.guide.stopTour(); setCompanyState(false); }} className="btn btn-sm flex-1">
                     <Icon name="stop" className="h-4 w-4" /> {tr("Stop tour", "टूर रोकें", "टूर थांबवा")}
                   </button>
                 ) : (
@@ -3566,7 +3602,7 @@ export default function App() {
                 ))}
                 {draft?.thread === chat.active && (
                   <div role="status" className="max-w-[90%] rounded-[18px] rounded-bl-md bg-fill px-3.5 py-2 text-[15px] leading-snug">
-                    {draft.text || tr("Riya is thinking…", "रिया सोच रही है…", "रिया विचार करत आहे…")}
+                    {draft.text || tr("Eva is thinking…", "ईवा सोच रही है…", "ईवा विचार करत आहे…")}
                   </div>
                 )}
               </div>
@@ -3596,7 +3632,7 @@ export default function App() {
                   onKeyDown={(e) => {
                     if (e.key === "Escape") (e.target as HTMLInputElement).blur();
                   }}
-                  placeholder={tr(...((SR_SUPPORTED ? ["Type or speak…", "लिखें या बोलें…", "लिहा किंवा बोला…"] : ["Ask Riya anything…", "गाइड से कुछ भी पूछें…", "गाइडला काहीही विचारा…"]) as Line))}
+                  placeholder={tr(...((SR_SUPPORTED ? ["Type or speak…", "लिखें या बोलें…", "लिहा किंवा बोला…"] : ["Ask Eva anything…", "गाइड से कुछ भी पूछें…", "गाइडला काहीही विचारा…"]) as Line))}
                   autoComplete="off"
                   className="field flex-1"
                 />
@@ -3633,7 +3669,7 @@ export default function App() {
                   />
                 </label>
                 <div className="flex items-center justify-between gap-2">
-                  <span>Language for Riya and practice</span>
+                  <span>Language for Eva and practice</span>
                   <LangPicker />
                 </div>
                 {(
@@ -3642,7 +3678,7 @@ export default function App() {
                     ["captions", "Captions for speech"],
                     ["simple", "Simple mode with fewer buttons"],
                     ["labels", "Place name tags"],
-                    ["bubble", "Riya's floating text above her"],
+                    ["bubble", "Eva's floating text above her"],
                   ] as const
                 ).map(([k, label]) => (
                   <label key={k} className="flex cursor-pointer items-center justify-between gap-2">
@@ -3669,8 +3705,8 @@ export default function App() {
                   <dd>{isTouchDevice ? "Tap" : "Click"} a free chair, sofa or bench and confirm to sit down. Walk to stand up. {isTouchDevice ? "Tap" : "Click"} a person to say hello{isTouchDevice ? ", or use the hand button to wave." : <>, or press <kbd>H</kbd> to wave.</>}</dd>
                 </div>
                 <div>
-                  <dt>Riya’s company</dt>
-                  <dd>Riya walks with you in the customer areas and waits outside private rooms. Tell her “wait here” or “come with me” in chat, or use the switch in the menu.</dd>
+                  <dt>Eva, your guide</dt>
+                  <dd>Eva sits at her own desk by the entrance. Open the chat and ask anything, or tell her “come with me” and she will walk to you; “wait here” sends her back to her desk. In the customer areas she waits outside private rooms.</dd>
                 </div>
                 {isTouchDevice && (
                   <div>
@@ -3691,8 +3727,8 @@ export default function App() {
                   <dd>{isTouchDevice ? "The menu" : <kbd>B</kbd>} opens the counter, ATM, loan calculator, account opening and three safety missions. The money is pretend and stays on this device.</dd>
                 </div>
                 <div>
-                  <dt>Riya and the help screen</dt>
-                  <dd>{isTouchDevice ? "The speech bubble" : <kbd>G</kbd>} opens the chat. You can also tap the tall screen in the hall, touch a topic or type a question. Riya can walk you to any place.</dd>
+                  <dt>Eva and the help screen</dt>
+                  <dd>{isTouchDevice ? "The speech bubble" : <kbd>G</kbd>} opens the chat. You can also tap the tall screen in the hall, touch a topic or type a question. Eva can walk you to any place.</dd>
                 </div>
                 <div>
                   <dt>Map</dt>
@@ -3720,7 +3756,7 @@ export default function App() {
                 </div>
                 <div>
                   <dt>Restricted rooms</dt>
-                  <dd>The vault, staff areas and manager's cabin need the guided tour or Riya's permission.</dd>
+                  <dd>The vault, staff areas and manager's cabin need the guided tour or Eva's permission.</dd>
                 </div>
                 <div>
                   <dt>Your own models</dt>

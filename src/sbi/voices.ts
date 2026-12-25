@@ -1,7 +1,7 @@
 import type { Job } from "../bank/staff";
 
 /** Everyone who speaks with a recorded voice. */
-export type Voice = "riya" | "speaker" | "caller" | "guard" | "teller" | "woman" | "man" | "anita" | "meera" | "kiran" | "raj" | "dev" | "sunil";
+export type Voice = "eva" | "speaker" | "caller" | "guard" | "teller" | "woman" | "man" | "anita" | "meera" | "kiran" | "raj" | "dev" | "sunil";
 
 /** Colleagues in different places share a voice; people who sit side by side do not. */
 export const VOICE_OF: Record<Job, Voice> = {
@@ -23,5 +23,5 @@ export function clipKey(voice: Voice, lang: string, text: string): string {
   return (a >>> 0).toString(36).padStart(7, "0") + (b >>> 0).toString(36).padStart(7, "0");
 }
 
-/** What Riya says when she has brought someone to a place. */
+/** What Eva says when she has brought someone to a place. */
 export const ARRIVED = "Here we are. Look around, or tap it to use it.";

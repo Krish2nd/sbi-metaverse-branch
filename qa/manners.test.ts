@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { buildWorld } from "../src/sbi/world";
 import { Guide } from "../src/sbi/guide";
 import { AvatarLibrary } from "../src/sbi/avatar";
-import { indoors } from "../src/sbi/manners";
+import { DESK, indoors } from "../src/sbi/manners";
 
-/** Where Riya goes, and where she does not follow. */
+/** Where Eva sits, goes, and where she does not follow. */
 const noop = () => {};
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
@@ -15,7 +15,8 @@ const ok = (cond: boolean, what: string) => {
 export function run() {
   const world = buildWorld({ onHotspot: noop, onDoor: noop, onToken: noop, onServing: noop, onSay: noop, onAccess: noop, onNotice: noop } as never);
   const guide = new Guide(world.root, new AvatarLibrary());
-  guide.attach(world, { speak: () => 3 } as never, noop);
+  const lines: string[] = [];
+  guide.attach(world, { speak: () => 3 } as never, (m) => lines.push(m));
   world.elevators.riders.push(guide.pos);
   const said: (string | null)[] = [];
   guide.onWait = (why) => said.push(why);
@@ -35,9 +36,12 @@ export function run() {
   };
   const gap = () => Math.hypot(guide.pos.x - me.x, guide.pos.z - me.z);
 
-  guide.pos.set(1.45, -0.32, 18.1);
-  guide.greet();
-  ok(stay(-29, -0.45, 0, 20, (g) => g.distanceTo(new THREE.Vector3(1.45, -0.32, 18.1)) > 1) === 0, "before the visitor has been inside she waits where she greeted them");
+  // Until called she sits at her desk and says nothing, wherever the visitor is.
+  ok(guide.mode === "desk" && guide.seated && guide.pos.distanceTo(DESK.chair) < 0.01, "she begins seated at her own desk");
+  ok(stay(-29, -0.45, 0, 10, (g) => g.distanceTo(DESK.chair) > 0.3) === 0 && lines.length === 0, "uncalled, she stays at her desk and does not greet");
+  guide.summon();
+  stay(-29, -0.45, 0, 25);
+  ok(Math.hypot(guide.pos.x - 1.45, guide.pos.z - 18.1) < 1.5, "called from outside, she comes to the welcome spot beside the ramp");
   stay(0, 0, 8, 12);
   ok(indoors(guide.pos) && gap() < 4.4, `she comes in with the visitor (${gap().toFixed(1)} m away)`);
 
@@ -72,7 +76,7 @@ export function run() {
   guide.setCompany(false);
   stay(-6, 0, 5, 20);
   stay(12, 0, 0, 20);
-  ok(Math.hypot(guide.pos.x - 1.9, guide.pos.z - 8.4) < 1 && guide.waiting === "asked", "asked to stay behind, she waits by the entrance");
+  ok(guide.mode === "desk" && guide.seated && guide.pos.distanceTo(DESK.chair) < 0.3, "asked to stay behind, she goes back to her desk and sits");
   guide.setCompany(true);
   stay(12, 0, 0, 20);
   ok(gap() < 4.4, "asked to come along, she does");
