@@ -133,6 +133,11 @@ export class Horizon {
   };
   private readonly rain: THREE.LineSegments;
   private readonly rainU = { uTime: this.u.uTime, uEye: { value: new THREE.Vector3() } };
+  private readonly bowMats: THREE.MeshBasicMaterial[] = [];
+  private readonly bows: THREE.Mesh[] = [];
+  private bowFade = 0;
+  private bowOn = false;
+  private bowLastT = 0;
   private readonly bridgeLights = new THREE.MeshLambertMaterial({ color: 0xe9e6da, emissive: 0xffd49a, emissiveIntensity: 0 });
   private readonly hillMats: THREE.MeshBasicMaterial[] = [];
   private readonly own: { dispose: () => void }[] = [];
@@ -182,6 +187,7 @@ export class Horizon {
     this.birds = this.addBirds();
     this.gulls = this.addGulls();
     this.rain = this.addRain();
+    this.addRainbows();
   }
 
   /** Applies a time of day and returns what the scene's own fog and sun should use. */
@@ -206,6 +212,7 @@ export class Horizon {
     u.uFog.value = rain ? wet.fog : base.fog;
     u.uSun.value.set(...base.sun).normalize();
     this.rain.visible = rain;
+    this.bowOn = rain && time !== "night" && base.sun[1] > 8;
     this.bridgeLights.emissiveIntensity = time === "night" ? 0.85 : time === "sunset" ? 0.25 : 0;
     const tmp = new THREE.Vector3();
     this.hillMats.forEach((m, i) => {
@@ -226,8 +233,61 @@ export class Horizon {
     this.planes.update(Math.min(0.1, Math.max(0, t - this.u.uTime.value)), t, eye);
     this.u.uTime.value = t;
     this.rainU.uEye.value.copy(eye);
+    this.updateRainbows(t, eye);
     this.updateBirds(t);
     this.updateGulls(t);
+  }
+
+  /** Rainbows opposite the sun while it rains, lingering a few seconds after. */
+  private addRainbows(): void {
+    const stops: [number, number, number][] = [
+      [0.45, 0.1, 0.6], [0.15, 0.3, 0.9], [0.2, 0.7, 0.9], [0.25, 0.8, 0.4],
+      [0.95, 0.85, 0.25], [0.95, 0.55, 0.15], [0.9, 0.15, 0.1],
+    ];
+    const bow = (radius: number, width: number, flip: boolean, maxOpacity: number): void => {
+      const geo = this.keep(new THREE.RingGeometry(radius - width / 2, radius + width / 2, 72, 1, 0, Math.PI));
+      const pos = geo.attributes.position;
+      const colors = new Float32Array(pos.count * 3);
+      for (let i = 0; i < pos.count; i++) {
+        const r = Math.hypot(pos.getX(i), pos.getY(i));
+        let t = (r - (radius - width / 2)) / width;
+        if (flip) t = 1 - t;
+        const f = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+        const lo = Math.floor(f), hi = Math.min(stops.length - 1, lo + 1), k = f - lo;
+        for (let c = 0; c < 3; c++) colors[i * 3 + c] = stops[lo][c] + (stops[hi][c] - stops[lo][c]) * k;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      const mat = this.keep(new THREE.MeshBasicMaterial({
+        vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false,
+      }));
+      mat.userData.max = maxOpacity;
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = flip ? "rainbow2" : "rainbow";
+      mesh.renderOrder = 8;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      this.group.add(mesh);
+      this.bows.push(mesh);
+      this.bowMats.push(mat);
+    };
+    bow(1035, 95, false, 0.55); // primary bow: red on the outer edge
+    bow(1420, 115, true, 0.22); // secondary bow: fainter, colours reversed
+  }
+
+  private updateRainbows(t: number, eye: THREE.Vector3): void {
+    const dt = Math.min(0.1, Math.max(0, t - this.bowLastT));
+    this.bowLastT = t;
+    this.bowFade = THREE.MathUtils.clamp(this.bowFade + (this.bowOn ? dt * 0.35 : -dt * 0.22), 0, 1);
+    const sun = this.u.uSun.value;
+    for (let i = 0; i < this.bows.length; i++) {
+      const mesh = this.bows[i];
+      mesh.visible = this.bowFade > 0.02;
+      if (!mesh.visible) continue;
+      // Centred on the antisolar point, far off over the bay; it follows the visitor.
+      mesh.position.copy(eye).addScaledVector(sun, -1150);
+      mesh.lookAt(mesh.position.x + sun.x, mesh.position.y + sun.y, mesh.position.z + sun.z);
+      this.bowMats[i].opacity = this.bowFade * (this.bowMats[i].userData.max as number);
+    }
   }
 
   private addBirds(): THREE.InstancedMesh {

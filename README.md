@@ -27,6 +27,30 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (later still) — Full-screen world, the Luxury Collection, Autopilot to anywhere, rainbow in the rain
+
+- **Edge to edge, like a real app:** the world now fills the whole screen with no white
+  bars top or bottom — the page is pinned to the phone's dynamic viewport and the system
+  bars go dark, so only the metaverse is visible.
+- **Voices of birds from far away:** layered, panned birdsong now drifts in from across
+  the grounds every few seconds outdoors — a small flock calling far off, not one chirp
+  beside you.
+- **The Luxury Collection:** seven hand-built supercars in gold-lined bays in the west
+  car park (with their own board; the Nocturne Phantom stands on its own deck pad): Montecarlo V16,
+  Aurelion GT-R S, Vantara Spyder, Solenne E-GT, Oberon Limousine, Argento Freccia and
+  Nocturne Phantom — 97 to 148 km/h, with real mirrors, spoilers and showroom blurbs.
+- **Tesla-style controls in the driver's seat:** sitting in a luxury car brings up a
+  touch panel with the car's name, blurb and specs, a paint-colour change button, and
+  Autopilot destinations.
+- **Pick a place on the map and just arrive:** tap a destination in the city map and
+  the car drives itself there — backing out of its bay, following the roads, waiting
+  for people and traffic, announcing "Arrived". Touch any driving control and you are
+  instantly back behind the wheel. On foot, the same tap makes your avatar walk there
+  by itself — no manual navigation. Inside the branch it still walks you out first.
+- **Rainbow:** when it rains by day or at sunset, a double rainbow arcs across the sky
+  opposite the sun and fades gently in and out with the showers.
+
+
 ### 25 December 2026 (later still) — Menu graphics, calmer HUD, luxury SUV, fuller wardrobes
 
 - **Graphics quality** now sits at the very top of the main menu as Auto / High / Medium /

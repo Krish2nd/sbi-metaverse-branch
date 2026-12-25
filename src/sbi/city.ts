@@ -7,6 +7,7 @@ import { GY, SIDE, SOUTH } from "./roads";
 import { Traffic, type Obstacle } from "./traffic";
 import { boxOf, type Vehicle } from "./drive";
 import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./street";
+import { buildLuxuryCar, LUX_SPECS } from "./supercars";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
 
@@ -285,6 +286,42 @@ export function buildCity(mats: MaterialLib): CitySystem {
   luxurySuv.name = "Luxury SUV";
   luxurySuv.top = 27;
   luxurySuv.accel = 6.4;
+  // The luxury collection: seven hand-built supercars in the free bays of the car
+  // park, gold-outlined, with their own board at the south-east corner.
+  const goldLine = new THREE.MeshBasicMaterial({ color: 0xd9a441 });
+  extraMats.push(goldLine);
+  emitRect({ x0: -34.5, z0: 14.8, x1: -25.5, z1: 20.2 }, m.asphalt); // deck pad south of the lot
+  const luxSlots: [number, number, number][] = [
+    [1, -32.5, -1.2], // Montecarlo V16, heart of the west row
+    [0, -32.5, 1.3], // Aurelion GT-R S
+    [2, -32.5, 6.3], // Vantara Spyder
+    [3, -26.4, -8.7], // Solenne E-GT
+    [4, -26.8, -3.7], // Oberon Limousine
+    [5, -26.4, 3.8], // Argento Freccia
+    [6, -30, 17.5], // Nocturne Phantom on the deck — the bay opposite the SUV stays clear for its exit
+  ];
+  const luxuryCars: Vehicle[] = luxSlots.map(([specIdx, x, z]) => {
+    const spec = LUX_SPECS[specIdx];
+    const { group: cg } = buildLuxuryCar(spec);
+    const rotY = x < -28 ? Math.PI / 2 : -Math.PI / 2;
+    cg.position.set(x, GY, z);
+    cg.rotation.y = rotY;
+    group.add(cg);
+    const car: Vehicle = {
+      name: spec.name, root: cg, half: spec.length / 2, side: spec.width / 2, turn: 0, lift: 0,
+      paint: spec.paint, top: spec.top, accel: spec.accel, own: true, luxury: true, blurb: spec.blurb,
+      body: { min: new THREE.Vector3(), max: new THREE.Vector3(), enabled: true, label: "luxury car" },
+    };
+    boxOf(car, x, GY, z, rotY);
+    for (const dz of [-1.12, 1.12]) b.box(goldLine, 5.1, 0.012, 0.09, x, GY + 0.009, z + dz, { group: G, shadow: false });
+    return car;
+  });
+  b.cyl(m.steelDark, 0.05, 0.05, 2.6, -23.2, GY + 1.3, 11.8, { group: G, solid: true });
+  b.solid(-23.2, GY + 1.2, 11.8, 0.1, 2.2, 1, "luxury sign");
+  const luxSign = mats.sign("LUXURY", "COLLECTION", { logo: false, fs: 0.9 });
+  const luxPlacer = new Placer({ b, mats }, -23.2, GY + 2.9, 11.8, Math.PI / 2, G);
+  luxPlacer.box(m.sbiBlue, 0.94, 0.94, 0.06, 0, 0, 0);
+  luxPlacer.screen(luxSign, 0.86, 0.86, 0, 0, 0.035);
   // Parking blue sign
   b.cyl(m.steelDark, 0.05, 0.05, 2.6, -23.4, GY + 1.3, -10.6, { group: G, solid: true });
   b.solid(-23.4, GY + 1.2, -10.6, 0.1, 2.2, 1, "parking sign");
@@ -705,7 +742,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     seats,
     traffic: traffic.cars.map((c) => c.body),
     drivers: traffic,
-    parked: parkedCars,
+    parked: [...parkedCars, ...luxuryCars],
     seeInside: (car, on) => street.seeInside(car, on),
     roll,
     ranRed: (x0, z0, x1, z1) =>

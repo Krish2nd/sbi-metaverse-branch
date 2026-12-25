@@ -24,6 +24,10 @@ export interface Vehicle {
   body: Collider;
   /** Comes with the branch, so it has wheels that turn and glass. */
   own: boolean;
+  /** One of the luxury collection: gets the touchscreen panel with Autopilot. */
+  luxury?: boolean;
+  /** Showroom line, in the player's languages. */
+  blurb?: readonly [string, string, string];
 }
 
 const WHEELBASE = 2.6;

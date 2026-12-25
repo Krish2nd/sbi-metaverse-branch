@@ -160,7 +160,7 @@ export default function CityMap({ plan, live, onPin, onGo }: { plan: CityPlan; l
           </div>
         ) : (
           <p className="mt-3 text-[15px] leading-snug text-ink-2">
-            {t("Tap a place to mark it. Then drive there, or go there at once.", "किसी जगह पर दबाकर निशान लगाएँ। फिर गाड़ी से जाएँ, या तुरंत पहुँचें।", "एखाद्या जागेवर दाबून खूण करा. मग गाडीने जा, किंवा लगेच पोहोचा.")}
+            {t("Tap a place to mark it. On foot you walk there yourself; in a car, Autopilot drives.", "किसी जगह पर दबाकर निशान लगाएँ। पैदल जाएँगे तो आप खुद पहुँचेंगे; गाड़ी में होंगे तो ऑटोपायलट चलाएगा।", "एखाद्या जागेवर दाबून खूण करा. पायी गेल्यास तुम्ही स्वतः पोहोचाल; गाडीत असल्यास ऑटोपायलट चालवेल.")}
           </p>
         )}
       </div>

@@ -17,6 +17,7 @@ import { disposePropCaches } from "./sbi/props";
 import AssetPanel from "./components/AssetPanel";
 import { cityPlan, SIGHTS, type CityPlan } from "./sbi/cityplan";
 import { Cockpit, Drive, type Vehicle } from "./sbi/drive";
+import { Autopilot, GpsWalk } from "./sbi/autopilot";
 import { groundAt, inTown, onRoad, stayOnLand } from "./sbi/roads";
 import type { Obstacle } from "./sbi/traffic";
 import InstallApp from "./components/InstallApp";
@@ -129,6 +130,14 @@ interface GameRefs {
   city: CityPlan;
   /** Puts the visitor, and the car they drive, somewhere in the city. */
   goCity: (x: number, z: number, yaw?: number) => void;
+  /** Tesla-style self-driving to a point, in the car being driven. */
+  autopilotTo: (x: number, z: number, label: string) => void;
+  /** Walk to a point on the city map without touching the controls. */
+  walkGps: (x: number, z: number, label: string) => void;
+  /** Take the wheel / stop the GPS walk. */
+  cancelAuto: () => void;
+  /** Next paint colour for a luxury car. */
+  repaintLuxury: () => void;
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -223,6 +232,13 @@ export default function App() {
   /** The name of the car the visitor drives. */
   const [driving, setDriving] = useState<string | null>(null);
   const speedRef = useRef<HTMLSpanElement>(null);
+  const autoSpeedRef = useRef<HTMLSpanElement>(null);
+  const [autoUi, setAutoUi] = useState<{ label: string; active: boolean; arrived?: boolean } | null>(null);
+  const autoUiRef = useRef<(v: { label: string; active: boolean; arrived?: boolean } | null) => void>(() => undefined);
+  autoUiRef.current = (v) => setAutoUi(v);
+  const [gpsUi, setGpsUi] = useState<{ label: string } | null>(null);
+  const gpsUiRef = useRef<(v: { label: string } | null) => void>(() => undefined);
+  gpsUiRef.current = (v) => setGpsUi(v);
   const pinRef = useRef<{ x: number; z: number; label: string } | null>(null);
   const [pin, setPinState] = useState<string | null>(null);
   const wayRef = useRef<HTMLSpanElement>(null);
@@ -710,6 +726,47 @@ export default function App() {
       drive.onThud = (v) => audio.thud(Math.min(1, v / 15));
       const cockpit = new Cockpit();
       scene.add(cockpit.group);
+      const auto = new Autopilot();
+      const gps = new GpsWalk();
+      const autoTo = (x: number, z: number, label: string): void => {
+        if (!drive.car) return showToast("Get in a car first — the luxury cars are in the west car park.");
+        walk.stop();
+        gps.cancel();
+        gpsUiRef.current(null);
+        auto.plan(drive.x, drive.z, drive.yaw, x, z, label);
+        autoUiRef.current({ label, active: true });
+        showToast(`Autopilot on — heading to ${label}. Touch a control to take the wheel.`);
+      };
+      const walkGpsTo = (x: number, z: number, label: string): void => {
+        if (drive.car) return showToast("Get out of the car first, then walk there");
+        if (player.pos.y > 2.5) return showToast("Head downstairs first, and I will walk you there.");
+        walk.stop();
+        auto.cancel();
+        autoUiRef.current(null);
+        const inside = Math.abs(player.pos.x) < 23 && player.pos.z > -16 && player.pos.z < 15;
+        gps.plan(player.pos.x, player.pos.z, x, z, label, inside);
+        gpsUiRef.current({ label });
+        showToast(`Walking to ${label}…`);
+      };
+      const cancelAuto = (): void => {
+        const was = auto.active || gps.active;
+        auto.cancel();
+        gps.cancel();
+        autoUiRef.current(null);
+        gpsUiRef.current(null);
+        if (was) showToast("Your turn — you have the controls.");
+      };
+      const repaint = (): void => {
+        const car = drive.car;
+        const mat = car?.root.userData.paintMat as THREE.MeshPhysicalMaterial | undefined;
+        const paints = car?.root.userData.paints as number[] | undefined;
+        if (!car || !mat || !paints?.length) return;
+        const i = (((car.root.userData.paintIdx as number) ?? 0) + 1) % paints.length;
+        car.root.userData.paintIdx = i;
+        mat.color.setHex(paints[i]);
+        car.paint = paints[i];
+        audio.click();
+      };
       const carSpots: Obstacle[] = [];
       let lastYaw = 0;
       let lookedAt = -9;
@@ -731,11 +788,19 @@ export default function App() {
       };
       const getIn = (car: Vehicle) => {
         walk.stop();
+        gps.cancel();
+        auto.cancel();
+        gpsUiRef.current(null);
+        autoUiRef.current(null);
         askSeat(null);
         held.putAway();
         audio.click();
         drive.enter(car);
         if (car.own) world.city.seeInside(car.root, true);
+        // Seat the visitor at once: the loop ejects anyone found >2 m from the car
+        // before ride() gets its first frame, which nose-on entry (the limousine!)
+        // would always trigger.
+        player.pos.set(drive.x, drive.y, drive.z);
         player.yaw = lastYaw = drive.yaw + Math.PI;
         player.pitch = 0;
         blend = 0;
@@ -758,6 +823,8 @@ export default function App() {
           const free = freeSpot(world.spatial, door.x, door.y, door.z, player.radius + 0.02, player.height) ?? door;
           player.teleport(free.x, drive.y, free.z);
         }
+        auto.cancel();
+        autoUiRef.current(null);
         drive.leave();
         setDriving(null);
       };
@@ -1011,6 +1078,10 @@ export default function App() {
         honk: () => audio.honk(),
         city: cityPlan(world),
         goCity,
+        autopilotTo: autoTo,
+        walkGps: walkGpsTo,
+        cancelAuto,
+        repaintLuxury: repaint,
         vr,
         renderer,
         scene,
@@ -1071,6 +1142,8 @@ export default function App() {
         get loopErrors() { return loopErrors; },
         get quality() { return quality; },
         get drive() { return drive; },
+        get auto() { return auto; },
+        get gps() { return gps; },
         get effects() { return effects; },
         get visit() { return together; },
         get walk() { return walk; },
@@ -1447,6 +1520,7 @@ export default function App() {
       window.addEventListener("keyup", onKeyUp);
       window.addEventListener("blur", onBlur);
       window.addEventListener("resize", onResize);
+      window.visualViewport?.addEventListener("resize", onResize);
 
 
       // -------- Main loop --------
@@ -1465,7 +1539,7 @@ export default function App() {
       let fpsUiTimer = 0;
       let annTimer = 55;
       let chirpTimer = 5;
-      let farTimer = 8;
+      let farTimer = 5;
       let gullTimer = 18;
       let staffAwayFor = 0;
       let lastTourKey = "";
@@ -1598,7 +1672,7 @@ export default function App() {
         // Faint song from birds far across the grounds — never inside the branch.
         farTimer -= dt;
         if (farTimer <= 0) {
-          farTimer = 9 + Math.random() * 15;
+          farTimer = 6 + Math.random() * 9;
           if (!audio.inBranch) audio.farChirp();
         }
         const triggers: THREE.Vector3[] = [player.pos, guide.pos, ...npcs.triggers];
@@ -1628,6 +1702,20 @@ export default function App() {
             if (drive.car) showToast("Get out of the car first, then walk there");
             walk.stop();
           } else walk.update(dt, player, inputState);
+        } else if (gps.active) {
+          if (byHand || !allowMove || dockedRef.current || vr.active || drive.car) {
+            gps.cancel();
+            gpsUiRef.current(null);
+          } else {
+            const st = gps.update(dt, player, inputState);
+            if (st === "arrived") {
+              gpsUiRef.current(null);
+              showToast(`Arrived at ${gps.label}.`);
+            } else if (st === "blocked") {
+              gpsUiRef.current(null);
+              showToast("I could not find a way through — walk a little yourself, then try again.");
+            }
+          }
         }
         if (byHand && extraRef.current === "me") setExtra(null);
         if (dockedRef.current) {
@@ -1661,8 +1749,35 @@ export default function App() {
         if (drive.car && (vr.active || Math.hypot(player.pos.x - drive.x, player.pos.z - drive.z) > 2 || player.seat)) quitCar(vr.active); // something put them elsewhere
         if (drive.car) {
           const hands = allowMove && !dockedRef.current;
-          const push = inputState.f - inputState.b;
-          const fault = drive.update(dt, { push: hands ? push : 0, steer: hands ? inputState.r - inputState.l : 0, stop: !hands || inputState.jump }, around);
+          let push = inputState.f - inputState.b;
+          let steerIn = inputState.r - inputState.l;
+          let stopIn = !hands || inputState.jump;
+          if (auto.active && drive.car) {
+            if (hands && (Math.abs(push) > 0.08 || Math.abs(steerIn) > 0.08)) {
+              auto.cancel();
+              autoUiRef.current(null);
+              showToast("Autopilot off — you have the wheel.");
+            } else if (hands) {
+              const o = auto.update(dt, drive, drive.car.top ?? 19);
+              push = o.push;
+              steerIn = o.steer;
+              stopIn = o.stop;
+              if (o.status === "arrived") {
+                autoUiRef.current({ label: auto.label, active: false, arrived: true });
+                showToast(`Arrived at ${auto.label}.`);
+              } else if (o.status === "blocked") {
+                autoUiRef.current(null);
+                showToast("Autopilot stopped — the way is blocked. You have the wheel.");
+              }
+            }
+          }
+          const fault = drive.update(dt, { push: hands ? push : 0, steer: hands ? steerIn : 0, stop: stopIn }, around);
+          const luxWheels = (drive.car.root.userData.wheels ?? null) as { front: THREE.Group[]; all: THREE.Group[]; r: number; angle: number } | null;
+          if (luxWheels) {
+            luxWheels.angle += (drive.speed * dt) / luxWheels.r;
+            for (const w of luxWheels.all) w.rotation.x = luxWheels.angle;
+            for (const w of luxWheels.front) w.rotation.y = drive.steer * 0.9;
+          }
           if (drive.car.own) world.city.roll(drive.car.root as THREE.Group, drive.speed * dt, drive.steer);
           if (fault === "red") {
             audio.beep(230, 0.35, 0.12, "triangle");
@@ -1872,6 +1987,7 @@ export default function App() {
           raycaster.far = reach(4.2);
           const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
           if (speedRef.current) speedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
+          if (autoSpeedRef.current) autoSpeedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
           const goal = pinRef.current;
           if (goal) {
             const gx = goal.x - p.x, gz = goal.z - p.z;
@@ -2066,6 +2182,7 @@ export default function App() {
         window.removeEventListener("keyup", onKeyUp);
         window.removeEventListener("blur", onBlur);
         window.removeEventListener("resize", onResize);
+        window.visualViewport?.removeEventListener("resize", onResize);
         controls.dispose();
         audio.stopSpeech();
         guide.dispose();
@@ -2194,7 +2311,9 @@ export default function App() {
   const goPinned = () => {
     const to = pinRef.current;
     if (!to || !G.current) return;
-    G.current.goCity(to.x, to.z, SIGHTS.find((s) => s.at[0] === to.x && s.at[1] === to.z)?.yaw);
+    // Driving: Autopilot takes the wheel. On foot: walk there without touching the controls.
+    if (G.current.drive.car) G.current.autopilotTo(to.x, to.z, to.label);
+    else G.current.walkGps(to.x, to.z, to.label);
     if (compact) setExtra(null);
   };
   const goLobby = () => {
@@ -2555,6 +2674,7 @@ export default function App() {
     g.player.teleport(free.x, gp.y, free.z, Math.atan2(free.x - gp.x, free.z - gp.z));
     showToast("You are next to Riya");
   };
+  const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
   const statusPills = (
     <>
       {tokenNote && myToken != null && !docked && (
@@ -2590,6 +2710,13 @@ export default function App() {
           <button className="icon-btn" aria-label={tr("Clear the destination", "मंज़िल हटाएँ", "ठिकाण काढा")} onClick={() => setPin(null)}><Icon name="close" /></button>
         </div>
       )}
+      {gpsUi && !docked && extra !== "map" && (
+        <div className="hud-pill pointer-events-auto !pr-1.5">
+          <Icon name="walk" solid className="h-5 w-5 shrink-0 text-link" />
+          <span className="min-w-0 truncate">{tr(`Walking to ${gpsUi.label}`, `${gpsUi.label} की ओर चल रहे हैं`, `${gpsUi.label} कडे चालत आहे`)}</span>
+          <button className="btn btn-sm" onClick={() => G.current?.cancelAuto()}>{tr("Stop", "रुकें", "थांबा")}</button>
+        </div>
+      )}
       {trip && extra !== "map" && (
         <div className="hud-pill pointer-events-auto !pr-1.5">
           <Icon name="walk" solid className="h-5 w-5 shrink-0 text-link" />
@@ -2612,7 +2739,7 @@ export default function App() {
   );
 
   return (
-    <div className={`relative h-dvh w-screen overflow-hidden font-sans text-ink ${sky === "night" && started ? "is-night" : ""} ${access.large ? "large-text" : ""}`}>
+    <div className={`relative h-dvh w-screen overflow-hidden bg-[#0a0e1a] font-sans text-ink ${sky === "night" && started ? "is-night" : ""} ${access.large ? "large-text" : ""}`}>
       <div
         ref={mountRef}
         className="absolute inset-0"
@@ -2687,6 +2814,59 @@ export default function App() {
             </>
           )}
 
+      {luxCar && !docked && (
+        <div className="tesla" role="group" aria-label={tr("Luxury car controls", "लग्ज़री कार नियंत्रण", "लक्झरी कार नियंत्रणे")}>
+          <details>
+            <summary>
+              <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-[#e6bd28]" />
+              <span className="tesla-name">{luxCar.name}</span>
+              <span ref={autoSpeedRef} className="tesla-speed">0 km/h</span>
+              <Icon name="next" className="h-4 w-4 shrink-0 opacity-60" />
+            </summary>
+            <div className="tesla-body">
+              {luxCar.blurb && <p className="tesla-blurb">{tr(...luxCar.blurb)}</p>}
+              <div className="tesla-specs">
+                <span>{Math.round((luxCar.top ?? 19) * 3.6)} km/h top</span>
+                <span>0–100 · {((27.8 / (luxCar.accel ?? 4.4)) * 1.25).toFixed(1)}s</span>
+                <span>{tr("Autopilot", "ऑटोपायलट", "ऑटोपायलट")}</span>
+              </div>
+              {autoUi?.active ? (
+                <div className="tesla-auto">
+                  <span className="min-w-0 flex-1 truncate">{tr("Autopilot to", "ऑटोपायलट:", "ऑटोपायलट:")} {autoUi.label}</span>
+                  <button className="btn btn-sm" onClick={() => G.current?.cancelAuto()}>{tr("Take over", "कमरा लें", "ताबा घ्या")}</button>
+                </div>
+              ) : autoUi?.arrived ? (
+                <p className="tesla-done">
+                  {tr(`Arrived at ${autoUi.label}.`, `${autoUi.label} पहुँच गए।`, `${autoUi.label} येथे पोहोचलात.`)}{" "}
+                  <button className="btn btn-sm" onClick={() => setAutoUi(null)}>{tr("Drive myself", "खुद चलाएँ", "स्वतः चालवा")}</button>
+                </p>
+              ) : (
+                <>
+                  <p className="tesla-hint">{tr("Autopilot to…", "ऑटोपायलट से जाएँ…", "ऑटोपायलटने जा…")}</p>
+                  <div className="tesla-dests">
+                    {pin && pinRef.current && (
+                      <button className="btn btn-sm btn-go" onClick={() => pinRef.current && G.current?.autopilotTo(pinRef.current.x, pinRef.current.z, pinRef.current.label)}>
+                        {pin}
+                      </button>
+                    )}
+                    {SIGHTS.map((sg) => (
+                      <button key={sg.id} className="btn btn-sm" onClick={() => G.current?.autopilotTo(sg.at[0], sg.at[1], tr(...sg.name))}>
+                        {tr(...sg.name)}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {luxCar.root.userData.paintMat && (
+                <button className="btn btn-sm tesla-paint" onClick={() => G.current?.repaintLuxury()}>
+                  <Icon name="shuffle" className="h-4 w-4" /> {tr("Change paint", "रंग बदलें", "रंग बदला")}
+                </button>
+              )}
+              <p className="tesla-note">{tr("Touch the stick or a key to take the wheel yourself.", "स्टिक छूते ही नियंत्रण आपके हाथ में।", "स्टिक दाबताच नियंत्रण तुमच्याकडे.")}</p>
+            </div>
+          </details>
+        </div>
+      )}
           <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
             {tourUi.running && (
               <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">

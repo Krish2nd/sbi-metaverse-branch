@@ -528,41 +528,42 @@ export class BranchAudio {
     const ctx = this.ctx;
     const lp = ctx.createBiquadFilter();
     lp.type = "lowpass";
-    lp.frequency.value = 950;
-    lp.Q.value = 0.4;
-    if (typeof ctx.createStereoPanner === "function") {
-      const pan = ctx.createStereoPanner();
-      pan.pan.value = Math.random() * 1.6 - 0.8;
-      lp.connect(pan);
-      pan.connect(this.master);
-    } else {
-      lp.connect(this.master);
-    }
-    const bird = (at: number, base: number, vol: number): void => {
-      const n = 2 + Math.floor(Math.random() * 3);
+    lp.frequency.value = 1500;
+    lp.Q.value = 0.5;
+    lp.connect(this.master);
+    const bird = (at: number, base: number, vol: number, panFrom: number, panTo: number): void => {
+      let out: AudioNode = lp;
+      if (typeof ctx.createStereoPanner === "function") {
+        const pan = ctx.createStereoPanner();
+        pan.pan.setValueAtTime(panFrom, at);
+        pan.pan.linearRampToValueAtTime(panTo, at + 1.4);
+        pan.connect(lp);
+        out = pan;
+      }
+      const n = 3 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) {
-        const st = at + i * (0.24 + Math.random() * 0.16);
+        const st = at + i * (0.2 + Math.random() * 0.12);
         const o = ctx.createOscillator();
         o.type = "sine";
-        const f = base * (0.92 + Math.random() * 0.18);
+        const f = base * (0.92 + Math.random() * 0.2);
         o.frequency.setValueAtTime(f, st);
-        o.frequency.exponentialRampToValueAtTime(f * 1.18, st + 0.07);
-        o.frequency.exponentialRampToValueAtTime(f * 0.9, st + 0.15);
+        o.frequency.exponentialRampToValueAtTime(f * 1.22, st + 0.06);
+        o.frequency.exponentialRampToValueAtTime(f * 0.9, st + 0.16);
         const g = ctx.createGain();
         g.gain.setValueAtTime(0.0001, st);
-        g.gain.exponentialRampToValueAtTime(vol, st + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.16);
+        g.gain.exponentialRampToValueAtTime(vol, st + 0.035);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.22);
         o.connect(g);
-        g.connect(lp);
+        g.connect(out);
         o.start(st);
-        o.stop(st + 0.18);
+        o.stop(st + 0.26);
       }
     };
     const t0 = ctx.currentTime + 0.03;
-    bird(t0, 1700 + Math.random() * 600, 0.02);
-    if (Math.random() < 0.6) bird(t0 + 0.9 + Math.random() * 0.9, 1400 + Math.random() * 500, 0.012);
+    const pan0 = Math.random() * 1.4 - 0.7;
+    bird(t0, 1400 + Math.random() * 450, 0.05, pan0, pan0 + (Math.random() * 0.6 - 0.3));
+    if (Math.random() < 0.7) bird(t0 + 1.1 + Math.random() * 0.9, 1200 + Math.random() * 400, 0.03, -pan0, -pan0 + (Math.random() * 0.6 - 0.3));
   }
-
   /**
    * The sea breathing: brown noise through a soft lowpass, swelling and easing with a
    * slow double rhythm like lines of surf rolling in. Gentle by design — the level
