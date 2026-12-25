@@ -63,7 +63,9 @@ export class QualityManager {
       this.cb.onInteriorLights(true);
     } else {
       this.cb.onPixelRatio(Math.min(1, this.maxPixelRatio) * 0.75);
-      this.cb.onShadows(true, 640);
+      // Low is the cooling mode, not just a smaller shadow map. Skipping the
+      // shadow pass removes a whole extra render of the scene on a phone.
+      this.cb.onShadows(false, 640);
       this.cb.onInteriorLights(false);
     }
   }
@@ -90,7 +92,10 @@ export class QualityManager {
     const maxIdx = LEAN ? ORDER.indexOf("medium") : ORDER.indexOf("high");
     const idx = ORDER.indexOf(this.tier);
     let next: EffectiveTier = this.tier;
-    if (this.fps < 27 && idx > 0) next = ORDER[idx - 1];
+    // A phone can be getting hot even at 30–40 fps. Step down before it is
+    // barely usable, while the 55 fps upgrade threshold gives hysteresis and
+    // prevents the quality from oscillating between tiers.
+    if (this.fps < 40 && idx > 0) next = ORDER[idx - 1];
     else if (this.fps >= 55 && idx < maxIdx) next = ORDER[idx + 1];
     if (next !== this.tier) {
       this.apply(next);

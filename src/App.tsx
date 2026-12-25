@@ -474,7 +474,13 @@ export default function App() {
     const timers: number[] = [];
 
     try {
-      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      // Phones should use the efficient graphics chip and avoid multisample
+      // rendering. A discrete/high-performance GPU can otherwise stay busy and
+      // hot even when the scene itself is small.
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !LEAN,
+        powerPreference: LEAN ? "low-power" : "high-performance",
+      });
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.shadowMap.enabled = true;
@@ -1129,7 +1135,9 @@ export default function App() {
       effects.glow = 0.1;
       const quality = new QualityManager({
         onDetail: (tier) => {
-          effects.setEnabled(tier === "high");
+          // The post-processing chain uses several full-screen, multi-tap
+          // passes. It is a desktop finishing effect, not a phone effect.
+          effects.setEnabled(tier === "high" && !LEAN);
           world.city.setTufts(tier === "high" ? 1 : tier === "medium" ? 0.4 : 0);
         },
         onPixelRatio: (pr) => renderer.setPixelRatio(pr),
@@ -1613,9 +1621,15 @@ export default function App() {
         guide.pos.set(1.45, -0.32, 18.1);
       };
       let sleepTimer = 0;
+      // The visibility handlers are installed before the loop is declared. Keep
+      // a reference so a hidden tab can be resumed without duplicating loops.
+      let resumeLoop: (() => void) | null = null;
       const onHide = () => {
         remember();
         keys.clear();
+        // requestAnimationFrame may keep firing in a background tab or PWA.
+        // Stop the GPU work instead of leaving the phone rendering in secret.
+        renderer.setAnimationLoop(null);
         audio.sleep(true);
         // After a few seconds away, hand back graphics memory so the phone keeps the page.
         if (LEAN && !vr.active)
@@ -1626,6 +1640,7 @@ export default function App() {
       const onShow = () => {
         window.clearTimeout(sleepTimer);
         audio.sleep(false);
+        if (resumeLoop && !disposed) renderer.setAnimationLoop(resumeLoop);
         if (contextGone) rescueSoon();
       };
       const onVisibility = () => (document.hidden ? onHide() : onShow());
@@ -1769,7 +1784,7 @@ export default function App() {
       const carBefore = new THREE.Vector3();
       let lastCar = 0;
       const loop = () => {
-        if (disposed) return;
+        if (disposed || document.hidden) return;
         try {
         const dtMs = clock.getDelta() * 1000;
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
@@ -2302,6 +2317,7 @@ export default function App() {
           if (loopErrors.length < 4) showToast(`Render hiccup — recovering (${loopErrors.length})`);
         }
       };
+      resumeLoop = loop;
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
       const savedTier = qualityStore.get();
