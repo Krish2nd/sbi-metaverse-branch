@@ -474,7 +474,13 @@ export default function App() {
     const timers: number[] = [];
 
     try {
-      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+      // Phones should use the efficient graphics chip and avoid multisample
+      // rendering. A discrete/high-performance GPU can otherwise stay busy and
+      // hot even when the scene itself is small.
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !LEAN,
+        powerPreference: LEAN ? "low-power" : "high-performance",
+      });
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.shadowMap.enabled = true;
@@ -1129,7 +1135,9 @@ export default function App() {
       effects.glow = 0.1;
       const quality = new QualityManager({
         onDetail: (tier) => {
-          effects.setEnabled(tier === "high");
+          // The post-processing chain uses several full-screen, multi-tap
+          // passes. It is a desktop finishing effect, not a phone effect.
+          effects.setEnabled(tier === "high" && !LEAN);
           world.city.setTufts(tier === "high" ? 1 : tier === "medium" ? 0.4 : 0);
         },
         onPixelRatio: (pr) => renderer.setPixelRatio(pr),
@@ -1613,9 +1621,15 @@ export default function App() {
         guide.pos.set(1.45, -0.32, 18.1);
       };
       let sleepTimer = 0;
+      // The visibility handlers are installed before the loop is declared. Keep
+      // a reference so a hidden tab can be resumed without duplicating loops.
+      let resumeLoop: (() => void) | null = null;
       const onHide = () => {
         remember();
         keys.clear();
+        // requestAnimationFrame may keep firing in a background tab or PWA.
+        // Stop the GPU work instead of leaving the phone rendering in secret.
+        renderer.setAnimationLoop(null);
         audio.sleep(true);
         // After a few seconds away, hand back graphics memory so the phone keeps the page.
         if (LEAN && !vr.active)
@@ -1626,6 +1640,7 @@ export default function App() {
       const onShow = () => {
         window.clearTimeout(sleepTimer);
         audio.sleep(false);
+        if (resumeLoop && !disposed) renderer.setAnimationLoop(resumeLoop);
         if (contextGone) rescueSoon();
       };
       const onVisibility = () => (document.hidden ? onHide() : onShow());
@@ -1769,7 +1784,7 @@ export default function App() {
       const carBefore = new THREE.Vector3();
       let lastCar = 0;
       const loop = () => {
-        if (disposed) return;
+        if (disposed || document.hidden) return;
         try {
         const dtMs = clock.getDelta() * 1000;
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
@@ -2302,6 +2317,7 @@ export default function App() {
           if (loopErrors.length < 4) showToast(`Render hiccup — recovering (${loopErrors.length})`);
         }
       };
+      resumeLoop = loop;
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
       const savedTier = qualityStore.get();
@@ -3642,7 +3658,7 @@ export default function App() {
                   <li><b>People &amp; motion.</b> Microsoft Rocketbox Avatar Library, MIT Licence. Rigs, faces, clothing and captured walks/runs/sits are from that library; converted for the web with rocketbox-threejs (MIT). See <a className="underline" href="./models/people/CREDITS.txt" target="_blank" rel="noreferrer">models/people/CREDITS.txt</a>.</li>
                   <li><b>Cars.</b> <a className="underline" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noreferrer">Generic passenger car pack</a> by Comrade1280, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, adapted for the web.</li>
                   <li><b>Luxury supercars.</b> Ferrari SF90 XX, Lamborghini Revuelto, McLaren Elva, McLaren Artura, Lamborghini Estoque and Lamborghini Urus by <b>Ddiaz Design</b>, and Ferrari F40 by <b>Black Snow</b>, via Sketchfab under <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>; resized and recoloured for the web.</li>
-                  <li><b>Boats.</b> Sport fishing yacht and catamaran sailboat from <a className="underline" href="https://mint.gg/free-3d-models" target="_blank" rel="noreferrer">Mint</a>, CC0. <b>Birdsong.</b> American robin recording by G. McGrane (public domain) and common blackbird by Diana Tudor (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), via Wikimedia Commons.</li>
+                  <li><b>Boats.</b> Cruiser motor yacht by <a className="underline" href="https://sketchfab.com/3d-models/boat-bd6166ae8e294bd4a7d4e46be7f80f5d" target="_blank" rel="noreferrer">milamila</a>, <a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>; catamaran sailboat from <a className="underline" href="https://mint.gg/free-3d-models" target="_blank" rel="noreferrer">Mint</a>, CC0. See <a className="underline" href="./models/boats/CREDITS.txt" target="_blank" rel="noreferrer">boat credits</a>. <b>Birdsong.</b> American robin recording by G. McGrane (public domain) and common blackbird by Diana Tudor (<a className="underline" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>), via Wikimedia Commons.</li>
                   <li><b>Trees.</b> generated with <a className="underline" href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> by Daniel Greenheck (MIT); bark from Poly Haven (CC0). The palms are built here with an AI-generated leaf picture. Details of all changes are in <a className="underline" href="./models/street/CREDITS.txt" target="_blank" rel="noreferrer">models/street/CREDITS.txt</a>.</li>
                   <li><b>Visiting together.</b> <a className="underline" href="https://github.com/dmotz/trystero" target="_blank" rel="noreferrer">Trystero</a> (MIT). <b>AI on this computer.</b> <a className="underline" href="https://github.com/mlc-ai/web-llm" target="_blank" rel="noreferrer">WebLLM</a> with Alibaba's Qwen3.5 2B, both Apache 2.0.</li>
                   <li><b>Branch, roads &amp; furniture.</b> built here from primitives with hand-authored procedural PBR textures (no third-party files).</li>

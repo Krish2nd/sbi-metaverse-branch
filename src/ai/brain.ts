@@ -1,4 +1,5 @@
 import { Saved, type Lang } from "../bank/lang";
+import { LEAN } from "../sbi/lean";
 import { checkAnswer, hideNumbers, instructions, type Turn } from "./facts";
 
 /**
@@ -90,6 +91,12 @@ class DeviceBrain {
 
   /** Downloads the model the first time; later it comes from the browser's own storage. */
   async load(): Promise<void> {
+    if (LEAN) {
+      // A 2B model and a WebGL metaverse compete for the same phone CPU/GPU.
+      // Keep the saved setting from silently starting a hot model on a phone.
+      this.stop("unsupported");
+      return;
+    }
     if (this.worker || this.state.status === "checking") return;
     this.set("checking");
     type Gpu = { requestAdapter(o?: object): Promise<{ features: Set<string>; limits: { maxStorageBufferBindingSize: number } } | null> };
@@ -143,7 +150,7 @@ export function aiReady(lang: Lang): boolean {
   const { mode, key } = aiStore.get();
   if (mode === "google") return key.length > 0 && navigator.onLine !== false;
   // The small model writes poor Hindi and Marathi, so those keep the prepared answers.
-  return mode === "device" && lang === "en" && device.get().status === "ready";
+  return !LEAN && mode === "device" && lang === "en" && device.get().status === "ready";
 }
 
 export async function askAi(question: string, history: Turn[], lang: Lang, serving: number, onText: (t: string) => void): Promise<string> {
