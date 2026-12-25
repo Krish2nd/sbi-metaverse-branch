@@ -116,10 +116,12 @@ const SRClass: SRConstructor | undefined =
 const SR_SUPPORTED = Boolean(SRClass);
 
 /** The opening camera move: seconds, and the points it passes. */
-const ARRIVAL = 5.6;
-const FROM = new THREE.Vector3(33, 17, 45);
-const OVER = new THREE.Vector3(18, 10, 44);
-const DOWN = new THREE.Vector3(-7, 2.4, 33);
+// Shorter and lower than the old sweeping drop: a long fast descent reveals
+// new geometry every frame, which is where the opening stutters lived.
+const ARRIVAL = 3.4;
+const FROM = new THREE.Vector3(17, 9.5, 41);
+const OVER = new THREE.Vector3(9, 5.5, 39);
+const DOWN = new THREE.Vector3(-5, 2.2, 31);
 const FRONT = new THREE.Vector3(0, 4.6, 12);
 
 interface GameRefs {
@@ -479,8 +481,12 @@ export default function App() {
     void library.loadLead().then((missing) => {
       if (G.current?.people !== library) return;
       setPeopleStatus(missing ? "partial" : "ready");
-      void whenIdle(2000)
-        .then(() => library.load())
+      void (async () => {
+        await whenIdle(2000);
+        // Not during the opening drop either: its model decodes froze the descent.
+        while (arriveRef.current >= 0) await new Promise((r) => setTimeout(r, 250));
+        return library.load();
+      })()
         .then((rest) => {
           if (rest && G.current?.people === library) setPeopleStatus("partial");
         });
@@ -813,7 +819,9 @@ export default function App() {
       const carNear = (): Vehicle | null => {
         if (drive.car || player.seat || vrActive() || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
         let best: Vehicle | null = null;
-        let near = 1.5;
+        // Only when actually touching the car: at the old range the prompt
+        // offered to drive every car the visitor merely walked past.
+        let near = 0.5;
         for (const car of [...world.city.parked, ...assets.vehicles]) {
           const { x, z } = car.root.position;
           const dx = player.pos.x - x, dz = player.pos.z - z;
@@ -871,6 +879,8 @@ export default function App() {
       // ---------------- Sailing the boats at the jetty ----------------
       const sail = new Sail();
       let lastSailYaw = 0;
+      /** 0..1 as the skipper settles into the helm seat after boarding. */
+      let boatSeat = 0;
       const helmTmp = new THREE.Vector3();
       let seaTimer = 0;
       let seaFound = new Set<string>();
@@ -905,7 +915,8 @@ export default function App() {
       const boatNear = (): Boat | null => {
         if (sail.boat || drive.car || player.seat || vrActive() || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
         let best: Boat | null = null;
-        let near = 5;
+        // Stepping distance from the hull, not "somewhere on the jetty".
+        let near = 1.6;
         for (const boat of world.city.boats) {
           if (!boat.loaded) continue;
           const dx = player.pos.x - boat.x, dz = player.pos.z - boat.z;
@@ -929,6 +940,7 @@ export default function App() {
         audio.click();
         sail.enter(boat);
         lastSailYaw = boat.yaw;
+        boatSeat = 0;
         player.pos.copy(sail.helm(new THREE.Vector3()));
         player.yaw = lastYaw = boat.yaw + Math.PI;
         player.pitch = 0;
@@ -1982,9 +1994,19 @@ export default function App() {
           lastSailYaw = sail.yaw;
           // Seated at the helm. player.update does not run while sailing, so the
           // sit pose is set here; the avatar settles by the spec's seatDrop.
-          player.avatar.group.position.set(player.pos.x, player.pos.y - (sail.boat.spec.seatDrop ?? 0), player.pos.z);
-          player.avatar.group.rotation.y = Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw));
-          player.avatar.arms = null;
+          // It eases down over half a second, rides the boat's own pitch and
+          // roll, and keeps a hand forward — levelling the avatar while the
+          // boat rolled underneath is what made the seat look pasted on.
+          boatSeat = Math.min(1, boatSeat + dt / 0.55);
+          const settle = boatSeat * boatSeat * (3 - 2 * boatSeat);
+          player.avatar.group.position.set(player.pos.x, player.pos.y - (sail.boat.spec.seatDrop ?? 0) * settle, player.pos.z);
+          player.avatar.group.rotation.set(
+            sail.boat.group.rotation.x * settle,
+            Math.atan2(-Math.sin(player.yaw), -Math.cos(player.yaw)),
+            sail.boat.group.rotation.z * settle,
+            "YXZ"
+          );
+          player.avatar.arms = "hold";
           player.avatar.update("sit", performance.now() / 1000, dt, steerNow * 0.6, 0);
           audio.engine(sail.speed, hands ? Math.max(0, inputState.f) : 0);
           seaTimer += dt;
@@ -2080,6 +2102,8 @@ export default function App() {
         crowdObstacles[0].copy(player.pos);
         crowdObstacles[1].copy(guide.pos);
         npcs.setObstacles(crowdObstacles);
+        npcs.raining = skyRef.current.rain;
+        guide.raining = skyRef.current.rain;
         npcs.update(dt, t, player.pos, world, world.city, vr.active ? player.pos : camera.position);
 
         // A staff answer keeps playing after the talk panel closes. It stops when the
@@ -2172,7 +2196,9 @@ export default function App() {
           if (car) car.body.enabled = false;
           const tHit = raycastColliders(world.spatial, headPos, desPos, 0.24);
           desPos.lerpVectors(headPos, desPos, Math.max(0.1, tHit));
-          camera.position.lerp(desPos, Math.min(1, dt * 16));
+          // Frame-rate independent damping: the old linear factor jumped
+          // with every hitch in frame time, part of the driving tremble.
+          camera.position.lerp(desPos, 1 - Math.exp(-dt * 11));
           // ensure never inside geometry after smoothing
           const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
           if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
@@ -2387,7 +2413,10 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
-        if (frames % quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+        // During the opening drop the shadow pass refreshes far less often:
+        // it is one of the heaviest things a frame can do, and the opening
+        // scene is still enough that a stale shadow goes unnoticed.
+        if (frames % (arriveRef.current >= 0 ? quality.shadowEvery * 8 : quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
         if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
@@ -2546,8 +2575,11 @@ export default function App() {
     if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
-    // Entering starts the crowd loading at once (it otherwise waits for idle).
-    void g.people.load();
+    // The crowd decodes model by model on the main thread: starting that
+    // during the opening camera drop froze it again and again. When the drop
+    // plays, the crowd follows once it lands; otherwise it starts at once.
+    if (invited || calm) void g.people.load();
+    else window.setTimeout(() => { if (G.current === g) void g.people.load(); }, ARRIVAL * 1000 + 900);
     g.audio.ensure();
     if (!g.audio.enabled) {
       g.audio.toggle();

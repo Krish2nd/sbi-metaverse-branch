@@ -373,8 +373,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
   for (let px = jettyStartX - 1; px > jettyEndX; px -= 5.5)
     for (const dz of [-1.45, 1.45]) b.cyl(jettyWood, 0.09, 0.09, 4.6, px, GY - 2.25, JETTY_Z + dz, { group: G });
   const boats: Boat[] = [
-    new Boat(BOAT_SPECS[0], shoreX(JETTY_Z + 5.5) - 15, JETTY_Z + 5.5, Math.PI),
-    new Boat(BOAT_SPECS[1], shoreX(JETTY_Z - 5.5) - 15, JETTY_Z - 5.5, Math.PI),
+    // Moored clear of each other: at +-5.5 m their hulls overlapped at the
+    // pier head, and the nearer always won the boarding prompt.
+    new Boat(BOAT_SPECS[0], shoreX(JETTY_Z + 8.5) - 17, JETTY_Z + 8.5, Math.PI),
+    new Boat(BOAT_SPECS[1], shoreX(JETTY_Z - 8.5) - 17, JETTY_Z - 8.5, Math.PI),
   ];
   for (const boat of boats) group.add(boat.group);
 

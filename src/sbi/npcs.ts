@@ -22,6 +22,42 @@ const FLOOR_CULL = 15;
 /** Beyond this range a character stops casting shadows. */
 const CHAR_SHADOW = 13;
 
+/** Umbrella colours, one shared material each. */
+const UMBRELLA_COLOURS = [0x1c2733, 0x3a0f14, 0x14261c, 0x2b2140, 0x101418];
+const umbrellaMats = new Map<number, THREE.MeshStandardMaterial>();
+const umbrellaPoleMat = new THREE.MeshStandardMaterial({ color: 0x2a2d33, roughness: 0.45, metalness: 0.6 });
+const umbrellaCanopyGeo = new THREE.ConeGeometry(0.64, 0.24, 10, 1, true);
+const umbrellaPoleGeo = new THREE.CylinderGeometry(0.011, 0.011, 1.18, 6).translate(0, 0.59, 0);
+const umbrellaTipGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.17, 6).translate(0, 0.085, 0);
+
+/**
+ * A handheld umbrella in avatar space (+z ahead, feet at the origin): the
+ * pole rises from the right hand and leans in over the head; the canopy sits
+ * above it, tipped slightly forward.
+ */
+export function makeUmbrella(hex: number): THREE.Group {
+  let mat = umbrellaMats.get(hex);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.9, side: THREE.DoubleSide });
+    umbrellaMats.set(hex, mat);
+  }
+  const g = new THREE.Group();
+  g.name = "umbrella";
+  g.position.set(-0.27, 0.92, 0.16);
+  const pole = new THREE.Mesh(umbrellaPoleGeo, umbrellaPoleMat);
+  pole.rotation.z = -0.14; // top leans in toward the head (the hand is at -x)
+  const canopy = new THREE.Mesh(umbrellaCanopyGeo, mat);
+  canopy.position.set(0.17, 1.17, 0.03);
+  canopy.castShadow = true;
+  const tip = new THREE.Mesh(umbrellaTipGeo, umbrellaPoleMat);
+  tip.position.set(0.185, 1.28, 0.03);
+  tip.rotation.z = -0.14;
+  g.add(pole, canopy, tip);
+  g.rotation.x = 0.15; // tipped forward, into the rain
+  g.visible = false;
+  return g;
+}
+
 /** What a customer has come to do: a token, a seat, a counter, and home again. */
 interface Errand {
   step: "token" | "seat" | "wait" | "counter" | "served" | "leave" | "away";
@@ -80,6 +116,8 @@ export interface NPC {
   talkUntil: number;
   /** What a member of staff works on. */
   job?: Job;
+  /** Their umbrella, up only outdoors in the rain. */
+  umbrella?: THREE.Group;
 }
 
 /** Distance along a ray to an upright person, or null. */
@@ -110,6 +148,8 @@ export class NPCManager {
   private welcomed = -Infinity;
   /** Small things in the hands of people at work. */
   private readonly tools: { who: NPC; notes: THREE.Mesh; stamp: THREE.Mesh }[] = [];
+  /** It is raining: everyone who is out opens their umbrella. */
+  raining = false;
   /** The straight walks outdoors, as x1, z1, x2, z2. */
   lines: [number, number, number, number][] = [];
   private doorTriggers: THREE.Vector3[] = [];
@@ -727,6 +767,25 @@ export class NPCManager {
       n.avatar.group.position.copy(n.pos);
       const rotation = n.yaw - n.avatar.group.rotation.y;
       n.avatar.group.rotation.y += Math.atan2(Math.sin(rotation), Math.cos(rotation)) * (1 - Math.exp(-dt * 10));
+      // Umbrellas are made on the first rainy frame outdoors, not at setup:
+      // building two dozen of them while the crowd forms perturbs the very
+      // first seconds of crowd behaviour (the crowd test caught exactly that).
+      if (this.raining && !n.seated && (n.role === "pedestrian" || n.role === "guard" || n.role === "customer")) {
+        const outside = Math.abs(n.pos.x) > 20.4 || n.pos.z > 14.2 || n.pos.z < -14.4;
+        if (outside && !n.umbrella) {
+          n.umbrella = makeUmbrella(UMBRELLA_COLOURS[Math.abs(Math.round(n.pos.x * 7 + n.pos.z * 13)) % UMBRELLA_COLOURS.length]);
+          n.avatar.group.add(n.umbrella);
+        }
+      }
+      if (n.umbrella) {
+        const outside = Math.abs(n.pos.x) > 20.4 || n.pos.z > 14.2 || n.pos.z < -14.4;
+        n.umbrella.visible = this.raining && outside && !n.seated;
+        if (n.umbrella.visible) {
+          // Leaning into the walk and swaying a little with the stride.
+          n.umbrella.rotation.x = 0.14 + n.pace * 0.05;
+          n.umbrella.rotation.z = Math.sin(t * 3.4 + n.pos.x * 0.7 + n.pos.z) * 0.035 * Math.min(1, n.pace);
+        }
+      }
 
       // Level of detail: a skinned character costs real GPU time even when it
       // covers a few pixels, and there are dozens of them spread across the

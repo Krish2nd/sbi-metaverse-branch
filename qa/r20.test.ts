@@ -76,6 +76,44 @@ export function run(): void {
   // ---- Spec sanity ----
   ok(BOAT_SPECS.every((s) => s.length > s.beam && s.top > 5), "boat specs are boat-shaped");
 
+  // ---- The bridge is a wall to boats: no clipping through the low deck ----
+  const bridgeRun = (fromZ: number, yaw: number, northSide: boolean): void => {
+    boat.x = -200; boat.z = fromZ; boat.yaw = yaw;
+    const s2 = new Sail();
+    s2.enter(boat);
+    for (let i = 0; i < 900; i++) s2.update(1 / 30, 1, 0, i / 30);
+    ok(northSide ? boat.z < 33 - 8 : boat.z > 33 + 8, `boat slides along the bridge side (${boat.z.toFixed(1)})`);
+  };
+  bridgeRun(5, 0, true);
+  bridgeRun(62, Math.PI, false);
+
+  // ---- Rainbow is a per-pixel spectrum bow; birds keep the night off ----
+  let rainbow: THREE.Object3D | undefined;
+  world.root.traverse((o) => { if (o.name === "rainbow") rainbow = o; });
+  const bowMat = rainbow ? (rainbow as THREE.Mesh).material as THREE.ShaderMaterial : undefined;
+  ok(!!bowMat && "uInner" in bowMat.uniforms && "uOuter" in bowMat.uniforms, "rainbow band carries its spectrum in a shader");
+  const horizon = world.horizon as unknown as { set: (t: string, r: boolean) => unknown; birds: THREE.Object3D; gulls: THREE.Object3D };
+  horizon.set("night", false);
+  ok(!horizon.birds.visible && !horizon.gulls.visible, "no birds fly at night");
+  horizon.set("day", false);
+  ok(horizon.birds.visible && horizon.gulls.visible, "birds return by day");
+
+  // ---- The big airliner is bigger, lower and closer ----
+  const flights = (world.horizon.planes as unknown as { flights: { group: THREE.Group }[] }).flights;
+  ok(flights.length === 5 && flights[4].group.scale.x > 1.8, "the big jet flies bigger than the rest");
+
+  // ---- Umbrellas: up outdoors in the rain, never indoors ----
+  npcs.raining = true;
+  const ped = npcs.npcs.find((n) => n.role === "pedestrian" && n.pos.z > 14.2)!;
+  const staff = npcs.npcs.find((n) => n.role === "staff")!;
+  const me2 = new THREE.Vector3(0, 0, 20);
+  for (let i = 0; i < 5; i++) npcs.update(1 / 60, i / 60, me2, world, world.city);
+  ok(!!ped.umbrella && ped.umbrella.visible, "a pedestrian out in the rain raises an umbrella");
+  ok(!staff.umbrella, "nobody indoors gets an umbrella");
+  npcs.raining = false;
+  npcs.update(1 / 60, 1, me2, world, world.city);
+  ok(!!ped.umbrella && !ped.umbrella.visible, "the umbrella comes down when the rain stops");
+
   console.log(failed ? `${failed} FAILED` : "ALL OK");
   if (failed) throw new Error("r20 checks failed");
 }

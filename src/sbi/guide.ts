@@ -7,6 +7,7 @@ import { moveBody, resolveVertical, type PhysicsBody } from "./physics";
 import { FLOOR_HEIGHTS } from "./elevators";
 import type { BranchAudio } from "./audio";
 import { DESK, indoors, OUTING, postFor, type Post, type Waiting } from "./manners";
+import { makeUmbrella } from "./npcs";
 
 interface WalkTask {
   kind: "walk";
@@ -101,6 +102,9 @@ export class Guide {
     this.lastTopic = topic;
   }
   private readonly tag = makeTagSprite();
+  private readonly umbrella = makeUmbrella(0x1c2733);
+  /** It is raining: up goes the umbrella whenever she is out of doors. */
+  raining = false;
 
   constructor(scene: THREE.Object3D, people: AvatarLibrary) {
     this.avatar = people.create({ role: "guide", female: true }, 2);
@@ -108,6 +112,7 @@ export class Guide {
     this.tag.position.set(0, 1.91, 0);
     this.tag.visible = false;
     this.avatar.group.add(this.tag);
+    this.avatar.group.add(this.umbrella);
     scene.add(this.avatar.group);
     this.body = { pos: this.pos, vel: this.vel, radius: 0.28, height: 1.72, grounded: true };
     // Seated at her desk, facing the entrance doors.
@@ -692,6 +697,11 @@ export class Guide {
 
     this.avatar.group.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.avatar.group.rotation.y = this.yaw;
+    this.umbrella.visible = this.raining && !indoors(this.pos) && !this.seated && !this.seating;
+    if (this.umbrella.visible) {
+      this.umbrella.rotation.x = 0.14 + Math.min(0.1, this.vel.length() * 0.035);
+      this.umbrella.rotation.z = Math.sin(performance.now() / 290) * 0.03;
+    }
     // The guide stays visible (she is the point of the demo) but stops casting
     // shadows from across the building.
     const castShadows = this.pos.distanceTo(playerPos) < 14;

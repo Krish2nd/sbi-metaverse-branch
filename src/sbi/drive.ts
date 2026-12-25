@@ -65,6 +65,8 @@ export class Drive {
   steer = 0;
   pitch = 0;
   roll = 0;
+  /** Low-passed acceleration squat, so bump spikes do not rock the car. */
+  private squatSm = 0;
   metres = 0;
   /** Someone stands in front, and the car has stopped for them. */
   waits = false;
@@ -209,11 +211,14 @@ export class Drive {
       return supportHeight(this.hash, px, pz, this.y, this.y + 0.3, groundAt(px, pz));
     });
     car.body.enabled = true;
-    const k = 1 - Math.exp(-dt * 14);
+    // Settled, not stiff: the old rates chased every ground seam and bump
+    // spike, which is the trembling the cabin camera picked up.
+    const k = 1 - Math.exp(-dt * 7);
     this.y += ((h[0] + h[1]) / 2 - this.y) * k;
-    const squat = THREE.MathUtils.clamp((this.speed - v) / dt / 9, -1, 1) * 0.022;
-    this.pitch += (-Math.atan2(h[0] - h[1], 2.6) - squat - this.pitch) * (1 - Math.exp(-dt * 8));
-    this.roll += (THREE.MathUtils.clamp(-Math.tan(this.steer) * this.speed * this.speed * 0.0045, -0.05, 0.05) - this.roll) * (1 - Math.exp(-dt * 6));
+    const squatWant = THREE.MathUtils.clamp((this.speed - v) / Math.max(dt, 1e-4) / 9, -1, 1) * 0.022;
+    this.squatSm += (squatWant - this.squatSm) * (1 - Math.exp(-dt * 5));
+    this.pitch += (-Math.atan2(h[0] - h[1], 2.6) - this.squatSm - this.pitch) * (1 - Math.exp(-dt * 5));
+    this.roll += (THREE.MathUtils.clamp(-Math.tan(this.steer) * this.speed * this.speed * 0.0045, -0.05, 0.05) - this.roll) * (1 - Math.exp(-dt * 4));
     this.place();
     return this.rules(dt, x0, z0);
   }

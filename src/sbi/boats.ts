@@ -185,13 +185,15 @@ export class Sail {
     nx = Math.min(nx, shoreX(nz) - 9);
     nx = Math.max(-2400, Math.min(400, nx));
     nz = Math.max(-2400, Math.min(2400, nz));
-    // The bridge piers are round and unforgiving.
-    for (const [px, pz] of [[-460, 33], [-760, 33]] as const) {
-      const dx = nx - px, dz = nz - pz, d = Math.hypot(dx, dz), min = 16 + b.spec.beam / 2;
-      if (d < min && d > 0.01) {
-        nx = px + (dx / d) * min;
-        nz = pz + (dz / d) * min;
-        this.speed *= 0.35;
+    // The bridge deck hangs barely two metres over the water: no hull, let
+    // alone a mast, fits under it. Crossing its line used to clip straight
+    // through the span (the abrupt pop); now the boat slides along the side
+    // of the bridge it approached from, turning away when the helm eases.
+    if (nx < -84) {
+      const halfBand = 8.2 + b.spec.beam / 2;
+      if (Math.abs(nz - 33) < halfBand) {
+        nz = Math.abs(b.z - 33) >= halfBand ? b.z : 33 + (b.z >= 33 ? halfBand : -halfBand);
+        this.speed *= 0.94;
       }
     }
     this.metres += Math.hypot(nx - b.x, nz - b.z);

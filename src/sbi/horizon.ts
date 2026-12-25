@@ -3,7 +3,7 @@ import { FarTrees, PALM, type FarTree } from "./farTrees";
 import { LEAN } from "./lean";
 import { palmBark, palmGeometry } from "./palms";
 import { Planes } from "./planes";
-import { LIMIT, onRoad } from "./roads";
+import { JETTY_Z, LIMIT, onRoad } from "./roads";
 import type { TreeSpot } from "./street";
 import type { Collider } from "./types";
 
@@ -133,7 +133,7 @@ export class Horizon {
   };
   private readonly rain: THREE.LineSegments;
   private readonly rainU = { uTime: this.u.uTime, uEye: { value: new THREE.Vector3() } };
-  private readonly bowMats: THREE.MeshBasicMaterial[] = [];
+  private readonly bowMats: THREE.ShaderMaterial[] = [];
   private readonly bows: THREE.Mesh[] = [];
   private bowFade = 0;
   private bowOn = false;
@@ -212,6 +212,10 @@ export class Horizon {
     u.uFog.value = rain ? wet.fog : base.fog;
     u.uSun.value.set(...base.sun).normalize();
     this.rain.visible = rain;
+    // Birds are done for the day: nothing flies at midnight but aeroplanes.
+    const night = time === "night";
+    this.birds.visible = this.birdWingL.visible = this.birdWingR.visible = !night;
+    this.gulls.visible = this.gullWingL.visible = this.gullWingR.visible = !night;
     this.bowOn = rain && time !== "night" && base.sun[1] > 8;
     this.bridgeLights.emissiveIntensity = time === "night" ? 0.85 : time === "sunset" ? 0.25 : 0;
     const tmp = new THREE.Vector3();
@@ -240,25 +244,37 @@ export class Horizon {
 
   /** Rainbows opposite the sun while it rains, lingering a few seconds after. */
   private addRainbows(): void {
-    const stops: [number, number, number][] = [
-      [0.45, 0.1, 0.6], [0.15, 0.3, 0.9], [0.2, 0.7, 0.9], [0.25, 0.8, 0.4],
-      [0.95, 0.85, 0.25], [0.95, 0.55, 0.15], [0.9, 0.15, 0.1],
-    ];
+    // A shader bow, not vertex paint: the old ring had one segment across its
+    // width, so from most angles it read as a flat red strip. Here the
+    // spectrum is computed per pixel across the band, with soft edges.
+    const bowShader = {
+      vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `
+        varying vec2 vP;
+        uniform float uOpacity, uFlip, uInner, uOuter;
+        vec3 spectrum(float t){
+          vec3 c = mix(vec3(0.42, 0.12, 0.85), vec3(0.08, 0.30, 0.98), smoothstep(0.00, 0.18, t));
+          c = mix(c, vec3(0.05, 0.75, 0.88), smoothstep(0.18, 0.36, t));
+          c = mix(c, vec3(0.08, 0.85, 0.35), smoothstep(0.36, 0.52, t));
+          c = mix(c, vec3(1.00, 0.88, 0.18), smoothstep(0.52, 0.66, t));
+          c = mix(c, vec3(1.00, 0.50, 0.08), smoothstep(0.66, 0.82, t));
+          c = mix(c, vec3(0.96, 0.13, 0.08), smoothstep(0.82, 1.00, t));
+          return c;
+        }
+        void main(){
+          float t = clamp((length(vP) - uInner) / (uOuter - uInner), 0.0, 1.0);
+          if (uFlip > 0.5) t = 1.0 - t;
+          float edge = pow(sin(3.14159 * t), 0.65);
+          gl_FragColor = vec4(spectrum(t) * 1.12, edge * uOpacity);
+        }`,
+    };
     const bow = (radius: number, width: number, flip: boolean, maxOpacity: number): void => {
-      const geo = this.keep(new THREE.RingGeometry(radius - width / 2, radius + width / 2, 72, 1, 0, Math.PI));
-      const pos = geo.attributes.position;
-      const colors = new Float32Array(pos.count * 3);
-      for (let i = 0; i < pos.count; i++) {
-        const r = Math.hypot(pos.getX(i), pos.getY(i));
-        let t = (r - (radius - width / 2)) / width;
-        if (flip) t = 1 - t;
-        const f = Math.max(0, Math.min(1, t)) * (stops.length - 1);
-        const lo = Math.floor(f), hi = Math.min(stops.length - 1, lo + 1), k = f - lo;
-        for (let c = 0; c < 3; c++) colors[i * 3 + c] = stops[lo][c] + (stops[hi][c] - stops[lo][c]) * k;
-      }
-      geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      const mat = this.keep(new THREE.MeshBasicMaterial({
-        vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false,
+      const inner = radius - width / 2, outer = radius + width / 2;
+      const geo = this.keep(new THREE.RingGeometry(inner, outer, 96, 1, 0, Math.PI));
+      const mat = this.keep(new THREE.ShaderMaterial({
+        ...bowShader,
+        uniforms: { uOpacity: { value: 0 }, uFlip: { value: flip ? 1 : 0 }, uInner: { value: inner }, uOuter: { value: outer } },
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
       }));
       mat.userData.max = maxOpacity;
       const mesh = new THREE.Mesh(geo, mat);
@@ -270,8 +286,8 @@ export class Horizon {
       this.bows.push(mesh);
       this.bowMats.push(mat);
     };
-    bow(1035, 95, false, 0.55); // primary bow: red on the outer edge
-    bow(1420, 115, true, 0.22); // secondary bow: fainter, colours reversed
+    bow(1035, 66, false, 0.8); // primary bow: red on the outer edge
+    bow(1420, 100, true, 0.3); // secondary bow: fainter, colours reversed
   }
 
   private updateRainbows(t: number, eye: THREE.Vector3): void {
@@ -286,7 +302,7 @@ export class Horizon {
       // Centred on the antisolar point, far off over the bay; it follows the visitor.
       mesh.position.copy(eye).addScaledVector(sun, -1150);
       mesh.lookAt(mesh.position.x + sun.x, mesh.position.y + sun.y, mesh.position.z + sun.z);
-      this.bowMats[i].opacity = this.bowFade * (this.bowMats[i].userData.max as number);
+      this.bowMats[i].uniforms.uOpacity.value = this.bowFade * (this.bowMats[i].userData.max as number);
     }
   }
 
@@ -914,6 +930,9 @@ void main(){
       const x0 = shoreX(z) + 12.6;
       const x1 = shoreX(z + 2) + 12.6;
       if (Math.abs(z + 1 - 33) < 9) continue;
+      // A gate where the jetty meets the promenade: the railing used to run
+      // straight across the pier head, and the only way through was a jump.
+      if (Math.abs(z + 1 - JETTY_Z) < 2.6) continue;
       const y = this.groundY - drop(x0, z);
       rail.push(new THREE.Matrix4().makeScale(0.09, 1.05, 0.09).setPosition(x0, y + 0.5, z));
       const yaw = Math.atan2(x1 - x0, 2);

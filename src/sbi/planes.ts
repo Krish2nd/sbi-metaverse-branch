@@ -75,7 +75,8 @@ interface Flight {
   mid: THREE.Vector3;
 }
 
-/** Four airliners crossing the sky on different routes, each with its white trail. */
+/** Airliners crossing the sky on different routes, each with its white trail —
+ * plus one big jet that passes low and close, for the cinematic moment. */
 export class Planes {
   readonly group = new THREE.Group();
   private readonly flights: Flight[] = [];
@@ -84,6 +85,8 @@ export class Planes {
   private readonly smoke: THREE.ShaderMaterial;
   private readonly bulbs = new THREE.PointsMaterial({ size: 3, sizeAttenuation: false, vertexColors: true, transparent: true, fog: false, toneMapped: false });
   private time: SkyTime = "day";
+  /** Passes the big jet has made, to vary its route without touching Math.random. */
+  private bigPasses = 0;
 
   constructor() {
     this.group.name = "planes";
@@ -93,9 +96,11 @@ export class Planes {
       vertexShader: "varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }",
       fragmentShader: "varying vec2 vU; uniform float uOn; uniform vec3 uTint; void main(){ float across = 1.0-abs(vU.x*2.0-1.0); float a = smoothstep(0.0,0.7,across)*pow(vU.y,1.4)*smoothstep(1.0,0.985,vU.y); gl_FragColor = vec4(uTint, a*uOn); }",
     });
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const g = new THREE.Group();
-      g.scale.setScalar(1.3);
+      // The fifth is the big one: twice the size, crossing low and close for
+      // the cinematic pass over the branch (see update()).
+      g.scale.setScalar(i === 4 ? 2.1 : 1.3);
       g.visible = false;
       g.add(new THREE.Mesh(this.shape, this.body));
       // Two strips at right angles, so the trail shows from every side.
@@ -110,7 +115,7 @@ export class Planes {
       const lamps = new THREE.Points(lamp, this.bulbs);
       g.add(lamps);
       this.group.add(g);
-      this.flights.push({ group: g, trail, lamps, wait: [8, 35, 75, 130][i], at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
+      this.flights.push({ group: g, trail, lamps, wait: [8, 35, 75, 130, 24][i], at: 0, dir: new THREE.Vector3(), mid: new THREE.Vector3() });
     }
   }
 
@@ -134,11 +139,14 @@ export class Planes {
         if ((f.wait -= dt) > 0) return;
         // It passes high up, to one side of the visitor, on its own route:
         // each airliner keeps to its part of the sky, with a little variation each time.
+        const big = i === 4;
         const bases = [0.4, 1.9, 3.1, 4.6];
-        const a = bases[i % bases.length] + (Math.random() - 0.5) * 0.9;
+        // The big jet keeps a fixed rotation of routes: a scheduled cinematic,
+        // and no Math.random spent on it (other systems share that stream).
+        const a = big ? 0.9 + ((this.bigPasses++ * 0.37) % 1.4) : bases[i % bases.length] + (Math.random() - 0.5) * 0.9;
         f.dir.set(Math.sin(a), 0, Math.cos(a));
-        const off = 150 + Math.random() * 280;
-        f.mid.set(eye.x + f.dir.z * off, 380 + i * 70 + Math.random() * 130, eye.z - f.dir.x * off);
+        const off = big ? 50 + ((this.bigPasses * 53) % 65) : 150 + Math.random() * 280;
+        f.mid.set(eye.x + f.dir.z * off, big ? eye.y + 118 + ((this.bigPasses * 29) % 42) : 380 + i * 70 + Math.random() * 130, eye.z - f.dir.x * off);
         f.at = -REACH;
         f.group.visible = true;
         f.group.rotation.y = a;
@@ -150,7 +158,7 @@ export class Planes {
       f.lamps.visible = this.time !== "day" && blink < 0.75;
       if (f.at > REACH) {
         f.group.visible = false;
-        f.wait = 18 + Math.random() * 35;
+        f.wait = i === 4 ? 55 : 18 + Math.random() * 35;
       }
     });
   }

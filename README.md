@@ -27,6 +27,29 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R33) — Ten fixes: prompts, rainbow, opening, trembling, boats, jetty, seating, night birds, umbrellas, a big jet
+
+- "Drive this car" / "Sail this boat" now appear only at touching/stepping
+  distance, not whenever a drivable vehicle is nearby.
+- The rainbow is rebuilt as a per-pixel spectrum shader (distinct bands,
+  soft edges) instead of a single-segment ring that read as a flat red strip.
+- The opening drop is shorter and lower, the crowd now loads after it lands
+  instead of decoding model-by-model through the descent, and shadow
+  refreshes are thinned while it plays.
+- Driving is steadied: gentler suspension rates, a low-passed acceleration
+  squat, and frame-rate-independent camera damping.
+- Both boats are properly available (moorings separated so their hulls no
+  longer overlap at the pier head), and boats can no longer clip through the
+  low sea bridge — they slide along its side.
+- The promenade railing now has a gate where the jetty meets it; no more
+  jumping the rail to reach the boats.
+- Seated at a helm, the skipper eases into the seat, rides the boat's pitch
+  and roll, and keeps a hand forward on the wheel.
+- No birds fly at night. In rain, everyone outdoors — crowd, pedestrians,
+  guards, and Eva — raises an umbrella that leans into their stride.
+- A fifth, much bigger airliner crosses low and close (about twice the size,
+  a fifth of the height) for a cinematic pass over the branch.
+
 ### 25 December 2026 (R32) — Service-worker hash now really tracks the code
 
 Includes the R31 fixes below. One correction to R30: the bundle was hashed
