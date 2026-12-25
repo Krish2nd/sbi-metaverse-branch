@@ -68,7 +68,7 @@ import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
 import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
-import { LEAN, releaseGpu, whenIdle } from "./sbi/lean";
+import { LEAN, powerSaving, releaseGpu, whenIdle } from "./sbi/lean";
 
 /** Quick questions under the chat. */
 const CHIPS: Line[] = [
@@ -1377,7 +1377,6 @@ export default function App() {
       let lastPinchDist = 0;
       let touchStartDistMoved = 0;
       const onTouchStart = (e: TouchEvent) => {
-        if (startedRef.current && isTouchDevice && !document.fullscreenElement) goFullscreen();
         if (arriveRef.current >= 0) arriveRef.current = 99;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
@@ -1484,7 +1483,7 @@ export default function App() {
       const onResize = () => {
         if (disposed) return;
         const w = mount.clientWidth, h = mount.clientHeight;
-        // Mid-transition (entering fullscreen, folding chrome) the box can
+        // Mid-transition (rotating, folding chrome) the box can
         // momentarily report 0x0; sizing the renderer to that leaves a black
         // canvas behind, so wait for the next frame instead.
         if (w < 2 || h < 2) {
@@ -1494,10 +1493,6 @@ export default function App() {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
-      };
-      const onFsChange = () => {
-        onResize();
-        window.setTimeout(onResize, 150);
       };
       const onOrient = () => {
         // Rotating resizes in steps on some phones (and some report 0 briefly);
@@ -1703,7 +1698,6 @@ export default function App() {
       window.addEventListener("blur", onBlur);
       window.addEventListener("resize", onResize);
       window.visualViewport?.addEventListener("resize", onResize);
-      document.addEventListener("fullscreenchange", onFsChange);
       window.addEventListener("orientationchange", onOrient);
       screen.orientation?.addEventListener("change", onOrient);
 
@@ -1734,6 +1728,25 @@ export default function App() {
       let idleFor = 0;
       const lastStillPos = new THREE.Vector3();
       const lastStillQuat = new THREE.Quaternion();
+      // Low battery (and not charging): the frame cap drops to the still rate
+      // everywhere until the visitor plugs in (see the pacing below).
+      let lowBattery = false;
+      const navBatt = navigator as Navigator & {
+        getBattery?: () => Promise<{ level: number; charging: boolean; addEventListener: (t: string, f: () => void) => void }>;
+      };
+      navBatt.getBattery?.()
+        .then((b) => {
+          const upd = () => {
+            if (disposed) return;
+            const low = powerSaving(b.level, b.charging);
+            if (low && !lowBattery) showToast("Low battery — frame rate reduced to save power.");
+            lowBattery = low;
+          };
+          upd();
+          b.addEventListener("levelchange", upd);
+          b.addEventListener("chargingchange", upd);
+        })
+        .catch(() => {});
       const headPos = new THREE.Vector3();
       const desPos = new THREE.Vector3();
       // Facing the help screen from a distance that fits it to the current window
@@ -1835,12 +1848,12 @@ export default function App() {
         // Frame pacing — the main heat lever. Rendering at a 90/120 Hz display
         // rate wastes half the battery for nothing, and a still scene needs far
         // less: 60 fps while moving or in a vehicle, 30 when standing still and
-        // not turning, uncapped in VR. (60/30 divide the common display rates
+        // not turning or on a low battery, uncapped in VR. (60/30 divide the common display rates
         // evenly, so presented frames stay at a steady interval.) Skipped
         // ticks do not consume the clock, so the next dt — and the fps Auto
         // quality measures — is the true presented interval.
         const nowMs = performance.now();
-        const targetFps = vr.active ? 240 : drive.car || sail.boat || idleFor <= 1.5 ? 60 : 30;
+        const targetFps = vr.active ? 240 : lowBattery ? 30 : drive.car || sail.boat || idleFor <= 1.5 ? 60 : 30;
         if (nowMs - lastPresentMs < 1000 / targetFps) return;
         lastPresentMs = nowMs;
         const dtMs = clock.getDelta() * 1000;
@@ -2464,7 +2477,6 @@ export default function App() {
         window.removeEventListener("blur", onBlur);
         window.removeEventListener("resize", onResize);
         window.visualViewport?.removeEventListener("resize", onResize);
-        document.removeEventListener("fullscreenchange", onFsChange);
         window.removeEventListener("orientationchange", onOrient);
         screen.orientation?.removeEventListener("change", onOrient);
         controls.dispose();
@@ -2527,34 +2539,8 @@ export default function App() {
   void liftTick;
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
-  /**
-   * True fullscreen — no browser chrome, no white system bars. Asked for on the
-   * start tap (a user gesture) and retried on the next canvas touch if the
-   * browser refused it the first time.
-   */
-  const goFullscreen = (): void => {
-    try {
-      if (document.fullscreenElement) return;
-      const el = document.documentElement as HTMLElement & {
-        webkitRequestFullscreen?: () => Promise<void>;
-      };
-      const req = el.requestFullscreen?.bind(el) as ((o?: { navigationUI: string }) => Promise<void>) | undefined;
-      const p = req?.({ navigationUI: "hide" }) ?? el.webkitRequestFullscreen?.();
-      p?.catch(() => {
-        try {
-          void el.requestFullscreen?.().catch(() => undefined);
-        } catch {
-          /* an older browser; the app still fills its viewport */
-        }
-      });
-    } catch {
-      /* not allowed here */
-    }
-  };
-
   const enter = (back = false) => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    goFullscreen();
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();

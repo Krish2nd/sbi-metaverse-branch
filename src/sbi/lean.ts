@@ -6,6 +6,9 @@ export const LEAN: boolean =
   (("deviceMemory" in navigator && Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) <= 4) ||
     (navigator.maxTouchPoints > 0 && window.matchMedia?.("(pointer: coarse)").matches));
 
+/** True when the battery is nearly flat and not charging: time to save power (see the frame cap in App). */
+export const powerSaving = (level: number, charging: boolean): boolean => level <= 0.2 && !charging;
+
 /**
  * Waits until the browser is idle (at most `timeoutMs`), so background downloads
  * and decodes don't compete with the first frames and the models people see first.

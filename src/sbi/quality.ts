@@ -35,6 +35,11 @@ export class QualityManager {
   private frames = 0;
   private sinceApply = 0;
   private autoTimer = 0;
+  /** Dynamic resolution inside the tier: 1 at the tier's own pixel ratio, eased down/up by frame rate. */
+  private basePr = 1;
+  private prMul = 1;
+  private drsTimer = 0;
+  private goodStreak = 0;
 
   constructor(private cb: QualityCallbacks) {}
 
@@ -47,6 +52,9 @@ export class QualityManager {
     this.tier = tier;
     this.sinceApply = 0;
     this.autoTimer = 0;
+    this.prMul = 1;
+    this.drsTimer = 0;
+    this.goodStreak = 0;
     this.shadowEvery = tier === "high" ? 3 : tier === "medium" ? 6 : 12;
     this.cb.onDetail(tier);
     // Shadow maps are re-rendered for every caster, and this scene has hundreds of
@@ -57,15 +65,18 @@ export class QualityManager {
       // Phones reach High in Auto only with frame-rate headroom (see update()),
       // and apply it with smaller shadows; the sharper pixel ratio is the
       // difference between a genuinely high-resolution picture and a soft one.
-      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, LEAN ? 1.5 : 1.75));
+      this.basePr = Math.min(this.maxPixelRatio, LEAN ? 1.5 : 1.75);
+      this.emitPr();
       this.cb.onShadows(true, LEAN ? 1024 : 1536);
       this.cb.onInteriorLights(true);
     } else if (tier === "medium") {
-      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, LEAN ? 1.35 : 1.25));
+      this.basePr = Math.min(this.maxPixelRatio, LEAN ? 1.35 : 1.25);
+      this.emitPr();
       this.cb.onShadows(true, 1024);
       this.cb.onInteriorLights(true);
     } else {
-      this.cb.onPixelRatio(Math.min(1, this.maxPixelRatio) * 0.75);
+      this.basePr = Math.min(1, this.maxPixelRatio) * 0.75;
+      this.emitPr();
       // Low is the cooling mode, not just a smaller shadow map. Skipping the
       // shadow pass removes a whole extra render of the scene on a phone.
       this.cb.onShadows(false, 640);
@@ -85,6 +96,24 @@ export class QualityManager {
       this.frames = 0;
     }
     if (this.mode !== "auto") return;
+    // Dynamic resolution inside the tier: between the firmer tier steps, shed
+    // or regain a few pixels at a time so a struggling frame rate (and a
+    // warming phone) eases off smoothly instead of dropping a whole tier.
+    this.drsTimer += dt;
+    if (this.drsTimer >= 1.5) {
+      this.drsTimer = 0;
+      if (this.fps < 50 && this.prMul > 0.62) {
+        this.prMul = Math.max(0.62, this.prMul - 0.07);
+        this.goodStreak = 0;
+        this.emitPr();
+      } else if (this.fps >= 58) {
+        if (++this.goodStreak >= 3 && this.prMul < 1) {
+          this.prMul = Math.min(1, this.prMul + 0.05);
+          this.goodStreak = 0;
+          this.emitPr();
+        }
+      } else this.goodStreak = 0;
+    }
     // Auto: every few seconds, follow the frame rate. Rendering the same pixels over
     // and over is what heats a phone, so a slow device steps down (and stays down
     // while it is slow); a device with headroom steps up to High. The first
@@ -104,5 +133,9 @@ export class QualityManager {
       this.apply(next);
       this.onSlow(next);
     }
+  }
+
+  private emitPr(): void {
+    this.cb.onPixelRatio(this.basePr * this.prMul);
   }
 }

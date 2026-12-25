@@ -27,6 +27,22 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R27) — No more forced fullscreen; battery-aware pacing; dynamic resolution
+
+The app no longer asks the browser for fullscreen — not on Enter, not on the
+first touch, not for the 360° view. Fullscreen transitions resize the canvas
+in steps, and that churn was feeding the lag and the portrait/landscape
+black screens. The branch simply fills whatever window it is given.
+
+On the optimisation checklist (LOD, instancing, texture shrinking, shadow
+throttling and spawn/despawn culling were already in place), two additions:
+when the battery falls to 20% and is not charging, the frame cap drops to
+30 fps everywhere until it is plugged in (with a toast to say so); and
+Auto quality now scales the pixel ratio smoothly *inside* each tier —
+shedding a few percent at a time when the frame rate sags and earning them
+back when it recovers — instead of only jumping between whole tiers. A fixed
+quality choice is still honoured exactly.
+
 ### 25 December 2026 (R26) — Meet Eva at her desk; High looks high again; cooler rendering
 
 The guide is renamed **Eva** (tag, chat, voice and AI persona included) and

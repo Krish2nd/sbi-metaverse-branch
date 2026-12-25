@@ -80,7 +80,6 @@ export class VRExperience {
   private player: Player;
   private rig = new THREE.Group();
   private cb: VRCallbacks;
-  private mount: HTMLElement;
 
   private raycaster = new THREE.Raycaster();
   private stereoCam = new StereoCamera();
@@ -121,7 +120,7 @@ export class VRExperience {
     camera: THREE.PerspectiveCamera,
     world: World,
     player: Player,
-    mount: HTMLElement,
+    _mount: HTMLElement,
     cb: VRCallbacks
   ) {
     this.renderer = renderer;
@@ -129,7 +128,6 @@ export class VRExperience {
     this.camera = camera;
     this.world = world;
     this.player = player;
-    this.mount = mount;
     this.cb = cb;
 
     renderer.xr.enabled = true;
@@ -281,13 +279,8 @@ export class VRExperience {
 
   // ---------------- 360° gyro + stereoscopic mode ----------------
   async startStereo360(): Promise<boolean> {
-    const el = this.mount as HTMLElement & { requestFullscreen?: () => Promise<void>; webkitRequestFullscreen?: () => void };
-    try {
-      if (el.requestFullscreen) await el.requestFullscreen();
-      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
-    } catch {
-      /* fullscreen may be denied — gyro still works in-tab */
-    }
+    // No browser fullscreen: entering/exiting it resizing-churns the canvas and
+    // costs more lag than it saves. The gyro stereo view works in-tab.
     const DOE = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
     if (DOE && typeof DOE.requestPermission === "function") {
       try {
@@ -316,13 +309,6 @@ export class VRExperience {
     this.stereo = false;
     this.gyroOn = false;
     this.holdWalk = false;
-    if (document.fullscreenElement) {
-      try {
-        document.exitFullscreen();
-      } catch {
-        /* ignore */
-      }
-    }
     this.cb.onStateChange();
   }
 
