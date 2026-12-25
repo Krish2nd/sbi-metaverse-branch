@@ -599,7 +599,7 @@ export default function App() {
       const guide = new Guide(world.root, people);
       guide.attach(world, audio, (text) => pushMsg({ from: "guide", text }));
       guide.setContextTopic(contextOf(chatRef.current, chatRef.current.active));
-      guide.pos.set(1.45, -0.32, 18.1); // Greet visitors at the side of the entrance ramp.
+      // She starts seated at her desk (the Guide constructor places her there).
       const player = new Player(world.root, people, meStore.get().look);
       player.teleport(0, GY, 20.8, 0);
 

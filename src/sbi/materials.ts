@@ -470,8 +470,8 @@ export function buildMaterials(): MaterialLib {
     transparent: true,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
   // Floor decals are seen at a grazing angle: anisotropy keeps their soft
   // edges from breaking into pixels (the "glitchy black patch" under cars).

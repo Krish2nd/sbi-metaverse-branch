@@ -246,7 +246,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   sx2.fillRect(0, 0, 128, 128);
   const shadeTex = toTex(shade);
   shadeTex.anisotropy = 8;
-  const shadeMat = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const shadeMat = new THREE.MeshBasicMaterial({ map: shadeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   extraMats.push(shadeMat);
   const shadeGeo = new THREE.PlaneGeometry(2.7, 5.4).rotateX(-Math.PI / 2);
   /** A car as a group of its own: the simple shapes, until the realistic model arrives. */
@@ -271,7 +271,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       cg.add(mesh);
     }
     const under = new THREE.Mesh(shadeGeo, shadeMat);
-    under.position.y = 0.02;
+    under.position.y = 0.055;
     under.name = "shade";
     cg.add(under);
     group.add(cg);

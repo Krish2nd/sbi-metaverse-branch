@@ -424,9 +424,9 @@ export function buildWorld(events: BranchEvents): World {
   sun.shadow.camera.far = 160;
   sun.shadow.bias = -0.0003;
   // The shadow camera spans 72 m, so a texel is ~7 cm at phone sizes: too small
-  // a normal bias lets moving cars shimmer and tremble with acne. 0.05 keeps
+  // a normal bias lets moving cars shimmer and tremble with acne. 0.08 keeps
   // contact shadows grounded without visible peter-panning at this scale.
-  sun.shadow.normalBias = 0.05;
+  sun.shadow.normalBias = 0.08;
   root.add(sun, sun.target);
 
   const intLights: THREE.PointLight[] = [];

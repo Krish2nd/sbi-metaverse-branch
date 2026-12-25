@@ -202,7 +202,7 @@ export class GeometryBatcher {
   ao(cx: number, floorY: number, cz: number, w: number, d: number): void {
     const g = new THREE.PlaneGeometry(w, d);
     g.rotateX(-Math.PI / 2);
-    g.translate(cx, floorY + 0.012, cz);
+    g.translate(cx, floorY + 0.03, cz);
     this.aoGeos.push(g);
   }
 

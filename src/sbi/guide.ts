@@ -476,6 +476,14 @@ export class Guide {
     const t = performance.now() / 1000;
     if (!this.world) return;
     this.lastPos.copy(this.pos);
+    // Self-heal: "seated" is only true in her desk chair. If anything ever moves
+    // her away from it while she believes she is seated (a stray reset once
+    // left her sitting in mid-air on the entrance ramp), stand up and go home.
+    if (this.seated && this.pos.distanceTo(DESK.chair) > 0.6) {
+      this.seated = false;
+      this.mode = "desk";
+      this.goToDesk();
+    }
     let moving = false;
     const speaking = t < this.speakingUntil;
     if (!speaking) this.lastLine = "";

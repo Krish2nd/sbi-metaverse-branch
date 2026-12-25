@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R29) — Eva no longer stranded on the ramp; car shadow stripes steadied
+
+A leftover boot line from before Eva had a desk was still teleporting her to
+the old ramp greeting spot at startup — with her seated flag set, so she sat
+in mid-air outside the entrance and never went home. The line is gone, and
+the guide now self-heals besides: if she is ever moved away from her chair
+while she believes she is seated, she stands and walks back to her desk
+(covered by a new test). The striped glitch that travelled under moving cars
+was their contact-shadow decal z-fighting the asphalt at glancing angles:
+the decal now floats 5–6 cm above the ground with a stronger polygon offset,
+furniture AO quads likewise lifted, and the shadow normal bias raised slightly
+so the sun shadow itself does not band either.
+
 ### 25 December 2026 (R28) — Smoother decals and shadows; calmer resolution easing
 
 The dark patch that glitched under parked cars came from their contact-shadow

@@ -54,6 +54,16 @@ export function run() {
   guide.answer("where is the atm?", me);
   ok(guide.mode === "follow" && !guide.seated, "answering from her desk calls her to the visitor");
 
+  // A stray teleport must not strand her seated in mid-air (the ramp bug):
+  // seated at her desk, moved away behind her back, she stands and walks home.
+  guide.setCompany(false);
+  until(45, () => guide.seated && guide.pos.distanceTo(DESK.chair) < 0.3);
+  guide.pos.set(1.45, -0.32, 18.1);
+  step(2);
+  ok(!guide.seated || guide.pos.distanceTo(DESK.chair) < 0.6, "moved from her chair, she is no longer seated in mid-air");
+  until(45, () => guide.seated && guide.pos.distanceTo(DESK.chair) < 0.3);
+  ok(guide.seated && guide.pos.distanceTo(DESK.chair) < 0.3, "and she walks back to her desk and sits");
+
   ok(!GREETING.includes("Riya") && GREETING.includes("Eva"), "the chat greeting names Eva");
   if (failed) throw new Error(`${failed} failed`);
 }
