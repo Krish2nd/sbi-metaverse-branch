@@ -12,6 +12,7 @@ money, in English, Hindi or Marathi.
 
 ## Contents
 
+- [What's new](#whats-new)
 - [Why it exists](#why-it-exists)
 - [Features](#features)
 - [Controls](#controls)
@@ -21,6 +22,39 @@ money, in English, Hindi or Marathi.
 - [How it grew](#how-it-grew)
 - [Known limits](#known-limits)
 - [Credits](#credits)
+
+## What's new
+
+Every update is written here, newest first.
+
+### 25 December 2026 — Polished icon, dynamic voices, smarter people, living city
+
+- New app icon: navy and gold bank front, more modern and classy.
+- The small white circle in the centre of the screen is gone.
+- Riya's words above her head show only while she speaks, then disappear at once.
+- Staff and visitors look at you when they say hello or answer. Their hands follow the
+  words: namaste or a wave for greetings, pointing at a form or a direction, offering a
+  card or paper, counting notes and stamping papers at the desk. Their lips keep moving
+  until the line ends, in English, Hindi and Marathi.
+- If you close a staff chat panel, the answer keeps speaking. It stops if you walk away
+  or clearly turn away.
+- Announcements play only while you are inside the branch premises.
+- All voices are now generated on your device, matched to the language and the person
+  speaking — every answer, prepared or free-form, in the same voice. Nothing is downloaded
+  for speech, and the site is about 20 MB lighter.
+- Clouds are puffier and shaded by the sun. Three flocks of birds circle the city, there
+  are more cars on the roads, and a passing car's sound rises and falls as it crosses you.
+- Your avatar now stays in the exact spot and facing you left it in; turning the camera
+  does not turn the person, and the facing is remembered between visits.
+
+### 24 December 2026 — A living branch
+
+- Richer hall materials and light, a grand entrance with welcome screen, plants and a
+  greeting guard, and a premium lounge upstairs with a relationship manager.
+- A short cinematic arrival, a working branch (tokens, waiting, counters), driving your
+  own car anywhere in the city, a city map, traffic that follows the rules, and aeroplanes
+  passing high overhead.
+- Entered in avatar view; four view modes (Avatar, POV, Cinema, Orbit) under one button.
 
 ## Why it exists
 
