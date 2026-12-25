@@ -27,6 +27,17 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R25) — Startup: everything non-essential queues behind idle time
+
+The boot burst is now just the world build and the two lead characters.
+Street cars and trees join the crowd, distant trees, supercars and boats in
+the idle queue (the simple fallback cars and trees stand in until the real
+ones land a few seconds later). While the opening card is up — the render
+loop deliberately draws nothing behind it — the app now warms the graphics
+pipeline in idle time: shaders compile and world textures upload ahead of
+Enter, so tapping Enter no longer hitches on hundreds of first-frame compiles
+and uploads. (The touch controls are unchanged in this release.)
+
 ### 25 December 2026 (R24) — Sharper picture restored, steadier cars, no black first paint, notice board off the stair door
 
 Why phones stopped looking high-resolution: the pixel-ratio caps were tuned

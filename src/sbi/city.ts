@@ -789,15 +789,22 @@ export function buildCity(mats: MaterialLib): CitySystem {
       ...parkedCars.map((c) => ({ model: parkedModel[parkedCars.indexOf(c)][0], tint: c.paint, parent: c.root as THREE.Group })),
       ...cityCars,
     ];
-    loadingModels = Promise.all([
-      attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
-      attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
-    ])
+    // Even the street set waits for an idle moment: the simple cars and trees
+    // stand in until then (they are hidden by the attempt() calls as the real
+    // ones land), and the boot burst is then just the world build plus the two
+    // lead characters — everything else queues behind idle time.
+    loadingModels = whenIdle(2500)
+      .then(() =>
+        Promise.all([
+          attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
+          attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
+        ])
+      )
       .then(async () => {
         // The heavy background models come after the street set has settled, one by
         // one, and only once the browser is idle: they are reached minutes into a
         // visit, so they must never compete with entering the world.
-        await whenIdle(3000);
+        await whenIdle(2500);
         await loadLuxuryCars();
         await loadBoats();
       })

@@ -2362,6 +2362,34 @@ export default function App() {
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadLeadPeople();
+      // Warm the graphics pipeline while the opening card is up (the loop does
+      // not render behind it): shader compiles and texture uploads spread over
+      // idle time instead of hitching the Enter moment.
+      void whenIdle(3000).then(async () => {
+        if (disposed) return;
+        try {
+          await renderer.compileAsync(scene, camera);
+        } catch {
+          /* whatever remains compiles on its first frame */
+        }
+        if (disposed) return;
+        try {
+          const seen = new Set<THREE.Texture>();
+          scene.traverse((o) => {
+            const mat = (o as THREE.Mesh).material;
+            for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
+              for (const v of Object.values(m as unknown as Record<string, unknown>)) {
+                if (v instanceof THREE.Texture && !seen.has(v)) {
+                  seen.add(v);
+                  renderer.initTexture(v);
+                }
+              }
+            }
+          });
+        } catch {
+          /* warm-up only; first frames upload as usual */
+        }
+      });
       // Distant-tree photographs are horizon dressing: fetch them once idle, not
       // in the same breath as the people and street models everyone sees first.
       const far = whenIdle(3000)
