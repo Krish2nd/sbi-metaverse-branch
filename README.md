@@ -47,6 +47,10 @@ Every update is written here, newest first.
   Student and The Successor), maroon, peach and silver tops, and burgundy and white
   bottoms.
 - Credit reads: **Developed by Krishna Yadav, Successor of Doctor Doom.**
+- The opening screen is now a frosted-glass card floating over our own bridge at sunset
+  (captured inside the metaverse), carrying the wide branch photograph, a gold Enter
+  button and a hairline loading bar — minimal, premium and gold, with nothing else
+  competing for attention.
 
 ### 25 December 2026 (later still) — Sea waves, proper birds, four planes, automatic graphics
 

@@ -3356,49 +3356,43 @@ export default function App() {
       )}
       {!started && (
         <div className="start">
-          <div className="start-copy">
-            <div className="start-brand">
-              <SbiLogo className="h-9 w-9" />
-              SBI Metaverse Branch
-            </div>
-            <div className="start-main">
-              <h1 className="start-title">Step inside the bank. Practise with pretend money.</h1>
-              <p className="start-lead">
-                Walk through a two-storey branch in 3D. Use the ATM, visit a counter, work out a loan, and ask Riya in English, हिन्दी or मराठी.
+          <div className="start-card">
+            <img src="./art/welcome.jpg" alt="The SBI branch at sunset, from across the street" className="start-branch" />
+            <h1 className="start-brand">SBI Metaverse</h1>
+            <div className="start-sub">Branch</div>
+            {invited && (
+              <p className="start-invite">
+                <Icon name="users" solid className="h-5 w-5 shrink-0" /> A friend invited you to visit together.
               </p>
-              {invited && (
-                <p className="mt-5 flex items-center gap-2.5 rounded-2xl bg-soft px-4 py-3 text-base font-medium text-link">
-                  <Icon name="users" solid className="h-6 w-6 shrink-0" /> A friend invited you to visit together.
-                </p>
-              )}
-              <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
-                {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+            )}
+            <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
+              {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+            </button>
+            <div className="start-bar" aria-hidden="true">
+              <span style={{ width: booting ? "55%" : "100%" }} />
+            </div>
+            {last && !invited && !bootError && (
+              <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
+            )}
+            {!last && !invited && !bootError && (
+              <button
+                onClick={() => {
+                  enter();
+                  openExtra("me");
+                }}
+                disabled={booting}
+                className="start-again"
+              >
+                Choose your avatar first
               </button>
-              {last && !invited && !bootError && (
-                <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
-              )}
-              {!last && !invited && !bootError && (
-                <button
-                  onClick={() => {
-                    enter();
-                    openExtra("me");
-                  }}
-                  disabled={booting}
-                  className="start-again"
-                >
-                  Choose your avatar first
-                </button>
-              )}
-              <InstallApp />
-              {bootError && <p className="mt-3 text-sm text-bad">{bootError}</p>}
-            </div>
-            <div className="start-small space-y-1">
-              <p>Sound starts when you enter. Never type a real PIN here.</p>
-              <p>Developed by <span className="font-semibold text-ink">Krishna Yadav</span>, Successor of Doctor Doom</p>
-              <p className="font-medium text-ink">Unofficial demo. Not affiliated with or endorsed by State Bank of India.</p>
-            </div>
+            )}
+            <InstallApp />
+            {bootError && <p className="start-error">{bootError}</p>}
           </div>
-          <img src="./art/welcome.jpg" alt="The branch at sunset, seen from across the street" className="start-art" />
+          <div className="start-foot">
+            <p>Developed by <span>Krishna Yadav</span>, Successor of Doctor Doom</p>
+            <p className="start-disc">Unofficial demo · Not affiliated with SBI</p>
+          </div>
         </div>
       )}
     </div>
