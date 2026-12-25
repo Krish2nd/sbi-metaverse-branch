@@ -27,6 +27,20 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R31) — The black stripes under the Urus gone; Autopilot runs each car at its own pace
+
+The Urus's deck was a separate asphalt pad drawn at exactly the same height
+as the plaza paving beneath it, so the two surfaces fought pixel by pixel —
+the travelling black-and-white teeth under that car, worst in motion. The
+car park now simply runs south to include the deck (one asphalt rect, no
+pad underneath), and the simple cars' soft shadow decal now hides away with
+the rest of the fallback when a real street model lands, instead of doubling
+the shadow under it. Autopilot also drops its old universal speed cap
+(47 km/h for every car): cruising speed now follows the driven car's own
+top speed — a supercar on a long straight now reaches well past 130 km/h in
+testing — while braking-distance profiles for bends and the finish keep it
+in control, and short hops out of a parking bay stay gentle.
+
 ### 25 December 2026 (R30) — Updates actually reach phones: service-worker version fixed
 
 R26–R29 were deployed correctly, but phones kept serving the old build: the

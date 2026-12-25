@@ -108,7 +108,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
   // Campus interior paved plaza / parking / garden zones inside ring roads (X -38..38, Z -24..26)
   const campusRect: Rect = { x0: -38, z0: -24, x1: 38, z1: 26 };
   const bldgFoot: Rect = { x0: -20.2, z0: -14.2, x1: 20.2, z1: 12.2 }; // outer walls outer footprint
-  const parkingRect: Rect = { x0: -35, z0: -10, x1: -24, z1: 10 };
+  // The lot runs south to z=20.2, past the luxury deck: the Urus stands on this
+  // same asphalt. A separate pad at the very same height as the plaza paving
+  // underneath it z-fought pixel by pixel — the black stripes under that car.
+  const parkingRect: Rect = { x0: -35, z0: -10, x1: -24, z1: 20.2 };
   const gardens: Rect[] = [
     { x0: -34, z0: -21, x1: -23, z1: -12 }, // NW lawn
     { x0: 23.5, z0: -20, x1: 34, z1: 15 }, // East garden avenue
@@ -273,6 +276,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
     const under = new THREE.Mesh(shadeGeo, shadeMat);
     under.position.y = 0.055;
     under.name = "shade";
+    // The decal stands in only with the simple car: when the real model lands
+    // it hides with the rest of the fallback, instead of doubling the shadow
+    // under the real car (another travelling dark patch).
+    fallbackCars.push(under);
     cg.add(under);
     group.add(cg);
     return cg;
@@ -300,7 +307,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
   // park, gold-outlined, with their own board at the south-east corner.
   const goldLine = new THREE.MeshBasicMaterial({ color: 0xd9a441 });
   extraMats.push(goldLine);
-  emitRect({ x0: -34.5, z0: 14.8, x1: -25.5, z1: 20.2 }, m.asphalt); // deck pad south of the lot
+  // (The Urus deck is the south end of the parking rect above, not a pad.)
   const luxSlots: [number, number, number][] = [
     [1, -32.5, -1.2], // Lamborghini Revuelto, heart of the west row
     [0, -32.5, 1.3], // Ferrari SF90 XX

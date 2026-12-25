@@ -58,6 +58,30 @@ export async function run(): Promise<void> {
   const endDist = Math.hypot(x + 82, z - 6);
   ok(arrived, `autopilot arrived (end dist ${endDist.toFixed(1)} m)`);
   ok(maxSpeed <= top + 0.01, `autopilot never exceeded the car's top speed (${maxSpeed.toFixed(1)})`);
+  ok(maxSpeed > 10, `autopilot still hurries on the short run, bends and all (${maxSpeed.toFixed(1)} m/s)`);
+
+  // A supercar on a long straight: close to its own top speed, and still arrives.
+  const fast = new Autopilot();
+  fast.plan(0, 29.5, Math.PI / 2, 260, 29.5, "South road");
+  const fastTop = 62;
+  let fx = 0, fz = 29.5, fyaw = Math.PI / 2, fspeed = 0, fsteer = 0, fmax = 0, fastArrived = false;
+  for (let i = 0; i < 30 * 300 && !fastArrived; i++) {
+    const o = fast.update(dt, { x: fx, z: fz, yaw: fyaw, speed: fspeed }, fastTop);
+    if (o.status === "arrived") fastArrived = true;
+    else if (o.status === "blocked") break;
+    const fmaxSteer = 0.6 / (1 + (fspeed / 9) ** 2);
+    const fwant = -o.steer * fmaxSteer;
+    if (Math.abs(fspeed) > 0.2 || o.steer) fsteer += clamp(fwant - fsteer, -1.7 * dt, 1.7 * dt);
+    if (o.stop) fspeed -= Math.sign(fspeed) * Math.min(Math.abs(fspeed), 8.5 * dt);
+    else if (o.push > 0) fspeed = Math.min(fastTop, fspeed + o.push * 9.5 * (1 - (fspeed / (fastTop + 3)) ** 2) * dt);
+    else fspeed = Math.max(-4.5, fspeed + o.push * 2.8 * dt);
+    fmax = Math.max(fmax, fspeed);
+    fyaw = Math.atan2(Math.sin(fyaw + (Math.tan(fsteer) / 2.6) * fspeed * dt), Math.cos(fyaw + (Math.tan(fsteer) / 2.6) * fspeed * dt));
+    fx += Math.sin(fyaw) * fspeed * dt;
+    fz += Math.cos(fyaw) * fspeed * dt;
+  }
+  ok(fastArrived, `supercar autopilot arrived (end ${Math.hypot(fx - 260, fz - 29.5).toFixed(1)} m)`);
+  ok(fmax > 30, `supercar autopilot far past the old cap (${fmax.toFixed(0)} m/s = ${(fmax * 3.6).toFixed(0)} km/h)`);
 
   // GPS walk: face, lean in, arrive.
   const gps = new GpsWalk();

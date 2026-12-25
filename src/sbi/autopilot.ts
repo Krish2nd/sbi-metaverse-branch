@@ -280,15 +280,33 @@ export class Autopilot {
       this.active = false;
       return { push: 0, steer: 0, stop: true, status: "arrived" };
     }
-    const la = Math.max(3, Math.min(11, 2.5 + Math.abs(s.speed) * 0.55));
+    // Look further ahead the faster this car goes.
+    const la = Math.max(3, Math.min(Math.max(11, top * 0.35), 2.5 + Math.abs(s.speed) * 0.55));
     const tgt = this.at(this.prog + la);
-    // Ease off for bends and for the arrival.
-    const p0 = this.at(this.prog + 1), p1 = this.at(this.prog + Math.min(13, remaining));
-    const bend = Math.abs(wrap(Math.atan2(p1.x - p0.x, p1.z - p0.z) - s.yaw));
-    let vDes = Math.min(top * 0.62, 13);
-    if (bend > 0.85) vDes = Math.min(vDes, 5);
-    else if (bend > 0.45) vDes = Math.min(vDes, 8);
-    if (remaining < 16) vDes = Math.min(vDes, Math.max(2.2, remaining * 0.5));
+    // No universal cap: the cruising speed follows this model's own top speed
+    // (a supercar far outruns the family cars), eased only by braking distance
+    // for the next bend and for the finish — the pedals brake harder than the
+    // gentle profile asks, so the car is down to corner speed in time.
+    let vDes = Math.max(8, top * 0.85);
+    const brake = 4.5; // m/s², a firm but comfortable stop
+    const sharp = clamp(top * 0.2, 5, 14); // a right-angle corner, for this car
+    const gentle = clamp(top * 0.34, 7, 22);
+    const horizon = Math.max(30, (s.speed * s.speed) / (2 * brake) + 25);
+    for (let i = Math.max(1, this.seg); i < this.pts.length - 1; i++) {
+      const d = this.cum[i] - this.prog;
+      if (d > horizon) break;
+      if (d < -1) continue;
+      const a = this.pts[i - 1], b = this.pts[i], c = this.pts[i + 1];
+      const d1x = b.x - a.x, d1z = b.z - a.z, d2x = c.x - b.x, d2z = c.z - b.z;
+      if (Math.hypot(d1x, d1z) < 1 || Math.hypot(d2x, d2z) < 1) continue;
+      const turn = Math.abs(wrap(Math.atan2(d2x, d2z) - Math.atan2(d1x, d1z)));
+      if (turn < 0.4) continue;
+      const vc = turn > 0.85 ? sharp : gentle;
+      vDes = Math.min(vDes, Math.sqrt(vc * vc + 2 * brake * Math.max(0, d - 1.5)));
+    }
+    // Brake for the finish on the same profile, so a fast car slows over a
+    // long stretch instead of arriving at speed and stamping on the brake.
+    vDes = Math.min(vDes, Math.sqrt(2.2 * 2.2 + 2 * brake * Math.max(0, remaining - 2)));
     const diff = wrap(Math.atan2(tgt.x - s.x, tgt.z - s.z) - s.yaw);
     const steer = Math.max(-1, Math.min(1, -diff * 1.7));
     let push = Math.max(-1, Math.min(1, (vDes - s.speed) * 0.5));
