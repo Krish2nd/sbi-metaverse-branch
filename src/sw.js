@@ -3,6 +3,10 @@
 // or icon replaces the cache.
 const VERSION = "__VERSION__";
 const FILES = __FILES__;
+// Fetched at install time. Everything else in FILES (the people and street
+// models) is cached the first time the app actually uses it, so installing
+// does not download megabytes that then compete with the world loading.
+const PRECACHE = __PRECACHE__;
 
 // Other apps can share this origin on GitHub Pages, so only touch our own caches.
 const PREFIX = "sbi-metaverse-";
@@ -19,7 +23,7 @@ self.addEventListener("install", (event) => {
     const cache = await caches.open(CACHE);
     await cache.add(PAGE);
     // Best effort: a file that fails here is cached the next time it is used.
-    await Promise.allSettled(FILES.map((file) => cache.add(new URL(file, BASE).href)));
+    await Promise.allSettled(PRECACHE.map((file) => cache.add(new URL(file, BASE).href)));
     await self.skipWaiting();
   })());
 });

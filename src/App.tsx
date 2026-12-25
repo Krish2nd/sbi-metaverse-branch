@@ -68,7 +68,7 @@ import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
 import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
-import { LEAN, releaseGpu } from "./sbi/lean";
+import { LEAN, releaseGpu, whenIdle } from "./sbi/lean";
 
 /** Quick questions under the chat. */
 const CHIPS: Line[] = [
@@ -2312,7 +2312,11 @@ export default function App() {
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
       loadPeople();
-      const far = world.horizon.farTrees.load().then(() => true, () => false);
+      // Distant-tree photographs are horizon dressing: fetch them once idle, not
+      // in the same breath as the people and street models everyone sees first.
+      const far = whenIdle(3000)
+        .then(() => world.horizon.farTrees.load())
+        .then(() => true, () => false);
       void Promise.all([world.city.loadModels(world.horizon.nearTrees), far]).then(([near, distant]) => {
         const ok = near && distant;
         if (!disposed && !ok) showToast("Detailed cars and trees could not load. Simple ones are shown.");

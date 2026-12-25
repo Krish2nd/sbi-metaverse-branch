@@ -10,6 +10,7 @@ import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./stre
 import { buildLuxuryCar, LUX_SPECS } from "./supercars";
 import { loadRealCar } from "./realcars";
 import { Boat, BOAT_SPECS, loadBoatModel } from "./boats";
+import { whenIdle } from "./lean";
 import { shoreX } from "./horizon";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
@@ -790,7 +791,10 @@ export function buildCity(mats: MaterialLib): CitySystem {
       attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
     ])
       .then(async () => {
-        // The heavy models come after the street set has settled, one by one.
+        // The heavy background models come after the street set has settled, one by
+        // one, and only once the browser is idle: they are reached minutes into a
+        // visit, so they must never compete with entering the world.
+        await whenIdle(3000);
         await loadLuxuryCars();
         await loadBoats();
       })

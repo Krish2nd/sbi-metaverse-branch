@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R22, cleanup) — Workspace and boot loads trimmed
+
+Baseline clean-up before further improvements. The first-visit service worker
+no longer precaches the ~12 MB of people and street models (it fetched them a
+second time, in parallel with the app itself); only the shell — page, welcome
+art, the Latin font, icons and manifest, about 0.5 MB — is cached at install,
+and models enter the cache on first use as before. The distant-tree
+photographs, the seven real supercars and the boats now wait for an idle
+moment instead of loading in the same breath as the people and street cars
+everyone sees first, so entering never competes with background decoding.
+Removed dead files: the one-shot `publish.sh` repo creator and an unreferenced
+maskable icon SVG.
+
 ### 25 December 2026 (R21, hotfix) — No more black screen on entering
 
 Two safeguards after reports of a black screen right after tapping Enter:

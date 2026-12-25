@@ -6,6 +6,20 @@ export const LEAN: boolean =
   (("deviceMemory" in navigator && Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) <= 4) ||
     (navigator.maxTouchPoints > 0 && window.matchMedia?.("(pointer: coarse)").matches));
 
+/**
+ * Waits until the browser is idle (at most `timeoutMs`), so background downloads
+ * and decodes don't compete with the first frames and the models people see first.
+ */
+export function whenIdle(timeoutMs = 3000): Promise<void> {
+  return new Promise((resolve) => {
+    const w = globalThis as unknown as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    };
+    if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
+    else setTimeout(resolve, Math.min(800, timeoutMs));
+  });
+}
+
 const texturesOf = (root: THREE.Object3D): Set<THREE.Texture> => {
   const out = new Set<THREE.Texture>();
   root.traverse((o) => {

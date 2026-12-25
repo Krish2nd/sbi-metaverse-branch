@@ -22,6 +22,19 @@ function serviceWorker(): Plugin {
         .filter((file) => /\.(glb|png|jpg|webp|woff2)$/.test(file))
         .concat("manifest.webmanifest")
         .sort();
+      // Only the shell is fetched at install time. The people and street models
+      // (~12 MB) used to be precached too, so a first visit downloaded them twice
+      // — once for the app, once for the cache — while the world was trying to load.
+      // They now enter the cache the first time they are used (see src/sw.js).
+      const precache = [
+        "art/welcome.jpg",
+        "fonts/anek-latin.woff2",
+        "icons/apple-touch-icon.png",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+        "icons/icon-maskable-512.png",
+        "manifest.webmanifest",
+      ].filter((file) => files.includes(file));
       const template = readFileSync(path.join(__dirname, "src/sw.js"), "utf8");
       const hash = createHash("sha256").update(template);
       for (const file of files) hash.update(file).update(readFileSync(path.join(__dirname, "public", file)));
@@ -30,7 +43,8 @@ function serviceWorker(): Plugin {
         fileName: "sw.js",
         source: template
           .replace("__VERSION__", hash.digest("hex").slice(0, 12))
-          .replace("__FILES__", JSON.stringify(files, null, 2)),
+          .replace("__FILES__", JSON.stringify(files, null, 2))
+          .replace("__PRECACHE__", JSON.stringify(precache, null, 2)),
       });
     },
   };
