@@ -30,9 +30,9 @@ export interface BoatSpec {
 
 export const BOAT_SPECS: BoatSpec[] = [
   {
-    name: "Sport Fishing Yacht", file: "sport-fishing-yacht.glb", length: 16, beam: 4.6, top: 13,
-    spin: Math.PI, squashY: 0.55, draft: 0.32, helm: [0.16, 0.6, -0.26],
-    blurb: ["Twin diesels and a tuna tower. Anchor's up — the bay is yours.", "जुड़वां डीज़ल और टूना टावर। लंगर उठा — खाड़ी आपकी है।", "जुळी डिझेल आणि ट्युना टॉवर. नांगर वर — खाडी तुमची आहे."],
+    name: "Cruiser Motor Yacht", file: "cruiser-motor-yacht.glb", length: 12.8, beam: 3, top: 13,
+    spin: Math.PI, squashY: 1, draft: 0.31, helm: [0, 0.95, -0.28],
+    blurb: ["A proper cruiser with a textured hull and cabin. Anchor's up — the bay is yours.", "एक असली क्रूजर जिसकी पतवार और केबिन की बनावट है। लंगर उठा — खाड़ी आपकी है।", "खरा क्रूझर ज्याच्या हल आणि केबिनची पोत आहे. नांगर वर — खाडी तुमची आहे."],
   },
   {
     name: "Catamaran Sailboat", file: "catamaran-sailboat.glb", length: 13, beam: 6.2, top: 11,

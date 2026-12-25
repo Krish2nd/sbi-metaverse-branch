@@ -1,0 +1,16 @@
+Boat model credits
+
+Cruiser Motor Yacht (cruiser-motor-yacht.glb)
+- Original model: "Boat" by milamila
+- Source: https://sketchfab.com/3d-models/boat-bd6166ae8e294bd4a7d4e46be7f80f5d
+- License: Creative Commons Attribution 4.0 (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+- Bundled from the browser-ready mobile variant in:
+  https://github.com/bob6664569/open-water
+- Changes: texture-optimized mobile export; orientation, scale, waterline and
+  helm placement are adjusted for this scene at runtime.
+
+Catamaran Sailboat (catamaran-sailboat.glb)
+- Source: https://mint.gg/free-3d-models/catamaran-sailboat
+- License: CC0 1.0 Universal (public domain dedication)
+  https://creativecommons.org/publicdomain/zero/1.0/
