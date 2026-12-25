@@ -54,11 +54,14 @@ export class QualityManager {
     // and heat. These values trade a little contact-shadow sharpness for a frame
     // rate that stays smooth (and cool) on manual movement.
     if (tier === "high") {
-      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, 1.5));
-      this.cb.onShadows(true, 1536);
+      // Phones reach High in Auto only with frame-rate headroom (see update()),
+      // and apply it with smaller shadows; the sharper pixel ratio is the
+      // difference between a genuinely high-resolution picture and a soft one.
+      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, LEAN ? 1.5 : 1.75));
+      this.cb.onShadows(true, LEAN ? 1024 : 1536);
       this.cb.onInteriorLights(true);
     } else if (tier === "medium") {
-      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, 1.0));
+      this.cb.onPixelRatio(Math.min(this.maxPixelRatio, LEAN ? 1.35 : 1.25));
       this.cb.onShadows(true, 1024);
       this.cb.onInteriorLights(true);
     } else {
@@ -84,12 +87,13 @@ export class QualityManager {
     if (this.mode !== "auto") return;
     // Auto: every few seconds, follow the frame rate. Rendering the same pixels over
     // and over is what heats a phone, so a slow device steps down (and stays down
-    // while it is slow); a device with headroom steps up, never past Medium on lean
-    // devices. The first seconds are grace: loading always stutters.
+    // while it is slow); a device with headroom steps up to High — phones apply
+    // their High with smaller shadows and no effects (see apply()). The first
+    // seconds are grace: loading always stutters.
     this.autoTimer += dt;
     if (this.autoTimer < 2.5 || this.sinceApply < 3) return;
     this.autoTimer = 0;
-    const maxIdx = LEAN ? ORDER.indexOf("medium") : ORDER.indexOf("high");
+    const maxIdx = ORDER.indexOf("high");
     const idx = ORDER.indexOf(this.tier);
     let next: EffectiveTier = this.tier;
     // A phone can be getting hot even at 30–40 fps. Step down before it is

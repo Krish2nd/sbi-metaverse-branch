@@ -1988,7 +1988,7 @@ export default function App() {
           const fault = drive.update(dt, { push: hands ? push : 0, steer: hands ? steerIn : 0, stop: stopIn }, around);
           const luxWheels = (drive.car.root.userData.wheels ?? null) as { front: THREE.Group[]; all: THREE.Group[]; r: number; angle: number } | null;
           if (luxWheels) {
-            luxWheels.angle += (drive.speed * dt) / luxWheels.r;
+            luxWheels.angle = (luxWheels.angle + (drive.speed * dt) / luxWheels.r) % (Math.PI * 2);
             for (const w of luxWheels.all) w.rotation.x = luxWheels.angle;
             for (const w of luxWheels.front) w.rotation.y = drive.steer * 0.9;
           }
@@ -2355,9 +2355,9 @@ export default function App() {
       camera.position.set(0, GY + 1.6, 22);
       camera.rotation.set(0, 0, 0);
       const savedTier = qualityStore.get();
-      const bootTier = savedTier === "high" && LEAN ? "auto" : savedTier;
-      if (bootTier !== savedTier) qualityStore.set(bootTier);
-      quality.set(bootTier);
+      // A saved High stays High on phones too: QualityManager applies it with
+      // phone-safe shadows, so the visitor's choice is respected (and sharp).
+      quality.set(savedTier);
       quality.onSlow = (tier) => showToast(`Graphics adjusted to ${tier} automatically for smoothness.`);
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);

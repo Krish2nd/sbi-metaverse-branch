@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { LEAN, shrink } from "./lean";
+import { LEAN, shrink, crispTextures } from "./lean";
 
 /**
  * The real supercars of the luxury collection: Draco-compressed models authored in
@@ -27,6 +27,7 @@ export async function loadRealCar(file: string, targetLength: number, paintTest:
   const gltf = await loader.loadAsync(new URL(`./models/luxury/${file}`, document.baseURI).href);
   const scene = gltf.scene;
   if (LEAN) await shrink(scene, 1024);
+  crispTextures(scene);
 
   const box = new THREE.Box3().setFromObject(scene);
   const size = box.getSize(new THREE.Vector3());

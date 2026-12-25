@@ -27,6 +27,24 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R24) — Sharper picture restored, steadier cars, no black first paint, notice board off the stair door
+
+Why phones stopped looking high-resolution: the pixel-ratio caps were tuned
+down for cooling and a saved High choice was silently demoted at boot. High
+now applies at up to 1.5x on phones (with smaller shadows, and only reached in
+Auto with frame-rate headroom), Medium renders at 1.35x on phones, and a saved
+High is respected. Car trembling at speed is reduced three ways: model
+textures now use maximum anisotropic filtering (roof panels no longer crawl at
+grazing angles), the sun's shadow normal bias is raised for the shadow
+camera's texel size (less acne shimmer on moving bodywork), and luxury wheel
+spin wraps every revolution. A first visit no longer opens on a black page:
+the HTML paints a branded loading card instantly, before the script arrives.
+In the branch, the notice board hung flat across the fire-staircase door; it
+now sits on the same wall south of the water cooler, clear of the doorway.
+
+(The touch-control redesign — brake/accelerator pedals while driving, and a
+new home for the corner buttons — is designed and awaiting approval.)
+
 ### 25 December 2026 (R23) — People load in sequence, seated skipper, steering fixed, landscape steadied
 
 Opening the branch no longer decodes all eleven characters at once: Riya and

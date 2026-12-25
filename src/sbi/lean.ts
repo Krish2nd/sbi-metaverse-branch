@@ -63,6 +63,18 @@ export async function shrink(root: THREE.Object3D, most: number, data = most / 2
   for (const t of textures) if (done.has(t.source)) t.needsUpdate = true;
 }
 
+/**
+ * Gives model textures the most anisotropic filtering the device allows.
+ * At grazing angles (roof panels, hull sides) unfiltered textures crawl and
+ * shimmer as the car moves — read as trembling — especially with MSAA off.
+ */
+export function crispTextures(root: THREE.Object3D, most = 8): void {
+  for (const t of texturesOf(root)) {
+    t.anisotropy = most;
+    t.needsUpdate = true;
+  }
+}
+
 /** Gives back graphics memory while nobody is looking. Three uploads it again on the next frame. */
 export function releaseGpu(root: THREE.Object3D, lights: THREE.DirectionalLight[]): void {
   for (const t of texturesOf(root)) t.dispose();

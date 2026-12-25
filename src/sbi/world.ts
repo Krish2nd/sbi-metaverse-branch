@@ -421,8 +421,11 @@ export function buildWorld(events: BranchEvents): World {
   sun.shadow.camera.bottom = -48;
   sun.shadow.camera.near = 5;
   sun.shadow.camera.far = 160;
-  sun.shadow.bias = -0.0005;
-  sun.shadow.normalBias = 0.03;
+  sun.shadow.bias = -0.0003;
+  // The shadow camera spans 96 m, so a texel is ~9 cm at phone sizes: too small
+  // a normal bias lets moving cars shimmer and tremble with acne. 0.06 keeps
+  // contact shadows grounded without visible peter-panning at this scale.
+  sun.shadow.normalBias = 0.06;
   root.add(sun, sun.target);
 
   const intLights: THREE.PointLight[] = [];
@@ -943,7 +946,9 @@ export function buildWorld(events: BranchEvents): World {
   flushSign(3.2, 0.5, mats.sign("PRIORITY LOUNGE", "Senior Citizens • Divyangjan • Expectant Mothers", { logo: true, fs: 0.68 }), -19.8, 3.15, 4.2, 1, 0, "GF");
 
   const noticeMat = new THREE.MeshStandardMaterial({ map: makeNoticeTexture(), roughness: 0.85 });
-  flushSign(2.0, 1.3, noticeMat, -14.6, 1.65, -5.8, 1, 0, "GF", m.woodDark);
+  // South of the water cooler, clear of the fire-stair door (z -6.4..-5.0):
+  // the board used to hang right across that doorway.
+  flushSign(2.0, 1.3, noticeMat, -14.6, 1.65, -10.3, 1, 0, "GF", m.woodDark);
   waterCooler(env, -14.28, 0, -7.4, EAST, "GF");
   brochureRack(env, -19.5, 0, 8.2, EAST, "GF");
   brochureRack(env, -19.5, 0, 9.2, EAST, "GF");
@@ -1284,7 +1289,7 @@ export function buildWorld(events: BranchEvents): World {
   hs("help_screen", "Help Screen", [5.4 + helpScreen.normal.x * 1.7, 0, 4.3 + helpScreen.normal.z * 1.7], [5.4, 1.4, 4.3], "Digital Help Screen", "Touch a topic or type a question to see the answer on the screen. You can also take a queue token or ask for directions.", "screen");
   hs("lounge", "Waiting Lounge", [-3.5, 0, 0.8], [-8.5, 1, 0.8], "Customer Waiting Lounge", "Cushioned seating arranged with clear aisles facing the teller counters, information screen and brochures.");
   hs("priority", "Priority Lounge", [-15.2, 0, 3.9], [-18.5, 1, 3.9], "Priority Lounge", "Comfortable sofas for senior citizens, Divyangjan, expectant mothers and priority customers — right beside the lifts.");
-  hs("water", "Water & Notice Board", [-12.8, 0, -7.2], [-14.28, 1.3, -7.4], "Drinking Water & Notice Board", "Free drinking water and official branch notices (FD rates, KYC reminders, holidays and timings).");
+  hs("water", "Water & Notice Board", [-12.8, 0, -8.8], [-14.3, 1.3, -8.8], "Drinking Water & Notice Board", "Free drinking water and official branch notices (FD rates, KYC reminders, holidays and timings).");
   hs("forms", "Writing Desk", [WRITING[0], 0, WRITING[1] + 1.05], [WRITING[0], 1.2, WRITING[1]], "Writing Desk", "Pay-in and withdrawal slips to fill in before you go to a counter.");
   hs("leaflets", "Leaflets", [-18.3, 0, 8.7], [-19.5, 1.2, 8.7], "Leaflet Stand", "Leaflets about savings, home loans, insurance and safe banking.");
   const bayZArr = [-7.3, -5.1, -2.9, -0.7, 1.3];

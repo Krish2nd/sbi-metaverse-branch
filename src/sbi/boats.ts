@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { LEAN, shrink } from "./lean";
+import { LEAN, shrink, crispTextures } from "./lean";
 import { drop, shoreX } from "./horizon";
 import { GY } from "./roads";
 
@@ -122,6 +122,7 @@ export async function loadBoatModel(boat: Boat): Promise<void> {
   const gltf = await boatLoader().loadAsync(new URL(`./models/boats/${spec.file}`, document.baseURI).href);
   const scene = gltf.scene;
   if (LEAN) await shrink(scene, 1024);
+  crispTextures(scene);
   scene.rotation.y = spec.spin;
   scene.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(scene);
