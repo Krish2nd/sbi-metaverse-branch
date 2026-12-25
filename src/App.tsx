@@ -915,8 +915,9 @@ export default function App() {
       const boatNear = (): Boat | null => {
         if (sail.boat || drive.car || player.seat || vrActive() || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
         let best: Boat | null = null;
-        // Stepping distance from the hull, not "somewhere on the jetty".
-        let near = 1.6;
+        // A step across the water gap from the pier head to the hull, not
+        // "somewhere on the jetty" as it was at five metres.
+        let near = 2.2;
         for (const boat of world.city.boats) {
           if (!boat.loaded) continue;
           const dx = player.pos.x - boat.x, dz = player.pos.z - boat.z;
@@ -963,7 +964,7 @@ export default function App() {
         audio.engine(null);
         setDriving(null);
         setAboard(false);
-        player.teleport(shoreX(14) - 21, GY + 0.14, 14, Math.PI / 2);
+        player.teleport(shoreX(14) - 15.5, GY + 0.14, 14, Math.PI / 2);
       };
 
       const driveModel = (id: string) => {

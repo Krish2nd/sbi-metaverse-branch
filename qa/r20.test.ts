@@ -5,6 +5,7 @@ import { AvatarLibrary } from "../src/sbi/avatar";
 import { Boat, BOAT_SPECS, Sail, seaY } from "../src/sbi/boats";
 import { Cockpit } from "../src/sbi/drive";
 import { shoreX } from "../src/sbi/horizon";
+import { stayOnLand } from "../src/sbi/roads";
 
 const noop = () => {};
 let failed = 0;
@@ -50,6 +51,14 @@ export function run(): void {
   ok(world.city.boats.length === 2, "two boats built at the jetty");
   const boat = world.city.boats[0];
   ok(Math.abs(boat.group.position.y - seaY(boat.x, boat.z)) < 0.8, "boat floats at sea level");
+  const [mooredA, mooredB] = world.city.boats;
+  ok(mooredA.z - mooredA.len / 2 - (mooredB.z + mooredB.len / 2) > 4, `boats moored clear of each other (${(mooredA.z - mooredA.len / 2 - (mooredB.z + mooredB.len / 2)).toFixed(1)} m of water between hulls)`);
+  const onPier = { x: -140, z: 14 };
+  stayOnLand(onPier, 0.3);
+  ok(onPier.x >= shoreX(14) - 16.5 && onPier.x < shoreX(14) - 16, "the end of the pier is the end of the land");
+  const besidePier = { x: -120, z: 17.1 };
+  stayOnLand(besidePier, 0.3);
+  ok(besidePier.z <= 15.4, "beside the pier is water, not a walkway");
   const sail = new Sail();
   boat.x = shoreX(0) - 60;
   boat.z = 0;
@@ -109,6 +118,7 @@ export function run(): void {
   const me2 = new THREE.Vector3(0, 0, 20);
   for (let i = 0; i < 5; i++) npcs.update(1 / 60, i / 60, me2, world, world.city);
   ok(!!ped.umbrella && ped.umbrella.visible, "a pedestrian out in the rain raises an umbrella");
+  ok(ped.avatar.arms === "hold", "and holds it in the right hand, not floating by the body");
   ok(!staff.umbrella, "nobody indoors gets an umbrella");
   npcs.raining = false;
   npcs.update(1 / 60, 1, me2, world, world.city);

@@ -48,7 +48,13 @@ export function stayOnLand(p: { x: number; z: number }, margin = 0): void {
     const side = 7.1 - margin;
     p.z = Math.max(SOUTH - side, Math.min(SOUTH + side, p.z));
   } else if (Math.abs(p.z - JETTY_Z) < 3.2) {
-    // Out along the jetty to the boats; the pier ends shoreX-24.
-    p.x = Math.max(p.x, shoreX(p.z) - 24);
+    // Out along the jetty to the boats — on its deck only. The pier ends at
+    // shoreX-16; beyond (or beside) it is open water, and the land height
+    // there is a fiction the visitor was visibly standing on.
+    p.x = Math.max(p.x, shoreX(JETTY_Z) - 16.4);
+    if (p.x < -80) {
+      const side = Math.max(0.4, 1.7 - margin);
+      p.z = Math.max(JETTY_Z - side, Math.min(JETTY_Z + side, p.z));
+    }
   } else p.x = edge;
 }

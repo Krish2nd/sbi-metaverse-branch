@@ -698,10 +698,8 @@ export class Guide {
     this.avatar.group.position.set(this.pos.x, this.pos.y, this.pos.z);
     this.avatar.group.rotation.y = this.yaw;
     this.umbrella.visible = this.raining && !indoors(this.pos) && !this.seated && !this.seating;
-    if (this.umbrella.visible) {
-      this.umbrella.rotation.x = 0.14 + Math.min(0.1, this.vel.length() * 0.035);
-      this.umbrella.rotation.z = Math.sin(performance.now() / 290) * 0.03;
-    }
+    // In her right hand while she walks; free again when she speaks or points.
+    this.avatar.arms = this.umbrella.visible && !speaking && this.pointTimer <= 0 && this.greetWaveTimer <= 0 ? "hold" : null;
     // The guide stays visible (she is the point of the demo) but stops casting
     // shadows from across the building.
     const castShadows = this.pos.distanceTo(playerPos) < 14;
@@ -712,6 +710,12 @@ export class Guide {
     this.tag.visible = this.avatar.ready;
     this.tag.position.y = this.seated ? 1.5 : 1.91;
     this.avatar.update(state, t, dt, lookYaw, speed);
+    // Pole in the gripping hand, swaying with her stride.
+    if (this.umbrella.visible && this.avatar.ready) {
+      this.umbrella.position.copy(this.avatar.grip);
+      this.umbrella.rotation.x = 0.14 + Math.min(0.1, speed * 0.03);
+      this.umbrella.rotation.z = -0.04 + Math.sin(t * 3.1) * 0.025 * Math.min(1, speed);
+    }
   }
 
   private followRepath = 2;

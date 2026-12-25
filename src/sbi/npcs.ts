@@ -47,10 +47,10 @@ export function makeUmbrella(hex: number): THREE.Group {
   const pole = new THREE.Mesh(umbrellaPoleGeo, umbrellaPoleMat);
   pole.rotation.z = -0.14; // top leans in toward the head (the hand is at -x)
   const canopy = new THREE.Mesh(umbrellaCanopyGeo, mat);
-  canopy.position.set(0.17, 1.17, 0.03);
+  canopy.position.set(0.17, 1.08, 0.03);
   canopy.castShadow = true;
   const tip = new THREE.Mesh(umbrellaTipGeo, umbrellaPoleMat);
-  tip.position.set(0.185, 1.28, 0.03);
+  tip.position.set(0.185, 1.19, 0.03);
   tip.rotation.z = -0.14;
   g.add(pole, canopy, tip);
   g.rotation.x = 0.15; // tipped forward, into the rain
@@ -591,6 +591,13 @@ export class NPCManager {
             : talking
               ? "talk"
               : null;
+      // Out in the rain the right hand holds the umbrella (unless waving hello).
+      if (
+        this.raining && !hello && !n.seated &&
+        (n.role === "pedestrian" || n.role === "guard" || n.role === "customer") &&
+        (Math.abs(n.pos.x) > 20.4 || n.pos.z > 14.2 || n.pos.z < -14.4)
+      )
+        n.avatar.arms = "hold";
       const facing = Math.atan2(playerPos.x - n.pos.x, playerPos.z - n.pos.z);
       if (hello && !n.seated && (n.role === "customer" || (n.role === "pedestrian" && n.crossPhase !== 2))) {
         // Stops for a moment, turns round and waves
@@ -780,11 +787,6 @@ export class NPCManager {
       if (n.umbrella) {
         const outside = Math.abs(n.pos.x) > 20.4 || n.pos.z > 14.2 || n.pos.z < -14.4;
         n.umbrella.visible = this.raining && outside && !n.seated;
-        if (n.umbrella.visible) {
-          // Leaning into the walk and swaying a little with the stride.
-          n.umbrella.rotation.x = 0.14 + n.pace * 0.05;
-          n.umbrella.rotation.z = Math.sin(t * 3.4 + n.pos.x * 0.7 + n.pos.z) * 0.035 * Math.min(1, n.pace);
-        }
       }
 
       // Level of detail: a skinned character costs real GPU time even when it
@@ -801,6 +803,13 @@ export class NPCManager {
         if (n.animationTime >= poseInterval) {
           n.avatar.update(state === "walk" && n.pace < 0.18 ? "idle" : state, t, n.animationTime, n.headYaw, n.pace);
           n.animationTime = 0;
+          // The pole sits in the gripping hand and sways with the stride:
+          // fixed to the body it drifted while the arm swung beneath it.
+          if (n.umbrella?.visible && n.avatar.ready) {
+            n.umbrella.position.copy(n.avatar.grip);
+            n.umbrella.rotation.x = 0.14 + n.pace * 0.05;
+            n.umbrella.rotation.z = -0.04 + Math.sin(t * 3.4 + n.pos.x * 0.7 + n.pos.z) * 0.03 * Math.min(1, n.pace);
+          }
         }
         if (n.shadowCasting !== castShadows) {
           n.shadowCasting = castShadows;

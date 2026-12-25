@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R34) — Umbrellas actually held; no more standing on water at the pier
+
+The umbrella pole now sits in the gripping right hand (the arm takes the
+hold pose, and the pole follows the hand's grip point with a gentle stride
+sway) instead of hovering beside a freely swinging arm; Eva likewise holds
+hers while walking and frees the hand when she speaks or points. At the
+jetty, the land clamp now ends at the pier deck itself — previously it
+allowed a strip metres past the pier head and wider than the deck, where
+the land height is a fiction over open water. The boats are moored further
+apart again (6 m of open water between the hulls, still a step from the
+pier corners), boarding accepts a step across that gap, and leaving a boat
+now puts the visitor back on the pier deck rather than out over the water.
+
 ### 25 December 2026 (R33) — Ten fixes: prompts, rainbow, opening, trembling, boats, jetty, seating, night birds, umbrellas, a big jet
 
 - "Drive this car" / "Sail this boat" now appear only at touching/stepping
