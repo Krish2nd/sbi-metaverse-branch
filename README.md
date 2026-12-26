@@ -38,6 +38,20 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R80) — Brace tips on their 2s/4s timing; Eva's chair locked; hint clears the view bar
+
+Three field reports: the brace now runs one tip for 2 seconds, then
+two tips for 4 seconds (the previous tip removed), then the automatic
+cinematic drop — a 6-second brace in place of the old 4s/3s (7s).
+Eva's desk chair is now locked for everyone, visitor included,
+whether Eva is sitting there or away from the desk: the seat is
+flagged at world build and the one seat-claim gate refuses it (aim,
+confirm, restore and prompt expiry all route through that gate), and
+NPC seat picks filter it out too. On desktop layouts the centred hint
+pill (“Say hello” and friends) no longer sits on top of the
+bottom-centre view-mode bar: with either centred bar on screen the
+hint lifts above it. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R79) — Tier switches present a frame instead of flashing black
 
 Audit against external freeze advice: this app already keeps one

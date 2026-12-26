@@ -400,7 +400,7 @@ export class NPCManager {
   private findSeat(n: NPC, others: readonly THREE.Vector3[]): boolean {
     const e = n.errand!;
     if (e.seat) e.seat.taken = false; // give back any earlier pick before reserving the next
-    const free = this.benches.filter((s) => !s.taken && !others.some((p) => p.distanceToSquared(s.pos) < 0.8));
+    const free = this.benches.filter((s) => !s.taken && !s.noSit && !others.some((p) => p.distanceToSquared(s.pos) < 0.8));
     e.seat = free[Math.floor(Math.random() * free.length)] ?? null;
     if (e.seat) {
       // Reserved from this moment on, so nobody takes it while they walk there.

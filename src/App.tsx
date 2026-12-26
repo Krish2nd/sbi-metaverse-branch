@@ -226,7 +226,7 @@ const BOOT_POOL = [
 const BOOT_FINAL = "Preparing the branch…";
 
 /** Brace-screen branch features: one tip on the first go, then two at a
-    time (previous tips removed), on the same 4s/3s timings. */
+    time (previous tips removed), on 2s/4s timings. */
 const BRACE_FEATURES: [string, string, string][] = [
   ["Luxury cars are waiting in Parking — take one for a spin.", "पार्किंग में लग्ज़री कारें तैयार हैं — एक की सैर कर लीजिए।", "पार्किंगमध्ये लक्झरी कारा तयार आहेत — एकाची सैर करून पहा."],
   ["Sail away — a boat ride near the bridge is calling.", "नाव खोलें — पुल के पास बोट राइड आपका इंतज़ार कर रही है।", "नौका विहारासाठी निघा — पुलाजवळ बोट राइड तुम्हाला बोलावत आहे."],
@@ -376,11 +376,10 @@ export default function App() {
   const [braceStart, setBraceStart] = useState(0);
   const [braceGo, setBraceGo] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
-  // Branch features on the brace screen: the first go shows one tip for a
-  // full 4 seconds; the second go shows two tips for 3 seconds — the
-  // previous tip is removed, never carried over — then pairs roll every
-  // 3 seconds in sequence from a fresh starting point per entry, until
-  // the drop takes over. Timings are unchanged.
+  // Branch features on the brace screen: the first go shows one tip for
+  // 2 seconds; the second go shows two tips for 4 seconds — the previous
+  // tip is removed, never carried over — then the drop takes over. Fresh
+  // starting point per entry, tips in sequence.
   useEffect(() => {
     if (!bracing) return;
     setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
@@ -390,9 +389,9 @@ export default function App() {
     const step = () => {
       if (!alive) return;
       setBraceGo((g) => g + 1);
-      id = window.setTimeout(step, 3000);
+      id = window.setTimeout(step, 4000);
     };
-    id = window.setTimeout(step, 4000);
+    id = window.setTimeout(step, 2000);
     return () => {
       alive = false;
       window.clearTimeout(id);
@@ -896,6 +895,7 @@ export default function App() {
       type Aim = { seat: Seat } | { person: NPC } | { guide: true } | null;
       /** Why this seat is not the visitor's to take right now, or null when it is free. */
       const seatClaim = (seat: Seat): string | null => {
+        if (seat.noSit) return "That's Eva's chair — please pick another seat";
         if (guide.deskBusy && seat.pos.distanceToSquared(guide.deskChair) < 0.0144) return "Eva is sitting there";
         if (seat.taken) return "Someone is sitting there";
         if (together.isAt(seat.pos)) return "Your friend is sitting there";
@@ -2976,10 +2976,10 @@ export default function App() {
     // the HUD mount all happen out of sight instead of as a blank hitch after
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
-    // Fresh entries get the full feature-tour brace (first group 4s, then
-    // 3s groups until the drop) with graphics warming up behind it;
-    // invited/calm land quickly, as before.
-    const braceMs = invited || calm ? 980 : 7000;
+    // Fresh entries get the full feature-tour brace (one tip for 2s, then
+    // two tips for 4s, then the automatic drop) with graphics warming up
+    // behind it; invited/calm land quickly, as before.
+    const braceMs = invited || calm ? 980 : 6000;
     setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);

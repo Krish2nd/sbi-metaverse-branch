@@ -15,6 +15,8 @@ export interface Seat {
   rotY: number;
   /** Someone from the branch or another customer sits here. */
   taken: boolean;
+  /** Eva's own desk chair: nobody may sit here, ever. */
+  noSit?: boolean;
 }
 
 export interface Door {

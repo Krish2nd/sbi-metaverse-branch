@@ -1236,6 +1236,12 @@ export function buildWorld(events: BranchEvents): World {
   const busy = [...staffPosts.map((s) => [s.x, s.y, s.z]), ...sitters.map((s) => [s.x, s.y, s.z])];
   for (const s of seats) {
     s.taken = busy.some(([x, y, z]) => Math.hypot(s.pos.x - x, s.pos.z - z) < 0.45 && Math.abs(s.pos.y - y) < 1);
+    // Eva's desk chair is hers alone — never bookable by anyone, visitor
+    // or otherwise, whether she is sitting there or away from the desk.
+    if (Math.hypot(s.pos.x - DESK.chair.x, s.pos.z - DESK.chair.z) < 0.45 && Math.abs(s.pos.y - DESK.chair.y) < 1) {
+      s.noSit = true;
+      s.taken = true;
+    }
     const proxy = new THREE.Mesh(seatBox, unseen);
     proxy.position.set(s.pos.x, s.pos.y + 0.56, s.pos.z);
     proxy.rotation.y = s.rotY;

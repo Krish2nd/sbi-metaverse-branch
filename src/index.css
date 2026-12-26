@@ -368,6 +368,11 @@ input[type="checkbox"].switch:checked::before {
     left: calc((100% - 442px) / 2);
     max-width: calc(100% - 478px);
   }
+  body:has(.views, .driving-bar) .hud-hint {
+    /* Above the centred bottom bars (view switcher / driving pill) so the
+       hint — "Say hello", "Sit down", … — never covers them. */
+    bottom: calc(68px + var(--safe-b));
+  }
   body:has(.desk, .hud-panel.at-right) .hud-hint > span {
     min-width: 0;
   }
