@@ -61,6 +61,8 @@ export class Guide {
   avatar: Avatar;
   /** She begins (and by default stays) seated at her own desk by the entrance. */
   pos = DESK.chair.clone();
+  /** Her desk chair itself, for seat lookups. */
+  readonly deskChair = DESK.chair;
   vel = new THREE.Vector3();
   body: PhysicsBody;
   yaw = 0; // avatar faces local +Z -> forward = (sin(yaw), cos(yaw))
@@ -69,6 +71,10 @@ export class Guide {
   seated = true;
   /** Gliding the last step into her chair after walking home to the desk. */
   private seating = false;
+  /** Her desk chair is hers while she sits in it, glides into it, or walks home to it. */
+  get deskBusy(): boolean {
+    return this.mode === "desk";
+  }
   /** Greet the visitor in words when she first reaches them after being called from her desk. */
   private pendingGreet = false;
   /** Just wave when she reaches them (she was waved at from her desk). */
@@ -526,16 +532,23 @@ export class Guide {
       this.vel.set(0, 0, 0);
     }
 
+    // Waiting at the desk for her chair to free up: glide in once it does.
+    if (this.mode === "desk" && !this.seated && !this.seating && this.tasks.length === 0 && this.pos.distanceToSquared(DESK.approach) < 2.25 && playerPos.distanceToSquared(DESK.chair) > 0.2) this.seating = true;
     if (this.seating) {
       // Settling into her desk chair: pathing stops short of the (solid) chair, so the last step is a short glide in.
-      const dx = DESK.chair.x - this.pos.x;
-      const dz = DESK.chair.z - this.pos.z;
+      // If the visitor is in the chair (sat there while she was away), she waits at the approach instead of settling onto them.
+      const occupied = playerPos.distanceToSquared(DESK.chair) < 0.2 && Math.abs(playerPos.y - DESK.chair.y) < 1;
+      const goal = occupied ? DESK.approach : DESK.chair;
+      const dx = goal.x - this.pos.x;
+      const dz = goal.z - this.pos.z;
       const d = Math.hypot(dx, dz);
       if (d < 0.08) {
-        this.pos.set(DESK.chair.x, DESK.chair.y, DESK.chair.z);
         this.seating = false;
-        this.seated = true;
         this.vel.set(0, 0, 0);
+        if (!occupied) {
+          this.pos.set(DESK.chair.x, DESK.chair.y, DESK.chair.z);
+          this.seated = true;
+        }
         this.faceTowards(DESK.look);
       } else {
         const sp = 1.1;

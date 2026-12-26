@@ -867,13 +867,25 @@ export default function App() {
       const open = (origin: THREE.Vector3, dir: THREE.Vector3, distance: number, slack: number): boolean =>
         raycastColliders(world.spatial, origin, new THREE.Vector3().copy(origin).addScaledVector(dir, distance), 0.01) * distance > distance - slack;
       type Aim = { seat: Seat } | { person: NPC } | { guide: true } | null;
+      /** Why this seat is not the visitor's to take right now, or null when it is free. */
+      const seatClaim = (seat: Seat): string | null => {
+        if (guide.deskBusy && seat.pos.distanceToSquared(guide.deskChair) < 0.0144) return "Eva is sitting there";
+        if (seat.taken) return "Someone is sitting there";
+        if (together.isAt(seat.pos)) return "Your friend is sitting there";
+        return null;
+      };
+      const seatFree = (seat: Seat): boolean => {
+        const why = seatClaim(seat);
+        if (why) showToast(why);
+        return !why;
+      };
       /** A free seat or a person the ray points at, before any door or place. */
       const aimAt = (origin: THREE.Vector3, dir: THREE.Vector3, far: number, hits: THREE.Intersection[]): Aim => {
         if (vrActive() || dockedRef.current || modeRef.current === "orbit" || modeRef.current === "cinematic") return null;
         for (const hit of hits) {
           if (hit.object.userData.door || hit.object.userData.helpScreen) break;
           const seat = hit.object.userData.seat as Seat | undefined;
-          if (!seat || seat.taken || seat === player.seat) continue;
+          if (!seat || seat === player.seat || seatClaim(seat)) continue;
           if (Math.abs(seat.pos.y - player.pos.y) > 0.9 || Math.hypot(seat.pos.x - player.pos.x, seat.pos.z - player.pos.z) > 3.4) continue;
           if (open(origin, dir, hit.distance, 0.7)) return { seat };
         }
@@ -888,11 +900,6 @@ export default function App() {
       const askSeat = (seat: Seat | null) => {
         asked = seat;
         setSeatAsk(seat && (player.seat ? "move" : "sit"));
-      };
-      const seatFree = (seat: Seat): boolean => {
-        const free = !together.isAt(seat.pos);
-        if (!free) showToast("Your friend is sitting there");
-        return free;
       };
       /** Gets up first if they sit, walks to the front of the chair, and sits down there. */
       const sitDown = (seat: Seat) => {
@@ -1842,7 +1849,7 @@ export default function App() {
         const seat = s.seat >= 0 ? world.seats[s.seat] : undefined;
         if (seat && Math.hypot(seat.pos.x - x, seat.pos.z - z) < 0.5) {
           player.teleport(seat.pos.x + Math.sin(seat.rotY) * 0.8, seat.pos.y, seat.pos.z + Math.cos(seat.rotY) * 0.8, s.yaw);
-          player.sit(seat, s.yaw);
+          if (!seatClaim(seat)) player.sit(seat, s.yaw);
         } else {
           // The car they were driving is back in the car park, so they start on the pavement, not in the road.
           for (let r = 1; onRoad(x, z) && r < 24; r++)
@@ -2544,7 +2551,7 @@ export default function App() {
               wayRef.current.nextElementSibling!.textContent = far < 995 ? `${Math.round(far / 10) * 10} m` : `${(far / 1000).toFixed(1)} km`;
             }
           }
-          if (asked && (asked === player.seat || player.pos.distanceTo(asked.pos) > 3.8 || walk.trip)) askSeat(null);
+          if (asked && (asked === player.seat || seatClaim(asked) || player.pos.distanceTo(asked.pos) > 3.8 || walk.trip)) askSeat(null);
           // Out of the branch, the queue is over.
           if (world.myToken !== null && p.z > 13.5) setTokenNote(false);
           let nh = "";

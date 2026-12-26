@@ -399,9 +399,14 @@ export class NPCManager {
   /** Sends someone to a free waiting seat, away from `others`. False when there is none. */
   private findSeat(n: NPC, others: readonly THREE.Vector3[]): boolean {
     const e = n.errand!;
-    const free = this.benches.filter((s) => !s.taken && !this.npcs.some((o) => o !== n && o.errand?.seat === s) && !others.some((p) => p.distanceToSquared(s.pos) < 0.8));
+    if (e.seat) e.seat.taken = false; // give back any earlier pick before reserving the next
+    const free = this.benches.filter((s) => !s.taken && !others.some((p) => p.distanceToSquared(s.pos) < 0.8));
     e.seat = free[Math.floor(Math.random() * free.length)] ?? null;
-    if (e.seat) e.goal.set(e.seat.pos.x + Math.sin(e.seat.rotY) * 0.66, 0, e.seat.pos.z + Math.cos(e.seat.rotY) * 0.66);
+    if (e.seat) {
+      // Reserved from this moment on, so nobody takes it while they walk there.
+      e.seat.taken = true;
+      e.goal.set(e.seat.pos.x + Math.sin(e.seat.rotY) * 0.66, 0, e.seat.pos.z + Math.cos(e.seat.rotY) * 0.66);
+    }
     return !!e.seat;
   }
 
@@ -451,7 +456,7 @@ export class NPCManager {
       case "seat": {
         if (t < e.until) break;
         const s = e.seat;
-        if (s && (s.taken || this.obstacles.some((p) => p.distanceToSquared(s.pos) < 0.5))) {
+        if (s && this.obstacles.some((p) => p.distanceToSquared(s.pos) < 0.5)) { // taken is already ours (reserved in findSeat); only a body on the seat sends them elsewhere
           e.until = 0;
           if (this.findSeat(n, this.obstacles)) break;
         }

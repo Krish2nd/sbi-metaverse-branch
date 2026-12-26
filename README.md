@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R70) — Nobody sits on Eva (or anyone) mid-seating
+
+The visitor could take Eva's desk chair while she was gliding into it —
+the seat check only looked at where friends were standing, never at
+her. Seats now have one claim check used everywhere (aiming, confirming,
+arriving, and restoring a saved seat): Eva's chair is hers while she
+sits in it, settles into it, or walks home to it ("Eva is sitting
+there"); seats reserved by staff and customers count as taken from the
+moment they are picked, not only once sat in; a friend in the seat
+still blocks it. Eva herself now waits at her desk approach if the
+visitor is in her chair, and settles in once it frees. QA (r27) passes.
+
 ### 26 December 2026 (R69) — Graphics switches never block the tap; cars sit on their wheels; drivers hold the wheel
 
 Three fixes. **Graphics freeze:** changing the graphics tier still froze
