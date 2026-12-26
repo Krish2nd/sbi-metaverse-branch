@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R84) — Driving bar goes glassmorphic
+
+The driving pill (car name | speed | details | Get out) keeps its
+exact placement, size and handlers, but its nearly opaque navy fill
+is now true glass: a translucent navy wash with a diagonal gloss
+sheen, bright edge light, soft shadow and stronger backdrop blur/
+saturation, so road and sky show through and the bar recedes —
+while the tint, text shadow and a glassier blue Get out button keep
+everything legible and tappable. Users preferring reduced
+transparency get the solid fill back. Typecheck clean; CSS-only
+restyle (the external QA bundles were not present in this session).
+
 ### 26 December 2026 (R83) — Phones draw toward 60 fps (heat)
 
 On high-refresh phone screens the loop presented at the panel rate
