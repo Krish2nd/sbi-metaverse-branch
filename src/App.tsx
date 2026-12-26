@@ -68,7 +68,7 @@ import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
 import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
-import { LEAN, powerSaving, releaseGpu } from "./sbi/lean";
+import { LEAN, releaseGpu } from "./sbi/lean";
 
 /** Quick questions under the chat. */
 const CHIPS: Line[] = [
@@ -521,9 +521,9 @@ export default function App() {
       renderer.setSize(mount.clientWidth, mount.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.shadowMap.enabled = true;
-      // Re-rendered on a schedule from the loop (quality.shadowEvery); the sun and
-      // most casters barely move between refreshes, and every-frame shadow passes
-      // are the single largest heat source on phones.
+      // The shadow map is refreshed every presented frame (see the loop):
+      // refreshing it only every few frames made every moving shadow step.
+      // Its cost is bounded instead by the fixed per-tier map size.
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -708,6 +708,8 @@ export default function App() {
         showToast(arrived ? `You are at ${to.label}` : "Someone is in the way. Choose the place again to go on.");
       };
       const raycaster = new THREE.Raycaster();
+      const screenCentre = new THREE.Vector2(0, 0);
+      const labelProj = new THREE.Vector3();
 
       let vrInstance: VRExperience | null = null;
       const vrActive = () => !!vrInstance && (vrInstance.presenting || vrInstance.stereo);
@@ -1739,38 +1741,14 @@ export default function App() {
       let lastMode: Mode = modeRef.current;
       let elapsedSim = 0;
       let lecturePage = -1;
-      let uiTimer = 0;
       let fpsUiTimer = 0;
+      let lastFpsShown = 60;
       let annTimer = 55;
       let chirpTimer = 5;
       let farTimer = 5;
       let gullTimer = 18;
       let staffAwayFor = 0;
       let lastTourKey = "";
-      // Frame pacing state (see the loop head): last presented frame, and how
-      // long the visitor has been standing still without turning the view.
-      let lastPresentMs = 0;
-      let idleFor = 0;
-      const lastStillPos = new THREE.Vector3();
-      const lastStillQuat = new THREE.Quaternion();
-      // Low battery (and not charging): the frame cap drops to the still rate
-      // everywhere until the visitor plugs in (see the pacing below).
-      let lowBattery = false;
-      const navBatt = navigator as Navigator & {
-        getBattery?: () => Promise<{ level: number; charging: boolean; addEventListener: (t: string, f: () => void) => void }>;
-      };
-      navBatt.getBattery?.()
-        .then((b) => {
-          const upd = () => {
-            if (disposed) return;
-            const low = powerSaving(b.level, b.charging);
-            lowBattery = low; // silently: no pop-up about the frame-rate saving
-          };
-          upd();
-          b.addEventListener("levelchange", upd);
-          b.addEventListener("chargingchange", upd);
-        })
-        .catch(() => {});
       const headPos = new THREE.Vector3();
       const desPos = new THREE.Vector3();
       // Facing the help screen from a distance that fits it to the current window
@@ -1869,30 +1847,18 @@ export default function App() {
           clock.getDelta();
           return;
         }
-        // Frame pacing — the main heat lever. Rendering at a 90/120 Hz display
-        // rate wastes half the battery for nothing, and a still scene needs far
-        // less: 60 fps while moving or in a vehicle, 30 when standing still and
-        // not turning or on a low battery, uncapped in VR. (60/30 divide the common display rates
-        // evenly, so presented frames stay at a steady interval.) Skipped
-        // ticks do not consume the clock, so the next dt — and the fps Auto
-        // quality measures — is the true presented interval.
-        const nowMs = performance.now();
-        const targetFps = vr.active ? 240 : lowBattery ? 30 : drive.car || sail.boat || idleFor <= 2.5 ? 60 : 30;
-        if (nowMs - lastPresentMs < 1000 / targetFps) return;
-        lastPresentMs = nowMs;
+        // No frame cap here — the display's own rate governs. The old 60/30
+        // cap (30 while still or on a low battery) gave uneven present
+        // intervals on 90/144 Hz screens, and fed a false 30 fps into Auto
+        // quality so graphics kept resizing mid-session. Frame cost is held
+        // down by the fixed graphics tier (see QualityManager), not by
+        // skipping presented frames.
         const dtMs = clock.getDelta() * 1000;
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
         quality.update(dtMs);
         vr.update(dt);
-
-        // Stillness probe for the frame cap: no step and no view turn for a
-        // moment means the visitor is reading or chatting, not moving through.
-        if (player.pos.distanceTo(lastStillPos) > 0.05 || camera.quaternion.angleTo(lastStillQuat) > 0.004) idleFor = 0;
-        else idleFor += dt;
-        lastStillPos.copy(player.pos);
-        lastStillQuat.copy(camera.quaternion);
 
         frames++;
         const curMode = modeRef.current;
@@ -2310,12 +2276,12 @@ export default function App() {
         const partner = talkRef.current && npcs.at(talkRef.current);
         if (partner && partner.pos.distanceTo(player.pos) > 7.5) setExtra(null);
 
-        // HUD hints, labels & tour UI at ~15Hz (throttled -> cheap)
-        uiTimer += dt;
-        if (uiTimer > 0.066 && !vr.active) {
-          uiTimer = 0;
+        // HUD hints, labels & tour UI every presented frame: at ~15 Hz the
+        // labels lagged a turning camera in visible steps. Label moves use
+        // transforms (below), so per-frame updates stay off the layout path.
+        if (!vr.active) {
           audio.setRainIndoors(Math.abs(camera.position.x) < 20 && camera.position.z > -14 && camera.position.z < 12);
-          raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+          raycaster.setFromCamera(screenCentre, camera);
           raycaster.far = reach(4.2);
           const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
           if (autoSpeedRef.current) autoSpeedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
@@ -2369,7 +2335,7 @@ export default function App() {
 
           const w = mount.clientWidth,
             hh = mount.clientHeight;
-          const proj = new THREE.Vector3();
+          const proj = labelProj;
           const crowded = compactRef.current;
           const shown: { el: HTMLDivElement; d: number; x: number; y: number; w: number }[] = [];
           // Branch tags are for inside the branch: from the street they would float
@@ -2383,26 +2349,27 @@ export default function App() {
             if (!el) continue;
             const hInBranch = Math.abs(h.pos.x) <= 20.4 && h.pos.z >= -14.4 && h.pos.z <= 14.2 && h.floorY >= -1 && h.floorY <= 6.2;
             if (!tagsOn || hInBranch !== playerInBranch) {
-              el.style.display = "none";
+              if (el.style.display !== "none") el.style.display = "none";
               continue;
             }
             const dXZ = Math.hypot(h.pos.x - p.x, h.pos.z - p.z);
             const dy = Math.abs(h.floorY - (p.y < -0.2 ? GY + 0.45 : Math.abs(p.y - 5.1) < 2 ? 5.1 : 0));
             // Standing at a place, the hint names it and tags of things behind would only cover it.
             if (dXZ > (atPlace ? 3.2 : 14) || (atPlace && h.title === nh) || dy > 3.2 || curMode === "orbit" || dockedRef.current || drive.car) {
-              el.style.display = "none";
+              if (el.style.display !== "none") el.style.display = "none";
               continue;
             }
             proj.set(h.pos.x, h.floorY + 2.45, h.pos.z).project(camera);
             if (proj.z > 1 || proj.x < -1.05 || proj.x > 1.05 || proj.y < -1.05 || proj.y > 1.05) {
-              el.style.display = "none";
+              if (el.style.display !== "none") el.style.display = "none";
               continue;
             }
-            el.style.display = "block";
-            el.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-            el.style.top = `${(-proj.y * 0.5 + 0.5) * hh}px`;
+            if (el.style.display !== "block") el.style.display = "block";
+            const lx = (proj.x * 0.5 + 0.5) * w;
+            const ly = (-proj.y * 0.5 + 0.5) * hh;
+            el.style.transform = `translate(${lx}px, ${ly}px)`;
             el.classList.toggle("is-near", dXZ < 3.2);
-            shown.push({ el, d: dXZ, x: (proj.x * 0.5 + 0.5) * w, y: (-proj.y * 0.5 + 0.5) * hh, w: h.name.length * 7 + 24 });
+            shown.push({ el, d: dXZ, x: lx, y: ly, w: h.name.length * 7 + 24 });
           }
           // Keep the nearest few labels and never let them overlap.
           {
@@ -2415,7 +2382,7 @@ export default function App() {
                 l.x + l.w / 2 < w - 4 &&
                 kept.every((k) => Math.abs(k.x - l.x) > (k.w + l.w) / 2 + 6 || Math.abs(k.y - l.y) > 28);
               if (free) kept.push(l);
-              else l.el.style.display = "none";
+              else if (l.el.style.display !== "none") l.el.style.display = "none";
             }
           }
 
@@ -2426,12 +2393,11 @@ export default function App() {
               proj.set(guide.pos.x, guide.pos.y + 2.5, guide.pos.z).project(camera);
               const dist = guide.pos.distanceTo(camera.position);
               if (proj.z < 1 && dist < 20) {
-                bubbleEl.style.display = "block";
-                bubbleEl.style.left = `${(proj.x * 0.5 + 0.5) * w}px`;
-                bubbleEl.style.top = `${(-proj.y * 0.5 + 0.5) * hh}px`;
-                bubbleEl.textContent = guide.lastLine;
-              } else bubbleEl.style.display = "none";
-            } else bubbleEl.style.display = "none";
+                if (bubbleEl.style.display !== "block") bubbleEl.style.display = "block";
+                bubbleEl.style.transform = `translate(${(proj.x * 0.5 + 0.5) * w}px, ${(-proj.y * 0.5 + 0.5) * hh}px)`;
+                if (bubbleEl.textContent !== guide.lastLine) bubbleEl.textContent = guide.lastLine;
+              } else if (bubbleEl.style.display !== "none") bubbleEl.style.display = "none";
+            } else if (bubbleEl.style.display !== "none") bubbleEl.style.display = "none";
           }
 
           const running = guide.mode === "tour";
@@ -2446,7 +2412,12 @@ export default function App() {
         fpsUiTimer += dtMs / 1000;
         if (fpsUiTimer > 1) {
           fpsUiTimer = 0;
-          setFpsInfo({ fps: quality.fps });
+          // Only re-render when the displayed number actually changes: an
+          // unconditional setState here re-rendered the whole app every second.
+          if (quality.fps !== lastFpsShown) {
+            lastFpsShown = quality.fps;
+            setFpsInfo({ fps: quality.fps });
+          }
           if (assetsOpen) setPlaced(assets.summary);
         }
 
@@ -2459,7 +2430,8 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
-        if (frames % quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
+        // Every presented frame: an every-few-frames refresh stepped every moving shadow.
+        renderer.shadowMap.needsUpdate = true;
         if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,

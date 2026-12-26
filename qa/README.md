@@ -23,7 +23,7 @@ Run from the project root:
 - `drive.test.ts` — twelve minutes of traffic: no touching, no red lights run; and a car driven around.
 - `errands.test.ts` — customers take a token, wait, are served and leave, again and again.
 - `manners.test.ts` — where Eva sits at her desk, follows, waits and gives up waiting.
-- `r27.test.ts` — dynamic resolution in Auto, the low-battery predicate, no browser fullscreen.
+- `r27.test.ts` — graphics tier fixed for the session (no mid-session resizing or frame cadences), no browser fullscreen.
 - `r26.test.ts` — Eva's desk-first behaviour: no greeting until called, then she comes; dismissed, she sits back down.
 - `walk.test.ts` — walks to every place on the map from several starting points.
 - `fixture.ts` — builds a small animated, textured `.glb` used by the upload tests.

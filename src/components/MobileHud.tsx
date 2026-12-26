@@ -125,7 +125,7 @@ export function MobileMenu(p: MenuProps) {
       </div>
 
       <h3 className="mb-1.5 flex items-baseline gap-2 text-[15px] font-semibold">
-        Graphics quality <span className="text-sm font-normal text-ink-2">{p.quality === "auto" ? "Adjusts itself" : "As chosen"}</span>
+        Graphics quality <span className="text-sm font-normal text-ink-2">{p.quality === "auto" ? "Set for this device" : "As chosen"}</span>
       </h3>
       <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="Graphics quality">
         {([
@@ -219,7 +219,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R42</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R43</div>
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { readFileSync } from "fs";
-import { LEAN, powerSaving } from "../src/sbi/lean";
+import { LEAN } from "../src/sbi/lean";
 import { QualityManager } from "../src/sbi/quality";
 
-/** R27: dynamic resolution inside Auto tiers, the low-battery predicate, and no browser fullscreen anywhere. */
+/** R27/R43: graphics tier is fixed for the session (no mid-session resizing), and no browser fullscreen anywhere. */
 let failed = 0;
 const ok = (cond: boolean, what: string) => {
   console.log(`${cond ? "ok  " : "FAIL"} ${what}`);
@@ -10,11 +10,11 @@ const ok = (cond: boolean, what: string) => {
 };
 
 export function run() {
-  // --- Low-battery predicate -------------------------------------------------
-  ok(powerSaving(0.2, false) && powerSaving(0.05, false), "nearly flat and unplugged saves power");
-  ok(!powerSaving(0.21, false) && !powerSaving(0.1, true), "plenty left, or charging, does not");
-
-  // --- Dynamic resolution in Auto --------------------------------------------
+  // --- Graphics tier held for the whole session ------------------------------
+  // R43 removed the mid-session "freezing logic": Auto no longer steps tiers
+  // or nudges the pixel ratio (each such adjustment resized the canvas,
+  // recreated the shadow map and rebuilt effects targets — a hitch every
+  // few seconds). Auto picks a tier per device class once, at set() time.
   const prs: number[] = [];
   const qm = new QualityManager({
     onPixelRatio: (pr) => prs.push(pr),
@@ -24,28 +24,22 @@ export function run() {
   });
   qm.set("auto");
   const startPr = prs[prs.length - 1];
+  const tierAtStart = qm.tier;
   ok(startPr > 0, `Auto starts at a real pixel ratio (${startPr})`);
 
-  // A grinding 25 ms frame time: tiers hold (40 fps is above the step-down),
-  // but dynamic resolution should shed pixels smoothly.
-  for (let i = 0; i < 420; i++) qm.update(25);
-  const slowPr = prs[prs.length - 1];
-  const minPr = Math.min(...prs);
-  ok(slowPr < startPr - 0.12, `at 40 fps the pixel ratio eases down (${startPr.toFixed(2)} -> ${slowPr.toFixed(2)})`);
-  ok(prs.length >= 4, "and does so in small steps, not one jump");
-
-  // A fast frame time again: pixels come back, patiently.
-  for (let i = 0; i < 1600; i++) qm.update(16.7);
-  const fastPr = prs[prs.length - 1];
-  ok(fastPr > minPr + 0.05, `at 60 fps the pixel ratio climbs back (${minPr.toFixed(2)} -> ${fastPr.toFixed(2)})`);
-  ok(fastPr <= startPr, "never above the tier's own pixel ratio");
+  // Slow frames, then fast frames: nothing may be re-emitted or re-tiered.
+  for (let i = 0; i < 600; i++) qm.update(33.4);
+  ok(prs.length === 1 && qm.tier === tierAtStart, "slow frames never resize the canvas or step the tier down");
+  for (let i = 0; i < 600; i++) qm.update(16.7);
+  ok(prs.length === 1 && qm.tier === tierAtStart, "fast frames never resize the canvas or step the tier up");
+  ok(qm.fps === 60, "the frame rate is still measured for the readout");
 
   // A fixed choice is respected exactly (no dynamic wandering).
-  prs.length = 0;
   qm.set("medium");
   const fixedPr = prs[prs.length - 1];
+  const emitted = prs.length;
   for (let i = 0; i < 600; i++) qm.update(30);
-  ok(prs.every((pr) => pr === fixedPr), "a manual tier never drifts");
+  ok(prs.length === emitted && prs.every((pr) => pr === fixedPr || pr === startPr), "a manual tier never drifts");
 
   // --- Graphics switching stays silent; loading has no deferral logic --------
   {
@@ -56,6 +50,17 @@ export function run() {
       "cinematic drop is kept on phones and desktop; only reduced-motion lands directly");
     ok(app.includes('className="brace"') && app.includes("Brace yourself") && !app.includes('className="arrive"'),
       "Enter answers instantly with a brace-yourself transition; no blank white fade");
+    ok(app.includes("renderer.shadowMap.needsUpdate = true;") && !app.includes("shadowEvery"),
+      "shadow map refreshes every presented frame (no every-Nth-frame cadence stepping the shadows)");
+    ok(!app.includes("targetFps") && !app.includes("idleFor") && !app.includes("lowBattery") && !app.includes("uiTimer"),
+      "no frame cap, idle throttle or HUD throttle in the render loop");
+    const npcs = readFileSync("src/sbi/npcs.ts", "utf8");
+    ok(!npcs.includes("poseInterval") && !npcs.includes("animationTime"),
+      "crowd poses update every presented frame (no 30/20/10 Hz cadence)");
+    ok(npcs.includes("n.blocked = -1.2"), "a pinned walker does not re-run A* twice a second (replan cooldown)");
+    const qualitySrc = readFileSync("src/sbi/quality.ts", "utf8");
+    ok(!qualitySrc.includes("prMul") && !qualitySrc.includes("drsTimer"),
+      "no dynamic-resolution wandering in the quality manager");
     ok(app.includes("const LECTURE") && app.includes("npcs.talk(trainer"),
       "the conference instructor narrates each slide aloud while the visitor is in the hall");
     const css = readFileSync("src/index.css", "utf8");

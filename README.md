@@ -27,6 +27,42 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R43) — The frame-"saving" logic is gone (it was the freezing)
+
+Several mechanisms were meant to save heat and battery by doing less work,
+but each one made motion step visibly — and together they read as freezing
+all over the visit. They are removed:
+
+- **No frame cap.** The loop no longer caps at 60 fps, or drops to 30 fps
+  when standing still / on a low battery. On 90/144 Hz screens that cap
+  produced uneven present intervals (a stutter even on a fast phone), and
+  its capped 30 fps fed Auto quality a false reading.
+- **No graphics wandering.** Auto no longer steps the tier up/down or
+  nudges the pixel ratio mid-session. Every such step resized the canvas,
+  recreated the shadow map and rebuilt the effects targets — a hitch every
+  few seconds. Auto now picks a sensible tier once for the device (phones
+  Medium, computers High) and holds it; Low/Medium/High stay one tap away
+  in the menu for anyone whose device still struggles.
+- **Shadows every frame.** The shadow map no longer refreshes only every
+  3rd/6th/12th frame, which stepped every moving shadow. Its cost stays
+  bounded by the fixed per-tier map size.
+- **People posed every frame.** Characters are no longer posed at
+  30/20/10 Hz by distance, which held each skinned pose for several frames.
+- **Labels every frame.** Place tags and Eva's bubble are positioned with
+  transforms each presented frame instead of at ~15 Hz, so they no longer
+  lag a turning camera in steps; and the once-a-second "frames a second"
+  readout no longer re-renders the whole app when the number is unchanged.
+- A walker pinned by the crowd now waits a little longer before re-running
+  pathfinding, instead of recomputing its route twice a second — another
+  periodic hitch.
+
+What was it buying? Heat and battery on paper. In practice the cadence
+steps, uneven frame intervals and periodic resizes cost more smoothness
+than they saved. Steady limits (fixed tier, pixel-ratio and shadow-size
+caps, character culling) now do that job without touching the frame
+cadence. A phone may run warmer than before; if it feels hot or slow,
+Menu → Graphics quality → Medium/Low settles it in one tap.
+
 ### 26 December 2026 (R42) — Mobile map: "Go there now" visible without scrolling
 
 On mobile the full-width map filled the sheet and pushed the destination

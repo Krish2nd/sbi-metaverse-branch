@@ -187,7 +187,7 @@ export class NavGrid {
 
     const gxCell = gCell[0];
     const gzCell = gCell[1];
-    const hCost = (ix: number, iz: number) => Math.hypot(ix - gxCell, iz - gzCell);
+    const hCost = (ix: number, iz: number) => { const dx = ix - gxCell, dz = iz - gzCell; return Math.sqrt(dx * dx + dz * dz); };
 
     // Reset the start node: `closed`/`g`/`came` persist across calls, and a start
     // cell closed by an earlier search would be skipped on the very first pop,

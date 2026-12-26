@@ -103,7 +103,6 @@ export interface NPC {
   saluteUntil: number;
   saluteCooldown: number;
   headYaw: number;
-  animationTime: number;
   pushX: number;
   pushZ: number;
   groundY: number;
@@ -205,7 +204,6 @@ export class NPCManager {
         saluteUntil: 0,
         saluteCooldown: 2,
         headYaw: 0,
-        animationTime: (seed % 13) / 240,
         pushX: 0,
         pushZ: 0,
         groundY: y,
@@ -690,7 +688,9 @@ export class NPCManager {
               // the waypoint and cutting the corner through furniture.
               n.blocked += dt;
               if (n.blocked > 0.45) {
-                n.blocked = 0;
+                // Cooldown after replanning: a walker pinned by the crowd must not
+                // re-run A* twice a second; that burst was a periodic hitch.
+                n.blocked = -1.2;
                 n.route = world.nav.pathOn(world.nav.floorOf(n.pos.y), n.pos, n.destination);
                 if (n.route.length === 0) n.route = [];
               }
@@ -798,18 +798,17 @@ export class NPCManager {
       n.avatar.group.visible = dist < (Math.abs(n.pos.y - viewer.y) > 3.6 ? FLOOR_CULL : CHAR_CULL);
       const castShadows = dist < CHAR_SHADOW;
       if (n.avatar.group.visible) {
-        const poseInterval = distSq < 225 ? 1 / 30 : distSq < 1225 ? 1 / 20 : 1 / 10;
-        n.animationTime += dt;
-        if (n.animationTime >= poseInterval) {
-          n.avatar.update(state === "walk" && n.pace < 0.18 ? "idle" : state, t, n.animationTime, n.headYaw, n.pace);
-          n.animationTime = 0;
-          // The pole sits in the gripping hand and sways with the stride:
-          // fixed to the body it drifted while the arm swung beneath it.
-          if (n.umbrella?.visible && n.avatar.ready) {
-            n.umbrella.position.copy(n.avatar.grip);
-            n.umbrella.rotation.x = 0.14 + n.pace * 0.05;
-            n.umbrella.rotation.z = -0.04 + Math.sin(t * 3.4 + n.pos.x * 0.7 + n.pos.z) * 0.03 * Math.min(1, n.pace);
-          }
+        // Posed every presented frame: the old distance-based cadence (30/20/10 Hz)
+        // held each skinned pose for several frames, so even near people moved
+        // in visible steps on a 60 Hz+ screen. The crowd is small and culled
+        // beyond CHAR_CULL, so the steady per-frame cost is affordable.
+        n.avatar.update(state === "walk" && n.pace < 0.18 ? "idle" : state, t, dt, n.headYaw, n.pace);
+        // The pole sits in the gripping hand and sways with the stride:
+        // fixed to the body it drifted while the arm swung beneath it.
+        if (n.umbrella?.visible && n.avatar.ready) {
+          n.umbrella.position.copy(n.avatar.grip);
+          n.umbrella.rotation.x = 0.14 + n.pace * 0.05;
+          n.umbrella.rotation.z = -0.04 + Math.sin(t * 3.4 + n.pos.x * 0.7 + n.pos.z) * 0.03 * Math.min(1, n.pace);
         }
         if (n.shadowCasting !== castShadows) {
           n.shadowCasting = castShadows;

@@ -6,9 +6,6 @@ export const LEAN: boolean =
   (("deviceMemory" in navigator && Number((navigator as Navigator & { deviceMemory?: number }).deviceMemory) <= 4) ||
     (navigator.maxTouchPoints > 0 && window.matchMedia?.("(pointer: coarse)").matches));
 
-/** True when the battery is nearly flat and not charging: time to save power (see the frame cap in App). */
-export const powerSaving = (level: number, charging: boolean): boolean => level <= 0.2 && !charging;
-
 const texturesOf = (root: THREE.Object3D): Set<THREE.Texture> => {
   const out = new Set<THREE.Texture>();
   root.traverse((o) => {
