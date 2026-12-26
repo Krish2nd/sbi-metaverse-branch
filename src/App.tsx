@@ -248,10 +248,6 @@ const BRACE_FEATURES: [string, string, string][] = [
   ["Turn on captions to see every sound.", "हर आवाज़ देखने के लिए कैप्शन चालू करें।", "प्रत्येक आवाज पाहण्यासाठी कॅप्शन चालू करा."],
 ];
 
-/** Warms the High graphics pipeline in the background (assigned during boot).
- *  Takes an optional deadline (performance.now() ms): behind the brace the
- *  rehearsal stops by the deadline so the drop starts on time. */
-let warmHighShared: ((deadline?: number) => Promise<void>) | null = null;
 /** Warms the visitor's own tier + the drop's viewpoints behind the brace. */
 let warmEntryShared: ((deadline?: number) => Promise<void>) | null = null;
 /** Applies a graphics choice without blocking the tap (assigned during boot). */
@@ -1387,19 +1383,10 @@ export default function App() {
         },
         onInteriorLights: (full) => world.setInteriorLightsFull(full),
       });
-      // Warm the High pipeline in the background, in slices, so the first
-      // tap on High has nothing left to build (the freeze). Programs are
-      // compiled a few materials at a time while the loop is held, then
-      // real frames run so the effects targets and shadow map allocate
-      // too; the visitor's tier is restored afterwards — or a tier tapped
-      // during the rehearsal is applied instead. A tap never waits for
-      // any of this: chooseTier defers the apply by a frame, and while a
-      // rehearsal runs it simply records the choice. Behind the fresh-entry
-      // brace a separate entry warm-up (below) compiles every material at
-      // the visitor's own tier and sweeps the drop's viewpoints, bounded
-      // by a deadline, so the descent itself has nothing left to build.
-      let warmingHigh = false;
-      let warmedHigh = false;
+      // Sliced compile used by the entry warm-up (below): a few materials
+      // at a time while the loop is held, yielding between batches. A tier
+      // tapped mid-compile is recorded in pendingTier and applied when the
+      // warm-up ends, instead of switching underneath it.
       let pendingTier: QualityTier | null = null;
       const tick = () => new Promise<void>((r) => window.setTimeout(r, 0));
       const compileChunked = async (deadline = Infinity): Promise<boolean> => {
@@ -1463,57 +1450,6 @@ export default function App() {
           camera.quaternion.copy(quat);
         }
       };
-      let warmPromise: Promise<void> | null = null;
-      warmHighShared = (deadline = Infinity) => {
-        if (warmingHigh || warmingEntry) return warmPromise ?? entryPromise ?? Promise.resolve();
-        if (warmedHigh || quality.tier === "high") return Promise.resolve();
-        warmingHigh = true;
-        warmPromise = (async () => {
-          const prev = quality.mode;
-          let done = false;
-          holdLoopShared = true;
-          try {
-            if (LEAN) {
-              // Phones start at Low (Auto), so High is the expensive
-              // direction: rehearse it fully — pixel ratio, shadows,
-              // effects — then hand the visitor's tier back.
-              quality.set("high");
-              await effects.prewarm();
-              done = await compileChunked(deadline);
-              effects.render(scene, camera);
-              await tick();
-              effects.render(scene, camera);
-            } else {
-              // Computers start at High already; a manual Low/Medium only
-              // needs the programs (and shadow depth) ready, compiled in
-              // slices without touching their picture settings.
-              renderer.shadowMap.enabled = true;
-              world.sun.castShadow = true;
-              world.setInteriorLightsFull(true);
-              await effects.prewarm();
-              done = await compileChunked(deadline);
-              renderer.render(scene, camera);
-              await tick();
-              renderer.render(scene, camera);
-            }
-            // Sweep the drop's viewpoints once (see sweepDropViews).
-            try {
-              await sweepDropViews(deadline);
-            } catch {
-              /* the sweep is best-effort */
-            }
-          } catch {
-            /* whatever remains compiles on demand at the switch */
-          }
-          holdLoopShared = false;
-          warmingHigh = false;
-          warmedHigh = done;
-          warmPromise = null;
-          quality.set(pendingTier ?? prev);
-          pendingTier = null;
-        })();
-        return warmPromise;
-      };
       // Entry warm-up behind the brace, at the visitor's own tier (no
       // switching): compile every material under the settings the drop
       // will actually use, then render the drop's viewpoints once — all
@@ -1521,7 +1457,7 @@ export default function App() {
       // is the cheap direction: R75 rehearsed High behind the brace,
       // whose full-size renders on a phone overran the brace window.
       warmEntryShared = (deadline = Infinity) => {
-        if (warmingEntry || warmingHigh) return entryPromise ?? warmPromise ?? Promise.resolve();
+        if (warmingEntry) return entryPromise ?? Promise.resolve();
         if (warmedEntry) return Promise.resolve();
         warmingEntry = true;
         entryPromise = (async () => {
@@ -1551,7 +1487,7 @@ export default function App() {
         return entryPromise;
       };
       chooseTierShared = (v) => {
-        if (warmingHigh || warmingEntry) { pendingTier = v; return; }
+        if (warmingEntry) { pendingTier = v; return; }
         requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
       };
 
@@ -1881,11 +1817,13 @@ export default function App() {
         e.preventDefault();
         contextGone = true;
         ctxLost++;
+        freezeUiRef.current("Graphics memory reset — recovering…");
         window.clearTimeout(rescue);
         if (!document.hidden) rescueSoon();
       };
       const onContextRestored = () => {
         contextGone = false;
+        freezeUiRef.current("");
         window.clearTimeout(rescue);
         // Pictures made on the graphics chip itself have to be made again.
         const old = envRT;
@@ -3546,12 +3484,13 @@ export default function App() {
   const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
   const drivingCar = driving ? G.current?.drive.car ?? undefined : undefined;
   const carName = driving ? G.current?.drive.car?.name ?? "" : "";
-  // Warm the High pipeline in the background when the visitor shows
-  // intent (opens the menu) — never on the tap itself. (Fresh entries
-  // already rehearse behind the brace; this covers resumed visits.)
-  useEffect(() => {
-    if (menuOpen || sheetOpen) warmHighShared?.();
-  }, [menuOpen, sheetOpen]);
+  // No background High rehearsal on menu open: switching tiers to warm up
+  // resizes the WebGL canvas, and a resized canvas clears to black until
+  // the next presented frame — with the loop held for the compile, the
+  // first menu tap read as "whole screen black" for seconds (then again
+  // when the tier switched back). A saved High tier warms behind the
+  // brace at entry instead (its own size from the start, no resizing);
+  // a deliberate High tap applies deferred and compiles on demand.
 
   const statusPills = (
     <>

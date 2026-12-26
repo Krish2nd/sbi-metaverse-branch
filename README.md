@@ -38,6 +38,19 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R78) — Opening the menu no longer turns the screen black
+
+The first menu tap switched the phone to High in the background to warm
+its shaders — and switching tiers resizes the WebGL canvas, which clears
+to black until the next presented frame. With the loop held for the
+whole compile, the warm-up read as a black screen for seconds, flashing
+again when the tier switched back. That menu-open rehearsal is gone:
+menu opens are instant and side-effect free. A saved High tier still
+warms behind the brace at entry (at its own size, no resizing); a
+deliberate High tap applies deferred and compiles on demand. The freeze
+watchdog now also surfaces a lost graphics context in the menu footer
+while it recovers. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R77) — Freeze watchdog; post-load warm-up sliced
 
 Freezes of 5–15 seconds during play at Low pointed away from rendering:
