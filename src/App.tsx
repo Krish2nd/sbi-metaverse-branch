@@ -225,7 +225,8 @@ const BOOT_POOL = [
 ];
 const BOOT_FINAL = "Preparing the branch…";
 
-/** Brace-screen branch features: three at a time, rolling every 0.7 seconds. */
+/** Brace-screen branch features: one tip on the first go, then two at a
+    time (previous tips removed), on the same 4s/3s timings. */
 const BRACE_FEATURES: [string, string, string][] = [
   ["Luxury cars are waiting in Parking — take one for a spin.", "पार्किंग में लग्ज़री कारें तैयार हैं — एक की सैर कर लीजिए।", "पार्किंगमध्ये लक्झरी कारा तयार आहेत — एकाची सैर करून पहा."],
   ["Sail away — a boat ride near the bridge is calling.", "नाव खोलें — पुल के पास बोट राइड आपका इंतज़ार कर रही है।", "नौका विहारासाठी निघा — पुलाजवळ बोट राइड तुम्हाला बोलावत आहे."],
@@ -253,7 +254,6 @@ let warmHighShared: (() => void) | null = null;
 let chooseTierShared: ((v: QualityTier) => void) | null = null;
 /** Holds the render loop still while the High pipeline rehearses. */
 let holdLoopShared = false;
-type WaitKind = "graphics" | "preparing" | "loading";
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -352,18 +352,22 @@ export default function App() {
   const bootPct = Math.round(12 + (bootLine / BOOT_POOL.length) * 84);
   const [bracing, setBracing] = useState(false);
   const [braceStart, setBraceStart] = useState(0);
+  const [braceGo, setBraceGo] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
-  // Branch features on the brace screen: three at a time; the first group
-  // holds a full 4 seconds, then groups roll every 3 seconds in sequence
-  // from a fresh starting point per entry, until the drop takes over.
+  // Branch features on the brace screen: the first go shows one tip for a
+  // full 4 seconds; the second go shows two tips for 3 seconds — the
+  // previous tip is removed, never carried over — then pairs roll every
+  // 3 seconds in sequence from a fresh starting point per entry, until
+  // the drop takes over. Timings are unchanged.
   useEffect(() => {
     if (!bracing) return;
     setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
+    setBraceGo(0);
     let alive = true;
     let id = 0;
     const step = () => {
       if (!alive) return;
-      setBraceStart((i) => (i + 1) % BRACE_FEATURES.length);
+      setBraceGo((g) => g + 1);
       id = window.setTimeout(step, 3000);
     };
     id = window.setTimeout(step, 4000);
@@ -452,8 +456,6 @@ export default function App() {
   /** Where the visitor is walking to on their own. */
   /** The chair the visitor chose: to sit down on, or to move to from another one. */
   const [seatAsk, setSeatAsk] = useState<"sit" | "move" | null>(null);
-  /** The gentle "one moment" veil while graphics work stalls the frames. */
-  const [waitUI, setWaitUI] = useState<WaitKind | null>(null);
   const [trip, setTrip] = useState<{ id?: string; label: string } | null>(null);
   const [mapNote, setMapNote] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   /** Which way the camera looks at the avatar while the visitor dresses it. */
@@ -1334,23 +1336,6 @@ export default function App() {
         told.set(why, elapsedSim);
         guide.speakLine(line, speechTag(langStore.get()));
       };
-      // A gentle veil for the moments the main thread is busy (graphics
-      // switches, the High rehearsal, any long stall): its ring and sheen
-      // animate on the compositor, so they keep moving while frames are
-      // stuck, and it lifts once a few healthy frames have run.
-      let waitOn = false;
-      let waitGood = 0;
-      let lastTickT = performance.now();
-      const showWait = (kind: WaitKind) => { waitOn = true; waitGood = 0; setWaitUI(kind); };
-      const settleWait = () => { waitGood = 0; };
-      const dropWait = () => { waitOn = false; setWaitUI(null); };
-      const noteFrame = (dtMs: number) => {
-        const gap = performance.now() - lastTickT;
-        lastTickT = performance.now();
-        if (waitOn) {
-          if (dtMs < 120) { if (++waitGood >= 3) dropWait(); } else waitGood = 0;
-        } else if (gap > 650) showWait("loading");
-      };
       const effects = (effectsRef = new Effects(renderer));
       effects.glow = 0.1;
       const quality = new QualityManager({
@@ -1429,7 +1414,6 @@ export default function App() {
         void (async () => {
           const prev = quality.mode;
           let done = false;
-          showWait("preparing");
           holdLoopShared = true;
           try {
             if (LEAN) {
@@ -1463,17 +1447,11 @@ export default function App() {
           warmedHigh = done;
           quality.set(pendingTier ?? prev);
           pendingTier = null;
-          settleWait();
         })();
       };
       chooseTierShared = (v) => {
         if (warmingHigh) { pendingTier = v; return; }
-        // The veil paints first; the heavy apply lands ~90 ms later, never
-        // inside the tap, and the veil lifts once frames are healthy again.
-        showWait("graphics");
-        requestAnimationFrame(() => window.setTimeout(() => {
-          try { quality.set(v); } finally { settleWait(); }
-        }, 90));
+        requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
       };
 
       const assets = new AssetManager(camera, renderer, scene, world, {
@@ -2117,7 +2095,6 @@ export default function App() {
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
         if (!startedRef.current) {
           clock.getDelta();
-          lastTickT = performance.now();
           return;
         }
         // No frame cap here — the display's own rate governs. The old 60/30
@@ -2127,7 +2104,6 @@ export default function App() {
         // down by the fixed graphics tier (see QualityManager), not by
         // skipping presented frames.
         const dtMs = clock.getDelta() * 1000;
-        noteFrame(dtMs);
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
@@ -3433,15 +3409,6 @@ export default function App() {
           <button className="icon-btn" aria-label={tr("Close", "बंद करें", "बंद करा")} onClick={() => setTokenNote(false)}><Icon name="close" /></button>
         </div>
       )}
-      {waitUI && (
-        <div className="wait-veil" role="status" aria-live="polite">
-          <div className="wait-card">
-            <div className="wait-ring" />
-            <div className="wait-txt">{waitUI === "graphics" ? tr("Applying graphics…", "ग्राफिक्स लागू हो रहे हैं…", "ग्राफिक्स लागू होत आहेत…") : waitUI === "preparing" ? tr("Preparing graphics…", "ग्राफिक्स तैयार हो रहे हैं…", "ग्राफिक्स तयार होत आहेत…") : tr("Loading…", "लोड हो रहा है…", "लोड होत आहे…")}</div>
-            <div className="wait-sub">{tr("One moment — the branch will resume in a second.", "एक पल — शाखा एक सेकंड में फिर शुरू होगी।", "एक क्षण — शाखा एका सेकंदात पुन्हा सुरू होईल।")}</div>
-          </div>
-        </div>
-      )}
       {seatAsk && (
         <div role="alertdialog" aria-label={tr("Sit on this chair?", "इस कुर्सी पर बैठें?", "या खुर्चीवर बसायचे?")} className="hud-pill pointer-events-auto !pr-1.5">
           <Icon name="seat" solid className="h-5 w-5 shrink-0 text-link" />
@@ -4323,9 +4290,12 @@ export default function App() {
             </div>
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
-            <div className="brace-features" key={braceStart}>
-              {[0, 1, 2].map((k) => {
-                const i = (braceStart + k) % BRACE_FEATURES.length;
+            <div className="brace-features" key={`${braceStart}-${braceGo}`}>
+              {(braceGo === 0
+                ? [braceStart]
+                : [braceStart + (braceGo - 1) * 2 + 1, braceStart + (braceGo - 1) * 2 + 2]
+              ).map((raw) => {
+                const i = raw % BRACE_FEATURES.length;
                 return (
                   <p key={i} className="brace-feat">
                     <span className="brace-dot" aria-hidden="true">✦</span>
