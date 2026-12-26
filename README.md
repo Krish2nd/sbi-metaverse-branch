@@ -18,10 +18,21 @@ money, in English, Hindi or Marathi.
 - [Controls](#controls)
 - [Privacy](#privacy)
 - [How it is built](#how-it-is-built)
+- [Android APK conversion brief](ANDROID_APK.md)
 - [Run, test and publish](#run-test-and-publish)
 - [How it grew](#how-it-grew)
 - [Known limits](#known-limits)
 - [Credits](#credits)
+
+## Android APK conversion
+
+Turning this into an Android APK? Start with the
+[conversion brief](ANDROID_APK.md): every problem reported against the web
+version (freezing, heating, graphics defaults, Autopilot going berserk,
+mobile map, and the full visual checklist), why each happened, the logic
+that fixed it, what Android genuinely adds (battery temperature, thermal
+status, display/game-mode control), and the ship-gate checklist. The web
+code stays the source of truth until the brief says otherwise.
 
 ## What's new
 
