@@ -267,6 +267,7 @@ export default function App() {
   const settings = useSaved(settingsStore);
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [bracing, setBracing] = useState(false);
   const [bootError, setBootError] = useState<string | null>(null);
   const [peopleStatus, setPeopleStatus] = useState<"loading" | "ready" | "partial">("loading");
   const [vrAvail, setVrAvail] = useState<boolean | null>(null);
@@ -2566,27 +2567,40 @@ export default function App() {
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
   const enter = (back = false) => {
-    // The cinematic drop plays everywhere: boot now loads and warms every
-    // model and shader before Enter, so the descent has no decoding left to
-    // hitch on. Only a reduced-motion preference lands the visitor directly.
+    // The cinematic drop plays everywhere (see below). Only a reduced-motion
+    // preference lands the visitor directly.
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setStarted(true);
     if (invited) setExtra("visit");
-    if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
-    // The crowd is already loaded: boot fetched everyone up front, so Enter
-    // has no decoding left to do and nothing hitches the opening minute.
-    g.audio.ensure();
-    if (!g.audio.enabled) {
-      g.audio.toggle();
-      setSound(true);
-    }
+    // Audio and the on-device AI start a beat after the transition overlay
+    // has painted: neither is needed for the first frame, and neither may
+    // delay it. (The crowd is already loaded — boot fetched everyone up
+    // front — so Enter itself has no decoding left to do.)
+    const kickThings = () => {
+      if (G.current !== g) return;
+      g.audio.ensure();
+      if (!g.audio.enabled) {
+        g.audio.toggle();
+        setSound(true);
+      }
+      if (aiStore.get().mode === "device") void device.load();
+    };
     if (back && last) {
+      kickThings();
       g.resume(last.session);
       setDesk(last.session.desk);
       return;
     }
+    // "Brace yourself" beat: the overlay paints with the click, and behind it
+    // the loop presents its first frames — shadow pass, effects targets and
+    // the HUD mount all happen out of sight instead of as a blank hitch after
+    // Enter. The drop starts as the overlay fades, so what follows is the
+    // descent itself, not a freeze-then-jump.
+    setBracing(true);
+    window.setTimeout(kickThings, 60);
+    window.setTimeout(() => { if (G.current === g) setBracing(false); }, 980);
     const begin = () => {
       if (G.current !== g) return;
       arrivedRef.current = () => {};
@@ -2596,10 +2610,10 @@ export default function App() {
           : "Walk up the ramp to the entrance. Eva, your guide, sits at her desk by the door — press G to call her."
       );
     };
-    if (invited || calm) setTimeout(begin, 700);
+    if (invited || calm) window.setTimeout(begin, 700);
     else {
       arrivedRef.current = begin;
-      arriveRef.current = 0;
+      window.setTimeout(() => { if (G.current === g) arriveRef.current = 0; }, 600);
     }
   };
 
@@ -3869,7 +3883,16 @@ export default function App() {
         </p>
       )}
 
-      {started && <div className="arrive" />}
+      {bracing && (
+        <div role="status" className="brace">
+          <div className="brace-card">
+            <SbiLogo className="h-12 w-12" />
+            <p className="brace-title">Brace yourself</p>
+            <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
+            <div className="brace-bar" aria-hidden="true"><span /></div>
+          </div>
+        </div>
+      )}
       {started && booting && (
         <div role="status" className="going-back">
           <SbiLogo className="h-14 w-14" />

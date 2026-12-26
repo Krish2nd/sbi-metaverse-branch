@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R39) — Enter answers instantly: "Brace yourself" transition, prep behind it
+
+Found why Enter felt like loading even with everything loaded: a plain
+white overlay faded over 0.7s from the click (reading as a blank hang),
+the first real render — shadow pass, effects targets, HUD mount — landed
+right after the click in full view, and Enter fired its audio/AI starts
+synchronously before the first frame. Now the click instantly shows a
+branded "Brace yourself — Entering the SBI Metaverse Branch…" bar; behind
+it the loop presents its first frames and the audio/AI kicks follow a beat
+later, out of the way. The cinematic drop starts as the bar fades, so the
+descent itself is the first thing seen moving. The white fade is gone
+(reduced-motion visitors get a short, static version).
+
 ### 26 December 2026 (R38) — Wide touch screens: mini-map lifts clear of the move stick
 
 On tablets, touch laptops and phone desktop-mode (wide windows with touch),
