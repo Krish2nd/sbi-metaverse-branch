@@ -58,7 +58,9 @@ export async function run(): Promise<void> {
   const endDist = Math.hypot(x + 82, z - 6);
   ok(arrived, `autopilot arrived (end dist ${endDist.toFixed(1)} m)`);
   ok(maxSpeed <= top + 0.01, `autopilot never exceeded the car's top speed (${maxSpeed.toFixed(1)})`);
-  ok(maxSpeed > 10, `autopilot still hurries on the short run, bends and all (${maxSpeed.toFixed(1)} m/s)`);
+  // Joins/exits off the carriageway are crawled now, so this run tops out
+  // lower than the old hurry — but still well above corner speed.
+  ok(maxSpeed > 7, `autopilot still hurries on the short run, bends and all (${maxSpeed.toFixed(1)} m/s)`);
 
   // A supercar on a long straight: close to its own top speed, and still arrives.
   const fast = new Autopilot();
@@ -200,6 +202,44 @@ export async function run(): Promise<void> {
       }
     }
     ok(bad === 0, `${name}: route never crosses the branch building (${bad}/${total} sampled points inside)`);
+  }
+
+  // --- Lane discipline: left of centre, on the carriageway, turns in junctions ---
+  {
+    const east = planRoute(0, 33, 260, 33, 2.1);
+    const midE = east.filter((q) => q.x > 20 && q.x < 240);
+    ok(midE.length >= 2 && midE.every((q) => q.z < 33 - 1.4 && q.z > 33 - 3.2),
+      `eastbound lane sits left of the centreline (${midE.map((q) => q.z.toFixed(1)).slice(0, 4).join(",")})`);
+    const west = planRoute(260, 33, 0, 33, 2.1);
+    const midW = west.filter((q) => q.x > 20 && q.x < 240);
+    ok(midW.length >= 2 && midW.every((q) => q.z > 33 + 1.4 && q.z < 33 + 3.2),
+      `westbound lane sits left of the centreline (${midW.map((q) => q.z.toFixed(1)).slice(0, 4).join(",")})`);
+  }
+  {
+    // East along the south avenue, then a left turn north up the side avenue:
+    // the car must stay on the carriageway the whole way round the corner.
+    const autoD = new Autopilot();
+    autoD.plan(0, 29.5, Math.PI / 2, 44, -20, "North side road");
+    let steps = 0, on = 0;
+    const r = driveSim(autoD, { x: 0, z: 29.5, yaw: Math.PI / 2 }, 19, 120, [], undefined, (_t, s) => {
+      steps++;
+      if (onRoad(s.x, s.z)) on++;
+    });
+    ok(r.status === "arrived", `corner drive arrived (${r.status})`);
+    ok(steps > 0 && on / steps >= 0.9, `and turned on the carriageway (${on}/${steps} steps on road)`);
+  }
+  {
+    // A longer journey that turns at the junction: count time on the road.
+    const autoE = new Autopilot();
+    autoE.plan(-29, 5, Math.PI / 2, 44, -20, "North side road");
+    let steps = 0, on = 0;
+    const r = driveSim(autoE, { x: -29, z: 5, yaw: Math.PI / 2 }, 19, 150, [], undefined, (_t, s) => {
+      if (_t < 8) return; // still joining from the lot
+      steps++;
+      if (onRoad(s.x, s.z)) on++;
+    });
+    ok(r.status === "arrived", `lot-to-side-road drive arrived (${r.status})`);
+    ok(steps > 0 && on / steps >= 0.9, `and stayed on the carriageway after joining (${on}/${steps})`);
   }
 
   console.log(fails ? `${fails} FAILED` : "ALL PASSED");

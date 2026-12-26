@@ -27,6 +27,26 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R45) — Autopilot follows the road, in the left lane
+
+Autopilot no longer steers by loose junction points with a corner-cutting
+lookahead — the reason it drifted off the carriageway, cut across junction
+corners and sometimes went berserk at the joins. Routes are now rebuilt as
+a proper left-hand lane path: the road route between crossings is offset
+2.1 m to the left (the lane the traffic keeps), joins and exits merge at
+the point nearest the start/goal, and every turn is filleted into an arc
+inside its junction. Steering follows that lane line itself (Stanley
+control) instead of aiming beyond bends, bend speeds come from the path's
+curvature, and the off-road joins/exits are crawled. Guards were also fixed
+at the source: the old straight-line shortcut for trips under 42 m is gone
+for driven routes, the route can no longer overshoot the goal past the
+last crossing and U-turn back, re-acquiring a lost line searches only a
+window around the last fix instead of teleporting progress across the
+route, and if the car somehow leaves the carriageway mid-route it slows
+and recovers — or hands back — instead of swinging out at speed. New QA
+drives whole journeys in simulation and asserts the car is in the left
+lane and on the road (387/387 steps on the carriageway around a corner).
+
 ### 26 December 2026 (R44) — Default graphics on phones now starts at Low
 
 The Auto default no longer starts phones/touch devices at Medium: it

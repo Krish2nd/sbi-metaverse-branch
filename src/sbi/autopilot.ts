@@ -126,65 +126,207 @@ function crossesBuilding(x0: number, z0: number, x1: number, z1: number): boolea
   return slab(x0, x1 - x0, -21.5, 21.5) && slab(z0, z1 - z0, -15.5, 13.5);
 }
 
+/** A planned route plus where its on-road portion begins and ends (arc length). */
+export interface PlannedRoad {
+  pts: Pt[];
+  roadFrom: number;
+  roadTo: number;
+}
+
+function roadRange(pts: Pt[]): { roadFrom: number; roadTo: number } {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const total = cum[cum.length - 1] || 0;
+  let from = Infinity, to = -1;
+  for (let i = 0; i < pts.length; i++) {
+    if (!onRoad(pts[i].x, pts[i].z)) continue;
+    if (cum[i] < from) from = cum[i];
+    to = cum[i];
+  }
+  return from === Infinity ? { roadFrom: total + 1, roadTo: -1 } : { roadFrom: from, roadTo: to };
+}
+
+/** Round every corner of a polyline with a quadratic arc, so a route turns the way a car turns — inside the junction, never across its inside corner. */
+function fillet(way: Pt[]): Pt[] {
+  if (way.length < 3) return way.map((q) => ({ ...q }));
+  const out: Pt[] = [{ ...way[0] }];
+  const dist = (a: Pt, b: Pt): number => Math.hypot(b.x - a.x, b.z - a.z);
+  for (let j = 1; j < way.length - 1; j++) {
+    const a = way[j - 1], b = way[j], c = way[j + 1];
+    const l1 = dist(a, b), l2 = dist(b, c);
+    if (l1 < 0.3 || l2 < 0.3) {
+      if (dist(out[out.length - 1], b) > 0.1) out.push({ ...b });
+      continue;
+    }
+    const u1 = { x: (b.x - a.x) / l1, z: (b.z - a.z) / l1 };
+    const u2 = { x: (c.x - b.x) / l2, z: (c.z - b.z) / l2 };
+    const turn = Math.abs(wrap(Math.atan2(u2.x, u2.z) - Math.atan2(u1.x, u1.z)));
+    if (turn < 0.12 || turn > 2.4) {
+      if (dist(out[out.length - 1], b) > 0.1) out.push({ ...b });
+      continue;
+    }
+    const d = Math.min(4.2 * Math.tan(turn / 2), l1 * 0.45, l2 * 0.45, 7);
+    if (d < 0.4) {
+      out.push({ ...b });
+      continue;
+    }
+    const t1 = { x: b.x - u1.x * d, z: b.z - u1.z * d };
+    const t2 = { x: b.x + u2.x * d, z: b.z + u2.z * d };
+    if (dist(out[out.length - 1], t1) > 0.1) out.push(t1);
+    for (let k = 1; k < 4; k++) {
+      const t = k / 4, mt = 1 - t;
+      out.push({ x: mt * mt * t1.x + 2 * mt * t * b.x + t * t * t2.x, z: mt * mt * t1.z + 2 * mt * t * b.z + t * t * t2.z });
+    }
+    out.push(t2);
+  }
+  out.push({ ...way[way.length - 1] });
+  return out;
+}
+
 /**
  * A route along the roads from one point to another. Short hops go straight
- * (across the car park, the plaza), longer ones follow the avenues and the town
- * grid. With `lane` > 0 the middle points shift to the left-hand lane.
+ * (across the car park, the plaza); longer ones follow the avenues and the
+ * town grid. With `lane` > 0 the road portion is rebuilt as a proper
+ * left-hand lane path: each road edge offset to the left lane, joins merged
+ * a few metres into the lane, and every turn filleted into an arc inside
+ * its junction — a drivable line the car can follow without cutting across
+ * corners or leaving the carriageway. `roadFrom`/`roadTo` delimit that
+ * on-road portion, so the driver can crawl on the off-road joins and guard
+ * the lane between them.
  */
-export function planRoute(x0: number, z0: number, x1: number, z1: number, lane = 0): Pt[] {
+export function planRoadRoute(x0: number, z0: number, x1: number, z1: number, lane = 0): PlannedRoad {
   const goal: Pt = { x: x1, z: z1 };
   stayOnLand(goal, 1.2);
   const start: Pt = { x: x0, z: z0 };
   const dist = Math.hypot(goal.x - x0, goal.z - z0);
-  if (dist < 42 && !crossesBuilding(x0, z0, goal.x, goal.z)) return [start, goal];
+  // Very short shuffles (out of a bay, across the lot) stay direct. The old
+  // sub-42 m straight-line shortcut is gone for driven routes: it sent the
+  // car bee-line across grass and through junctions regardless of roads.
+  // The walk on foot (lane 0) keeps its short-hop shortcut.
+  if (dist < 15 || (lane === 0 && dist < 42 && !crossesBuilding(x0, z0, goal.x, goal.z))) {
+    const pts = [start, goal];
+    return { pts, ...roadRange(pts) };
+  }
   buildGraph();
-  // Try the nearest crossings first, accepting only a pair whose joining legs
-  // (car -> crossing and crossing -> goal) run over road or open ground: the
-  // single nearest crossing can sit across a building, and aiming straight
-  // at it through the wall is how Autopilot used to end up nose-first in
-  // brickwork, "confused which way to choose" at every junction.
+  // Candidate crossings, best (shortest joins) first; accept the first pair
+  // whose joining legs run over road or open ground and which the graph can
+  // connect: the single nearest crossing can sit across a building, and
+  // aiming straight at it through the wall is how Autopilot used to end up
+  // nose-first in brickwork.
   const candS = nearestNodes(start.x, start.z, 4);
   const candG = nearestNodes(goal.x, goal.z, 4);
-  let found: number[] | null = null;
-  outer: for (const ns of candS) {
+  const pairs: { ns: number; ng: number; score: number }[] = [];
+  for (const ns of candS) {
     if (!legOk(start.x, start.z, nodes![ns].x, nodes![ns].z)) continue;
     for (const ng of candG) {
       if (!legOk(nodes![ng].x, nodes![ng].z, goal.x, goal.z)) continue;
-      found = dijkstra(ns, ng);
-      if (found) break outer;
+      pairs.push({
+        ns, ng,
+        score: Math.hypot(nodes![ns].x - start.x, nodes![ns].z - start.z) + Math.hypot(goal.x - nodes![ng].x, goal.z - nodes![ng].z),
+      });
     }
+  }
+  pairs.sort((a, b) => a.score - b.score);
+  let found: number[] | null = null;
+  for (const pr of pairs) {
+    found = dijkstra(pr.ns, pr.ng);
+    if (found) break;
   }
   if (!found && candS.length && candG.length) found = dijkstra(candS[0], candG[0]);
-  if (!found) return [start, goal];
-  const pts: Pt[] = [start];
-  for (const i of found) pts.push({ ...nodes![i] });
-  pts.push(goal);
-  const out: Pt[] = [];
-  for (const p of pts)
-    if (!out.length || Math.hypot(p.x - out[out.length - 1].x, p.z - out[out.length - 1].z) > 0.6) out.push(p);
-  if (lane > 0) {
-    // Left of the direction of travel: the side the traffic keeps. Tapered
-    // off over the first/last metres so the car joins and leaves the lane
-    // smoothly instead of aiming at a shifted point beside the buildings.
-    const cumL = [0];
-    for (let i = 1; i < out.length; i++) cumL.push(cumL[i - 1] + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z));
-    const totalL = cumL[cumL.length - 1] || 1;
-    for (let i = 1; i + 1 < out.length; i++) {
-      const f = clamp(Math.min(cumL[i], totalL - cumL[i]) / 9, 0, 1);
-      if (!f) continue;
-      const a = out[i - 1], b = out[i], c = out[i + 1];
-      let dx = c.x - a.x, dz = c.z - a.z;
-      const m = Math.hypot(dx, dz) || 1;
-      dx /= m; dz /= m;
-      out[i] = { x: b.x + dz * lane * f, z: b.z - dx * lane * f };
-    }
+  if (!found) {
+    const pts = [start, goal];
+    return { pts, ...roadRange(pts) };
   }
-  return out;
+  const NP = found.map((i) => ({ ...nodes![i] }));
+  const centre: Pt[] = [start];
+  for (const q of NP) if (Math.hypot(q.x - centre[centre.length - 1].x, q.z - centre[centre.length - 1].z) > 0.6) centre.push(q);
+  if (Math.hypot(goal.x - centre[centre.length - 1].x, goal.z - centre[centre.length - 1].z) > 0.6) centre.push(goal);
+  else centre[centre.length - 1] = goal;
+  if (lane <= 0 || NP.length < 2) return { pts: centre, ...roadRange(centre) };
+
+  // Left-lane waypoints: entry/exit merged a few metres into the lane (so
+  // the car joins gradually, inside the junction), each junction corner at
+  // the intersection of the two offset lane lines.
+  const dirs: Pt[] = [];
+  for (let i = 0; i + 1 < NP.length; i++) {
+    const m = Math.hypot(NP[i + 1].x - NP[i].x, NP[i + 1].z - NP[i].z) || 1;
+    dirs.push({ x: (NP[i + 1].x - NP[i].x) / m, z: (NP[i + 1].z - NP[i].z) / m });
+  }
+  const leftOf = (u: Pt): Pt => ({ x: u.z, z: -u.x });
+  const n0 = leftOf(dirs[0]);
+  const nL = leftOf(dirs[dirs.length - 1]);
+  const projOn = (q: Pt, a: Pt, b: Pt): { pt: Pt; t: number } => {
+    const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.z - a.z) * dz) / len2));
+    return { pt: { x: a.x + dx * t, z: a.z + dz * t }, t };
+  };
+  const segLenOf = (a: Pt, b: Pt): number => Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const lastN = NP[NP.length - 1];
+  const A0: Pt = { x: NP[0].x + n0.x * lane, z: NP[0].z + n0.z * lane };
+  const Bk: Pt = { x: lastN.x + nL.x * lane, z: lastN.z + nL.z * lane };
+  const laneLine: Pt[] = [A0];
+  for (let i = 1; i + 1 < NP.length; i++) {
+    const p = NP[i], u1 = dirs[i - 1], u2 = dirs[i], n1 = leftOf(u1), n2 = leftOf(u2);
+    const ax = p.x + n1.x * lane, az = p.z + n1.z * lane;
+    const bx = p.x + n2.x * lane, bz = p.z + n2.z * lane;
+    const det = -u1.x * u2.z + u2.x * u1.z;
+    let c: Pt = { x: ax, z: az };
+    if (Math.abs(det) > 1e-9) {
+      const t = (-(bx - ax) * u2.z + u2.x * (bz - az)) / det;
+      c = { x: ax + u1.x * t, z: az + u1.z * t };
+    }
+    laneLine.push(c);
+  }
+  laneLine.push(Bk);
+  // Join the lane at (a lead past) the point nearest the start, and leave it
+  // at (a lead before) the point nearest the goal. Projecting — instead of
+  // fixing the join at the junction node — is what stops the route from
+  // overshooting the goal past the last node and U-turning back, or from
+  // doubling back when the start has already rolled past the node.
+  const segInA = laneLine[0], segInB = laneLine[1];
+  const pIn = projOn(start, segInA, segInB);
+  const leadIn = clamp(Math.hypot(start.x - pIn.pt.x, start.z - pIn.pt.z) * 0.9, 2, 8);
+  const tE = Math.min(1, pIn.t + leadIn / segLenOf(segInA, segInB));
+  const E: Pt = { x: segInA.x + (segInB.x - segInA.x) * tE, z: segInA.z + (segInB.z - segInA.z) * tE };
+  const segOutA = laneLine[laneLine.length - 2], segOutB = laneLine[laneLine.length - 1];
+  const pOut = projOn(goal, segOutA, segOutB);
+  const leadOut = clamp(Math.hypot(goal.x - pOut.pt.x, goal.z - pOut.pt.z) * 0.6, 1.5, 6);
+  const tX = Math.max(0, pOut.t - leadOut / segLenOf(segOutA, segOutB));
+  const X: Pt = { x: segOutA.x + (segOutB.x - segOutA.x) * tX, z: segOutA.z + (segOutB.z - segOutA.z) * tX };
+  const way: Pt[] = [start];
+  const pushWay = (q: Pt): void => {
+    if (Math.hypot(q.x - way[way.length - 1].x, q.z - way[way.length - 1].z) > 0.3) way.push(q);
+  };
+  pushWay(E);
+  if (laneLine.length === 2) {
+    // One road edge only: if the join and exit leads cross, meet/lleave at
+    // the midpoint between the two projections instead of backtracking.
+    if (tE > tX) {
+      const tm = (pIn.t + pOut.t) / 2;
+      way[1] = { x: segInA.x + (segInB.x - segInA.x) * tm, z: segInA.z + (segInB.z - segInA.z) * tm };
+    } else pushWay(X);
+  } else {
+    for (let i = 1; i < laneLine.length - 1; i++) pushWay(laneLine[i]);
+    pushWay(X);
+  }
+  way.push(goal);
+  const fil = fillet(way);
+  const pts: Pt[] = [];
+  for (const q of fil) if (!pts.length || Math.hypot(q.x - pts[pts.length - 1].x, q.z - pts[pts.length - 1].z) > 0.25) pts.push(q);
+  return { pts, ...roadRange(pts) };
+}
+
+/** A route along the roads from one point to another (points only; see planRoadRoute). */
+export function planRoute(x0: number, z0: number, x1: number, z1: number, lane = 0): Pt[] {
+  return planRoadRoute(x0, z0, x1, z1, lane).pts;
 }
 
 /* ---------------- Autopilot ---------------- */
 
 export type AutoStatus = "driving" | "arrived" | "blocked" | null;
+
+/** Left-lane offset from the road centreline — the lane the traffic keeps. */
+const LANE_OFF = 2.1;
 
 /** Steers and pedals a driven car along a planned route, Tesla-style. */
 export class Autopilot {
@@ -212,6 +354,13 @@ export class Autopilot {
   private arcYaw = 0;
   private arcT = 0;
   private arcStuck = 0;
+  /** Arc-length range of the route's on-road (lane) portion. */
+  private roadFrom = Infinity;
+  private roadTo = -1;
+  /** Speed the next bend allows at each route point (from its curvature). */
+  private vAllow: number[] = [];
+  /** Seconds spent off the carriageway while on the road portion. */
+  private offRoadT = 0;
 
   plan(sx: number, sz: number, yaw: number, gx: number, gz: number, label: string): void {
     this.goal = { x: gx, z: gz };
@@ -231,9 +380,13 @@ export class Autopilot {
     const far = Math.hypot(gx - sx, gz - sz) > 18;
     const behind = Math.abs(wrap(Math.atan2(gx - sx, gz - sz) - yaw)) > 1.75;
     this.mode = "fwd";
+    let rp: PlannedRoad;
+    let offset = 0;
     if (far && behind) {
       const rx = sx - Math.sin(yaw) * 5.5, rz = sz - Math.cos(yaw) * 5.5;
-      this.pts = [{ x: sx, z: sz }, ...planRoute(rx, rz, gx, gz, 2.6)];
+      rp = planRoadRoute(rx, rz, gx, gz, LANE_OFF);
+      this.pts = [{ x: sx, z: sz }, ...rp.pts];
+      offset = Math.hypot(rp.pts[0].x - sx, rp.pts[0].z - sz);
       this.mode = "rev";
       this.revTarget = { x: rx, z: rz };
       this.revYaw0 = yaw;
@@ -243,16 +396,46 @@ export class Autopilot {
       const nxt = this.pts.find((q, i) => i > 1 && Math.hypot(q.x - rx, q.z - rz) > 1) ?? this.pts[this.pts.length - 1];
       this.arcYaw = Math.atan2(nxt.x - rx, nxt.z - rz);
     } else if (far) {
-      const ex = sx + Math.sin(yaw) * 6, ez = sz + Math.cos(yaw) * 6;
-      this.pts = [{ x: sx, z: sz }, { x: ex, z: ez }, ...planRoute(ex, ez, gx, gz, 2.6).slice(1)];
+      // Roll nose-first out of the bay only when the join onto the road
+      // really lies ahead: rolling forward when the entry is behind made
+      // the route double back on itself and lose the car at the kink.
+      const rp0 = planRoadRoute(sx, sz, gx, gz, LANE_OFF);
+      const joinYaw = Math.atan2(rp0.pts[1].x - sx, rp0.pts[1].z - sz);
+      if (Math.abs(wrap(joinYaw - yaw)) < 1.2 && rp0.pts.length > 2) {
+        const ex = sx + Math.sin(yaw) * 6, ez = sz + Math.cos(yaw) * 6;
+        rp = planRoadRoute(ex, ez, gx, gz, LANE_OFF);
+        this.pts = [{ x: sx, z: sz }, { x: ex, z: ez }, ...rp.pts.slice(1)];
+        offset = Math.hypot(ex - sx, ez - sz);
+      } else {
+        rp = rp0;
+        this.pts = rp.pts;
+        offset = 0;
+      }
     } else {
-      this.pts = planRoute(sx, sz, gx, gz, 2.6);
+      rp = planRoadRoute(sx, sz, gx, gz, LANE_OFF);
+      this.pts = rp.pts;
+      offset = 0;
     }
+    this.roadFrom = rp.roadFrom + offset;
+    this.roadTo = rp.roadTo + offset;
     this.vehWaitT = 0;
+    this.offRoadT = 0;
     this.cum = [0];
     for (let i = 1; i < this.pts.length; i++)
       this.cum.push(this.cum[i - 1] + Math.hypot(this.pts[i].x - this.pts[i - 1].x, this.pts[i].z - this.pts[i - 1].z));
     this.total = this.cum[this.cum.length - 1] ?? 0;
+    // The speed each point's bend allows, from the curvature there: a
+    // filleted junction corner is a gentle arc of a known radius, so this
+    // is smooth and early — no more late, full-lock swings at speed.
+    this.vAllow = this.pts.map((_, i) => {
+      const sd = this.cum[i];
+      const s0 = Math.max(0, sd - 2.5), s1 = Math.min(this.total, sd + 2.5);
+      const span = s1 - s0;
+      if (span < 0.5) return Infinity;
+      const pa = this.at(s0), pc = this.at(sd), pb = this.at(s1);
+      const kap = Math.abs(wrap(Math.atan2(pb.x - pc.x, pb.z - pc.z) - Math.atan2(pc.x - pa.x, pc.z - pa.z))) / span;
+      return kap < 1e-4 ? Infinity : clamp(Math.sqrt(4.2 / kap), 3.8, 60);
+    });
     this.seg = 0;
     this.prog = 0;
     this.stuckT = 0;
@@ -344,77 +527,96 @@ export class Autopilot {
         return { push: -0.35, steer: clamp(diff * 1.2, -1, 1), stop: false, status: "driving" };
       }
     }
-    // Where along the route are we? Search a little way ahead of the last fix.
-    let bestD = Infinity, bestProg = this.prog;
-    for (let i = this.seg; i < Math.min(this.seg + 3, this.pts.length - 1); i++) {
-      const a = this.pts[i], b = this.pts[i + 1];
-      const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((s.x - a.x) * dx + (s.z - a.z) * dz) / len2));
-      const px = a.x + dx * t, pz = a.z + dz * t;
-      const d = (s.x - px) ** 2 + (s.z - pz) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        bestProg = this.cum[i] + t * Math.sqrt(len2);
-        this.seg = i;
+    // Where along the route are we? Search from just behind the last fix to
+    // well ahead of it; if the car has somehow been thrown far off the line,
+    // search the whole route and re-acquire there instead of steering
+    // blindly at a carrot it can no longer sensibly reach.
+    let bestD = Infinity, bestProg = this.prog, bestSeg = this.seg;
+    let bestPx = s.x, bestPz = s.z, bestDx = 0, bestDz = 1;
+    const scan = (fromSeg: number, toSeg: number): void => {
+      for (let i = fromSeg; i <= toSeg && i < this.pts.length - 1; i++) {
+        const a = this.pts[i], b = this.pts[i + 1];
+        const dx = b.x - a.x, dz = b.z - a.z, len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((s.x - a.x) * dx + (s.z - a.z) * dz) / len2));
+        const px = a.x + dx * t, pz = a.z + dz * t;
+        const d = (s.x - px) ** 2 + (s.z - pz) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          bestProg = this.cum[i] + t * Math.sqrt(len2);
+          bestSeg = i;
+          bestPx = px; bestPz = pz; bestDx = dx; bestDz = dz;
+        }
       }
+    };
+    while (this.seg > 0 && this.cum[this.seg] > this.prog - 8) this.seg--;
+    while (this.seg < this.pts.length - 2 && this.cum[this.seg + 1] < this.prog - 8) this.seg++;
+    {
+      let last = this.seg;
+      while (last < this.pts.length - 2 && this.cum[last] <= this.prog + 30) last++;
+      scan(this.seg, last);
     }
-    this.prog = Math.max(this.prog, bestProg);
+    if (bestD > 100) {
+      // Lost sight of the line: widen the search a little around the last
+      // fix — but never across the whole route, which would teleport the
+      // progress to a later segment and skip the drive in between.
+      let a = this.seg;
+      while (a > 0 && this.cum[a] > this.prog - 15) a--;
+      let b = this.seg;
+      while (b < this.pts.length - 2 && this.cum[b] < this.prog + 50) b++;
+      scan(a, b);
+    }
+    this.prog = bestProg;
+    this.seg = bestSeg;
+    const offPath = Math.sqrt(bestD);
     const remaining = this.total - this.prog;
     if (remaining < 3) {
       this.active = false;
       return { push: 0, steer: 0, stop: true, status: "arrived" };
     }
-    // Look further ahead the faster this car goes — but not far past a sharp
-    // bend: aiming beyond it cuts the corner across the inside of the turn,
-    // into walls and building corners. End the lookahead just past the bend.
-    let la = Math.max(3, Math.min(Math.max(11, top * 0.35), 2.5 + Math.abs(s.speed) * 0.55));
-    for (let i = Math.max(1, this.seg); i < this.pts.length - 1; i++) {
-      const d = this.cum[i] - this.prog;
-      if (d > la + 6) break;
-      if (d < 0) continue;
-      const a = this.pts[i - 1], b = this.pts[i], c = this.pts[i + 1];
-      if (Math.hypot(b.x - a.x, b.z - a.z) < 1 || Math.hypot(c.x - b.x, c.z - b.z) < 1) continue;
-      const turn = Math.abs(wrap(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z)));
-      if (turn > 0.4) {
-        la = Math.min(la, Math.max(3, d + 2.5));
-        break;
-      }
-    }
-    const tgt = this.at(this.prog + la);
-    // No universal cap: the cruising speed follows this model's own top speed
-    // (a supercar far outruns the family cars), eased only by braking distance
-    // for the next bend and for the finish — the pedals brake harder than the
-    // gentle profile asks, so the car is down to corner speed in time.
+    // Stanley steering on the lane line: head along the line's own direction,
+    // corrected by the cross-track error. It follows the filleted lane path
+    // itself — corners included — instead of aiming at a lookahead point
+    // beyond the bend and cutting across the inside of the turn.
+    const segLen = Math.hypot(bestDx, bestDz) || 1;
+    const tx = bestDx / segLen, tz = bestDz / segLen;
+    const cte = (s.x - bestPx) * tz - (s.z - bestPz) * tx; // >0: left of the line
+    const pathYaw = Math.atan2(tx, tz);
+    const desired = pathYaw - Math.atan2(2.2 * cte, 3 + Math.abs(s.speed));
+    const diff = wrap(desired - s.yaw);
+    const steer = clamp(-diff * 1.7, -1, 1);
+    const headErr = Math.abs(wrap(pathYaw - s.yaw));
+    // Speed: this model's own pace, braked early for the curvature ahead
+    // (each bend's allowed speed, reached with a firm comfortable profile)
+    // and for the finish. Joins and exits off the carriageway are crawled,
+    // as is any moment spent off the road or facing backwards — the car
+    // recovers onto the line slowly instead of swinging out berserk.
     let vDes = Math.max(8, top * 0.85);
     const brake = 4.5; // m/s², a firm but comfortable stop
-    const sharp = clamp(top * 0.2, 5, 14); // a right-angle corner, for this car
-    const gentle = clamp(top * 0.34, 7, 22);
-    const horizon = Math.max(30, (s.speed * s.speed) / (2 * brake) + 25);
-    for (let i = Math.max(1, this.seg); i < this.pts.length - 1; i++) {
+    const horizon = Math.max(35, (s.speed * s.speed) / (2 * brake) + 30);
+    for (let i = Math.max(0, bestSeg); i < this.pts.length; i++) {
       const d = this.cum[i] - this.prog;
       if (d > horizon) break;
-      if (d < -1) continue;
-      const a = this.pts[i - 1], b = this.pts[i], c = this.pts[i + 1];
-      const d1x = b.x - a.x, d1z = b.z - a.z, d2x = c.x - b.x, d2z = c.z - b.z;
-      if (Math.hypot(d1x, d1z) < 1 || Math.hypot(d2x, d2z) < 1) continue;
-      const turn = Math.abs(wrap(Math.atan2(d2x, d2z) - Math.atan2(d1x, d1z)));
-      if (turn < 0.4) continue;
-      const vc = turn > 0.85 ? sharp : gentle;
-      vDes = Math.min(vDes, Math.sqrt(vc * vc + 2 * brake * Math.max(0, d - 1.5)));
+      const va = this.vAllow[i] ?? Infinity;
+      if (va < 55) vDes = Math.min(vDes, Math.sqrt(va * va + 2 * brake * Math.max(0, d - 1.5)));
     }
-    // Brake for the finish on the same profile, so a fast car slows over a
-    // long stretch instead of arriving at speed and stamping on the brake.
     vDes = Math.min(vDes, Math.sqrt(2.2 * 2.2 + 2 * brake * Math.max(0, remaining - 2)));
+    if (this.prog < this.roadFrom) vDes = Math.min(vDes, 6.5);
+    if (this.prog > this.roadTo) vDes = Math.min(vDes, 5.5);
+    if (headErr > 2.2) vDes = Math.min(vDes, 3);
+    if (offPath > 9) vDes = Math.min(vDes, 3.2);
+    const inRoadLeg = this.prog >= this.roadFrom - 2 && this.prog <= this.roadTo + 2;
+    if (inRoadLeg && !onRoad(s.x, s.z) && remaining > 8) {
+      vDes = Math.min(vDes, 3.2);
+      this.offRoadT += dt;
+    } else this.offRoadT = Math.max(0, this.offRoadT - dt * 0.7);
     // Follow the vehicle ahead at a gap — and yield to crossing traffic —
     // easing to a stop behind it instead of driving in and shoving. The
     // profile assumes the firm braking the pedals actually give (see the
     // stop flag below), so the car is truly slow before the gap runs out.
     if (clearAhead < 2.2) vDes = 0;
     else if (clearAhead < 30) vDes = Math.min(vDes, Math.sqrt(2 * 5.5 * Math.max(0, clearAhead - 1.2)));
-    const diff = wrap(Math.atan2(tgt.x - s.x, tgt.z - s.z) - s.yaw);
-    const steer = Math.max(-1, Math.min(1, -diff * 1.7));
     let push = Math.max(-1, Math.min(1, (vDes - s.speed) * 0.5));
-    const stop = s.speed > vDes + 3 || (clearAhead < 10 && s.speed > vDes + 0.5);
+    const stop = s.speed > vDes + 2 || (clearAhead < 10 && s.speed > vDes + 0.5);
     if (stop) push = 0;
     // Stopped for someone on foot (Drive says so): that is waiting, not being
     // stuck — give people time to cross instead of handing the wheel back.
@@ -452,7 +654,7 @@ export class Autopilot {
     if ((this.stuckT > 2.2 || this.progT > 7 || this.vehWaitT > 10) && tryBack()) {
       return { push: 0, steer: 0, stop: true, status: "driving" };
     }
-    if (this.progT > 14 || this.vehWaitT > 25 || (this.stuckT > 8 && (this.recoveries >= 3 || trapped))) {
+    if (this.progT > 14 || this.vehWaitT > 25 || (this.stuckT > 8 && (this.recoveries >= 3 || trapped)) || (this.offRoadT > 5 && offPath > 6)) {
       this.active = false;
       return { push: 0, steer: 0, stop: true, status: "blocked" };
     }
