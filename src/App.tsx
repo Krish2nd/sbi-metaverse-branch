@@ -206,48 +206,26 @@ const CAST_LABELS = (() => {
   return CAST.map((c) => (c.female ? `Woman ${++women}` : `Man ${++men}`));
 })();
 
-/** Brace-screen tips: simple and useful, one drawn at random on every entry. */
-const BRACE_TIPS: [string, string, string][] = [
-  [
-    "Use the joystick to walk around — or tap any vehicle to drive it and explore the city!",
-    "घूमने के लिए जॉयस्टिक का इस्तेमाल करें — या कोई भी वाहन टैप करके उसे चलाएँ और शहर घूमेँ!",
-    "फिरण्यासाठी जॉयस्टिक वापरा — किंवा कोणतेही वाहन टॅप करून ते चालवा आणि शहर पहा!",
-  ],
-  [
-    "In a luxury car, tap ▶ in the driving bar, then pick a destination — Autopilot does the driving.",
-    "लग्ज़री कार में ड्राइविंग बार का ▶ टैप करें, फिर जगह चुनें — ऑटोपायलट खुद चलाएगा।",
-    "लक्झरी कारमध्ये ड्रायव्हिंग बारमधील ▶ टॅप करा, मग ठिकाण निवडा — ऑटोपायलट स्वतः चालवेल.",
-  ],
-  [
-    "Tap the round map (top-left) to open the full map, then tap a place to go there.",
-    "पूरा नक्शा खोलने के लिए गोल नक्शा (ऊपर-बाएँ) टैप करें, फिर किसी जगह को टैप करके वहाँ जाएँ।",
-    "पूर्ण नकाशा उघडण्यासाठी गोल नकाशा (वर-डावीकडे) टॅप करा, मग एखाद्या ठिकाणावर टॅप करून तिथे जा.",
-  ],
-  [
-    "Inside the branch, tap the desks and screens to practise real banking tasks.",
-    "ब्रांच के अंदर, असली बैंकिंग कामों की प्रैक्टिस के लिए डेस्क और स्क्रीन टैप करें।",
-    "ब्रँचमध्ये, खऱ्या बँकिंग कामांचा सराव करण्यासाठी डेस्क आणि स्क्रीन टॅप करा.",
-  ],
-  [
-    "Tap the chat button to call Eva, your guide — she can help in English, Hindi and Marathi.",
-    "अपनी गाइड ईवा को बुलाने के लिए चैट बटन टैप करें — वह अंग्रेज़ी, हिंदी और मराठी में मदद कर सकती है।",
-    "तुमची गाइड ईव्हाला बोलावण्यासाठी चॅट बटण टॅप करा — ती इंग्रजी, हिंदी आणि मराठीत मदत करू शकते.",
-  ],
-  [
-    "Turn on captions in the menu to follow every sound as text.",
-    "हर आवाज़ को टेक्स्ट में देखने के लिए मेनू में कैप्शन चालू करें।",
-    "प्रत्येक आवाज मजकुरात पाहण्यासाठी मेनूमध्ये कॅप्शन चालू करा.",
-  ],
-  [
-    "Change your face, clothes and name anytime from the menu's Avatar section.",
-    "मेनू के अवतार सेक्शन से कभी भी अपना चेहरा, कपड़े और नाम बदलें।",
-    "मेनूच्या अवतार विभागातून कधीही तुमचा चेहरा, कपडे आणि नाव बदला.",
-  ],
-  [
-    "Your visit is saved on this device — close the tab and continue where you left off.",
-    "आपकी यात्रा इस डिवाइस पर सेव होती है — टैब बंद करके वहीं से जारी करें जहाँ छोड़ा था।",
-    "तुमची भेट या डिव्हाइसवर जतन केली जाते — टॅब बंद करून जिथे थांबला तिथून पुढे सुरू करा.",
-  ],
+/** Brace-screen branch features: two at a time, rotating every 2 seconds. */
+const BRACE_FEATURES: [string, string, string][] = [
+  ["Try the luxury cars in Parking.", "पार्किंग में लग्ज़री कारें आज़माएँ।", "पार्किंगमध्ये लक्झरी कारा वापरून पहा."],
+  ["Try a boat ride near the bridge.", "पुल के पास नाव की सैर आज़माएँ।", "पुलाजवळ बोट राइड वापरून पहा."],
+  ["Check Rain mode for a better mood.", "बेहतर मूड के लिए Rain मोड देखें।", "चांगल्या मूडसाठी Rain मोड पहा."],
+  ["Check Night mood.", "Night मोड देखें।", "Night मोड पहा."],
+  ["Check Evening mood for cinematic views.", "सिनेमाई नज़ारों के लिए Evening मोड देखें।", "सिनेमॅटिक दृश्यांसाठी Evening मोड पहा."],
+  ["Change the view — POV, Avatar, Cinema or Orbit.", "व्यू बदलें — POV, Avatar, Cinema या Orbit।", "दृश्य बदला — POV, Avatar, Cinema किंवा Orbit."],
+  ["Use the map to reach anywhere.", "कहीं भी पहुँचने के लिए नक्शे का इस्तेमाल करें।", "कुठेही पोहोचण्यासाठी नकाशा वापरा."],
+  ["Autopilot mode is available in cars.", "कारों में Autopilot मोड उपलब्ध है।", "कारमध्ये Autopilot मोड उपलब्ध आहे."],
+  ["Practise banking tasks at the desks inside.", "अंदर डेस्क पर बैंकिंग कामों की प्रैक्टिस करें।", "आतल्या डेस्कवर बँकिंग कामांचा सराव करा."],
+  ["Call Eva, your guide, from the chat button.", "चैट बटन से अपनी गाइड ईवा को बुलाएँ।", "चॅट बटणावरून तुमची गाइड ईव्हाला बोलवा."],
+  ["Walk up the accessible ramp to the entrance.", "प्रवेश द्वार तक सुलभ रैंप पर चलें।", "प्रवेशद्वारापर्यंत सुलभ रॅम्पवरून चढा."],
+  ["Tap glowing things to interact with them.", "चीज़ों से जुड़ने के लिए चमकती चीज़ें टैप करें।", "संवाद साधण्यासाठी चमकणाऱ्या गोष्टी टॅप करा."],
+  ["Drive trips and earn ₹.", "ट्रिप चलाकर ₹ कमाएँ।", "फेऱ्या चालवून ₹ कमवा."],
+  ["Repaint your luxury car any colour.", "अपनी लग्ज़री कार को कोई भी रंग दें।", "तुमच्या लक्झरी कारला कोणताही रंग द्या."],
+  ["Wave to people with the wave button.", "वेव बटन से लोगों को हाथ हिलाएँ।", "वेव्ह बटणाने लोकांना हात हलवा."],
+  ["Run faster with the run button.", "रन बटन से तेज़ दौड़ें।", "रन बटणाने वेगाने पळा."],
+  ["Take the lift to the first floor.", "पहली मंज़िल के लिए लिफ्ट लें।", "पहिल्या मजल्यासाठी लिफ्ट घ्या."],
+  ["Turn on captions to see every sound.", "हर आवाज़ देखने के लिए कैप्शन चालू करें।", "प्रत्येक आवाज पाहण्यासाठी कॅप्शन चालू करा."],
 ];
 
 export default function App() {
@@ -335,19 +313,23 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
   const [bracing, setBracing] = useState(false);
-  const [braceTip, setBraceTip] = useState(0);
+  const [bracePair, setBracePair] = useState<number[]>([0, 1]);
+  const [braceMs, setBraceMs] = useState(980);
   const tipBag = useRef<number[]>([]);
-  // A fresh tip on every entry: shuffled bag, never the same twice in a row.
+  // Branch features on the brace screen: a fresh pair every 2 seconds from
+  // a shuffled bag (refilled when empty), for as long as we're entering.
   useEffect(() => {
     if (!bracing) return;
-    if (tipBag.current.length === 0) {
-      tipBag.current = BRACE_TIPS.map((_, i) => i).sort(() => Math.random() - 0.5);
-      if (tipBag.current[0] === braceTip) {
-        [tipBag.current[0], tipBag.current[1]] = [tipBag.current[1], tipBag.current[0]];
+    const draw = () => {
+      if (tipBag.current.length < 2) {
+        tipBag.current = BRACE_FEATURES.map((_, i) => i).sort(() => Math.random() - 0.5);
       }
-    }
-    setBraceTip(tipBag.current.pop()!);
-  }, [bracing]); // braceTip is read for the refill check only
+      setBracePair([tipBag.current.pop()!, tipBag.current.pop()!]);
+    };
+    draw();
+    const id = window.setInterval(draw, 2000);
+    return () => window.clearInterval(id);
+  }, [bracing]);
   const [bootError, setBootError] = useState<string | null>(null);
   const [peopleStatus, setPeopleStatus] = useState<"loading" | "ready" | "partial">("loading");
   const [vrAvail, setVrAvail] = useState<boolean | null>(null);
@@ -2723,9 +2705,13 @@ export default function App() {
     // the HUD mount all happen out of sight instead of as a blank hitch after
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
+    // Fresh entries get the full feature-tour brace (two pairs, 2s each);
+    // invited and calm entries land quickly, as before.
+    const braceMs = invited || calm ? 980 : 4000;
+    setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);
-    window.setTimeout(() => { if (G.current === g) setBracing(false); }, 980);
+    window.setTimeout(() => { if (G.current === g) setBracing(false); }, braceMs);
     const begin = () => {
       if (G.current !== g) return;
       arrivedRef.current = () => {};
@@ -2738,7 +2724,7 @@ export default function App() {
     if (invited || calm) window.setTimeout(begin, 700);
     else {
       arrivedRef.current = begin;
-      window.setTimeout(() => { if (G.current === g) arriveRef.current = 0; }, 600);
+      window.setTimeout(() => { if (G.current === g) arriveRef.current = 0; }, braceMs - 400);
     }
   };
 
@@ -4113,7 +4099,7 @@ export default function App() {
       )}
 
       {bracing && (
-        <div role="status" className="brace">
+        <div role="status" className="brace" style={{ animationDuration: `${braceMs}ms` }}>
           <div className="brace-card">
             <div className="brace-hud" aria-hidden="true">
               <span className="brace-ring r1" />
@@ -4122,13 +4108,14 @@ export default function App() {
             </div>
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
-            <p className="brace-stage">Initializing virtual environment · Loading 3D assets</p>
             <div className="brace-bar" aria-hidden="true"><span /></div>
-            <div className="brace-tip">
-              <span className="bulb" aria-hidden="true">💡</span>
-              <p>
-                <b>{tr("Tip", "सुझाव", "टीप")}:</b> {tr(...BRACE_TIPS[braceTip])}
-              </p>
+            <div className="brace-features" key={bracePair.join("-")}>
+              {bracePair.map((i) => (
+                <p key={i} className="brace-feat">
+                  <span className="brace-dot" aria-hidden="true">✦</span>
+                  <span>{tr(...BRACE_FEATURES[i])}</span>
+                </p>
+              ))}
             </div>
           </div>
         </div>

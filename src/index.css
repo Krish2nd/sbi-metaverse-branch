@@ -1179,7 +1179,7 @@ kbd {
   0% {
     opacity: 1;
   }
-  55% {
+  80% {
     opacity: 1;
   }
   100% {
@@ -1244,14 +1244,6 @@ kbd {
     animation: none;
   }
 }
-.brace-stage {
-  margin-top: 2px;
-  color: #63d2ff;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-}
 .brace-sub {
   color: rgba(255, 255, 255, 0.88);
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
@@ -1275,27 +1267,41 @@ kbd {
   box-shadow: 0 0 12px rgba(80, 200, 255, 0.85);
   animation: brace-bar 0.9s ease-in-out infinite alternate;
 }
-.brace-tip {
+.brace-features {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  flex-direction: column;
+  gap: 8px;
   width: min(360px, 86vw);
   margin-top: 18px;
-  padding: 12px 14px;
-  border: 1px solid rgba(120, 200, 255, 0.42);
-  border-radius: 16px;
+  animation: brace-feat 0.35s ease;
+}
+@keyframes brace-feat {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.brace-feat {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 14px;
+  border: 1px solid rgba(120, 200, 255, 0.35);
+  border-radius: 14px;
   background: rgba(10, 20, 44, 0.74);
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   text-align: left;
   color: #e6f0ff;
 }
-.brace-tip .bulb {
-  font-size: 17px;
-  line-height: 1.35;
-}
-.brace-tip b {
-  color: #7fd8ff;
+.brace-dot {
+  color: #e9c46a;
+  font-size: 12px;
+  line-height: 1.55;
 }
 @keyframes brace-bar {
   from {
@@ -1523,9 +1529,12 @@ kbd {
   .brace-bar {
     margin-top: 12px;
   }
-  .brace-tip {
+  .brace-features {
     margin-top: 12px;
-    padding: 9px 12px;
+    gap: 6px;
+  }
+  .brace-feat {
+    padding: 8px 11px;
     font-size: 12px;
   }
   .start-branch {

@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R59) — Brace screen tours branch features instead of saying “loading”
+
+The repeating “initializing / loading assets” line is gone — announcing
+the wait only made it feel longer. In its place the brace screen now
+showcases the branch: two feature lines at a time, rotating every 2
+seconds from a shuffled pool of 18 (try the luxury cars in Parking, a
+boat ride near the bridge, Rain/Night/Evening moods, changing views,
+the map, Autopilot, branch tasks, calling Eva, the ramp, trips, and
+more), in English, Hindi and Marathi, until the cinematic drop starts
+underneath the fade. Fresh entries hold the brace for two pairs (4s);
+invited and calm entries still land quickly. QA (r27) passes.
+
 ### 26 December 2026 (R58) — Brace screen shows a fresh tip on every entry
 
 The “Brace yourself” moment is restyled toward the reference — sunset
