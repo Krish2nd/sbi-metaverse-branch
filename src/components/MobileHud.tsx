@@ -220,7 +220,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R49</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R50</div>
     </div>
   );
 }

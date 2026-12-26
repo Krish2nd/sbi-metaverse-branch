@@ -332,6 +332,8 @@ input[type="checkbox"].switch:checked::before {
 }
 /* While driving: one bar at bottom-centre — car, speed, Get out. */
 .driving-bar {
+  position: absolute;
+  z-index: 20;
   left: 50%;
   translate: -50% 0;
   bottom: calc(12px + var(--safe-b));
@@ -1207,15 +1209,19 @@ kbd {
     max-width: calc(100vw - 400px);
   }
   .hud-side {
-    top: calc(180px + var(--safe-t));
+    top: calc(154px + var(--safe-t));
     left: calc(10px + var(--safe-l));
     width: min(330px, calc(100vw - 420px));
   }
   .mini-map {
-    top: calc(62px + var(--safe-t));
+    top: calc(60px + var(--safe-t));
     left: calc(10px + var(--safe-l));
-    width: 110px;
-    height: 110px;
+    width: 86px;
+    height: 86px;
+  }
+  .hud-stick {
+    width: 108px;
+    height: 108px;
   }
   .mini-map-name {
     display: block;

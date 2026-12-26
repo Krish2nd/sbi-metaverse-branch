@@ -38,6 +38,17 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R50) — Driving bar really is bottom-centre now; landscape map dial and stick no longer touch
+
+Bug fix from the phone screenshot: the driving bar's CSS was missing
+`position: absolute`, so left/bottom-centre never applied and the bar
+rendered in flow at the top-left under the brand, half off-screen. It is
+now pinned bottom-centre as intended (in portrait the stick and action
+cluster lift above it, as before). Also on short landscape phones the
+110 px map dial reached down into the 124 px joystick dial; the dial is
+now 86 px and the stick 108 px in landscape, so the two sit comfortably
+apart at any landscape height. QA (r27) passes.
+
 ### 26 December 2026 (R49) — Compact driving bar with a ▶ that opens car details (outside-tap closes)
 
 The driving bar is now the tight single pill from the screenshot —
