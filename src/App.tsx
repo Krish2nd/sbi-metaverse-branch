@@ -246,6 +246,9 @@ const BRACE_FEATURES: [string, string, string][] = [
   ["Turn on captions to see every sound.", "हर आवाज़ देखने के लिए कैप्शन चालू करें।", "प्रत्येक आवाज पाहण्यासाठी कॅप्शन चालू करा."],
 ];
 
+/** Warms the High graphics pipeline in the background (assigned during boot). */
+let warmHighShared: (() => void) | null = null;
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -1319,6 +1322,29 @@ export default function App() {
         },
         onInteriorLights: (full) => world.setInteriorLightsFull(full),
       });
+      // Warm the High pipeline in the background so the first tap on High
+      // doesn't compile every shader at once on the main thread (the freeze).
+      // Programs stay cached for the session; restoring re-applies the
+      // visitor's chosen tier, whatever it is by then.
+      let warmingHigh = false;
+      warmHighShared = () => {
+        if (warmingHigh || quality.tier === "high") return;
+        warmingHigh = true;
+        void (async () => {
+          try {
+            effects.setEnabled(true);
+            await effects.prewarm();
+            renderer.shadowMap.enabled = true;
+            world.sun.castShadow = true;
+            world.setInteriorLightsFull(true);
+            await renderer.compileAsync(scene, camera);
+          } catch {
+            /* whatever remains compiles on demand at the switch */
+          }
+          warmingHigh = false;
+          quality.set(quality.mode);
+        })();
+      };
 
       const assets = new AssetManager(camera, renderer, scene, world, {
         onNotice: (m) => showToast(m),
@@ -3252,6 +3278,17 @@ export default function App() {
   const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
   const drivingCar = driving ? G.current?.drive.car ?? undefined : undefined;
   const carName = driving ? G.current?.drive.car?.name ?? "" : "";
+  // Warm the High pipeline in the background when the visitor shows
+  // intent (opens the menu) or shortly after entering — never on the tap.
+  useEffect(() => {
+    if (menuOpen || sheetOpen) warmHighShared?.();
+  }, [menuOpen, sheetOpen]);
+  useEffect(() => {
+    if (!started) return;
+    const id = window.setTimeout(() => warmHighShared?.(), 20000);
+    return () => window.clearTimeout(id);
+  }, [started]);
+
   const statusPills = (
     <>
       {tokenNote && myToken != null && !docked && (

@@ -38,6 +38,17 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R68) — First switch to High no longer freezes
+
+Switching to High for the first time compiled every shader variant at
+once on the main thread — post-processing passes, shadow maps and the
+full interior-light set — freezing the screen for seconds. The High
+pipeline now pre-warms in the background in small slices (pass shaders
+compiled to a 1px target, then the scene via compileAsync) when the
+visitor opens the menu or shortly after entering, and the chosen tier
+is restored afterwards. By the time High is tapped, its programs are
+already built; the switch is instant. QA (r27) passes.
+
 ### 26 December 2026 (R67) — Map dial vs arrival toast: the measurement bug found and fixed
 
 The R54 height measurement never actually ran: its effect looked for

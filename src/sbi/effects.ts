@@ -204,6 +204,24 @@ export class Effects {
     this.targets = [];
   }
 
+  /** Compiles the four pass shaders against a 1px target, one per tick, so
+      the first real High frame has nothing left to build. */
+  async prewarm(): Promise<void> {
+    const r = this.renderer;
+    const rt = new THREE.WebGLRenderTarget(1, 1);
+    try {
+      for (const m of [this.shade, this.bright, this.blur, this.final]) {
+        this.quad.material = m;
+        r.setRenderTarget(rt);
+        r.render(this.quad, this.flat);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    } finally {
+      r.setRenderTarget(null);
+      rt.dispose();
+    }
+  }
+
   setEnabled(on: boolean): void {
     this.enabled = on;
     if (!on) this.free();
