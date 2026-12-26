@@ -38,6 +38,22 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R76) — Entry warm-up at your own tier; brace/drop timings held
+
+R75 rehearsed the full High pipeline behind the brace, and on phones
+that meant several full-size High renders plus two canvas resizes —
+on weaker devices it overran the brace window, so the overlay faded
+onto a held frame and the drop started late. The entry warm-up now
+stays at the visitor's own graphics tier: no switching, no resizing.
+Behind the brace it compiles every material under the settings the
+drop will actually use and renders the descent's three viewpoints
+once, all deadline-bounded and released well before the drop — so
+brace (7s) and drop keep their timings and the descent still finds
+its graphics built. The menu-triggered High rehearsal is unchanged.
+On the weakest devices a deadline cut still leaves the remainder to
+compile during the drop, as before — never later than the old timing.
+QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R75) — Graphics rehearsal moved behind the brace
 
 The freeze right after the brace screen — and the hitching through the

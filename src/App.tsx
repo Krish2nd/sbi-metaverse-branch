@@ -252,6 +252,8 @@ const BRACE_FEATURES: [string, string, string][] = [
  *  Takes an optional deadline (performance.now() ms): behind the brace the
  *  rehearsal stops by the deadline so the drop starts on time. */
 let warmHighShared: ((deadline?: number) => Promise<void>) | null = null;
+/** Warms the visitor's own tier + the drop's viewpoints behind the brace. */
+let warmEntryShared: ((deadline?: number) => Promise<void>) | null = null;
 /** Applies a graphics choice without blocking the tap (assigned during boot). */
 let chooseTierShared: ((v: QualityTier) => void) | null = null;
 /** Holds the render loop still while the High pipeline rehearses. */
@@ -1371,8 +1373,9 @@ export default function App() {
       // during the rehearsal is applied instead. A tap never waits for
       // any of this: chooseTier defers the apply by a frame, and while a
       // rehearsal runs it simply records the choice. Behind the fresh-entry
-      // brace the same rehearsal runs with a deadline, sweeping the drop's
-      // viewpoints, so the descent itself has nothing left to build.
+      // brace a separate entry warm-up (below) compiles every material at
+      // the visitor's own tier and sweeps the drop's viewpoints, bounded
+      // by a deadline, so the descent itself has nothing left to build.
       let warmingHigh = false;
       let warmedHigh = false;
       let pendingTier: QualityTier | null = null;
@@ -1413,10 +1416,35 @@ export default function App() {
         geo.dispose();
         return done;
       };
+      let warmingEntry = false;
+      let warmedEntry = false;
+      let entryPromise: Promise<void> | null = null;
+      // Renders the drop's viewpoints once (start, middle, end of the
+      // descent): whatever the descent is about to reveal — programs for
+      // the materials in those views, texture uploads, the shadow pass —
+      // is built now, while the brace overlay is opaque, instead of
+      // hitching frame after frame of the drop itself. Best-effort and
+      // deadline-checked between viewpoints.
+      const sweepDropViews = async (deadline: number) => {
+        const pos = camera.position.clone();
+        const quat = camera.quaternion.clone();
+        try {
+          for (const pt of [FROM, OVER, DOWN]) {
+            if (performance.now() > deadline) break;
+            camera.position.copy(pt);
+            camera.lookAt(FRONT);
+            if (!effects.render(scene, camera)) renderer.render(scene, camera);
+            await tick();
+          }
+        } finally {
+          camera.position.copy(pos);
+          camera.quaternion.copy(quat);
+        }
+      };
       let warmPromise: Promise<void> | null = null;
       warmHighShared = (deadline = Infinity) => {
-        if (warmingHigh) return warmPromise ?? Promise.resolve();
-        if (warmedHigh) return Promise.resolve();
+        if (warmingHigh || warmingEntry) return warmPromise ?? entryPromise ?? Promise.resolve();
+        if (warmedHigh || quality.tier === "high") return Promise.resolve();
         warmingHigh = true;
         warmPromise = (async () => {
           const prev = quality.mode;
@@ -1446,26 +1474,9 @@ export default function App() {
               await tick();
               renderer.render(scene, camera);
             }
-            // Sweep the drop's viewpoints once, still behind the brace:
-            // whatever the descent is about to reveal — programs for the
-            // materials in those views, texture uploads, the shadow pass
-            // — is built now, while the overlay is opaque, instead of
-            // hitching frame after frame of the drop itself.
+            // Sweep the drop's viewpoints once (see sweepDropViews).
             try {
-              const pos = camera.position.clone();
-              const quat = camera.quaternion.clone();
-              try {
-                for (const pt of [FROM, OVER, DOWN]) {
-                  if (performance.now() > deadline) break;
-                  camera.position.copy(pt);
-                  camera.lookAt(FRONT);
-                  if (!effects.render(scene, camera)) renderer.render(scene, camera);
-                  await tick();
-                }
-              } finally {
-                camera.position.copy(pos);
-                camera.quaternion.copy(quat);
-              }
+              await sweepDropViews(deadline);
             } catch {
               /* the sweep is best-effort */
             }
@@ -1481,8 +1492,44 @@ export default function App() {
         })();
         return warmPromise;
       };
+      // Entry warm-up behind the brace, at the visitor's own tier (no
+      // switching): compile every material under the settings the drop
+      // will actually use, then render the drop's viewpoints once — all
+      // deadline-bounded so the brace and drop keep their timings. This
+      // is the cheap direction: R75 rehearsed High behind the brace,
+      // whose full-size renders on a phone overran the brace window.
+      warmEntryShared = (deadline = Infinity) => {
+        if (warmingEntry || warmingHigh) return entryPromise ?? warmPromise ?? Promise.resolve();
+        if (warmedEntry) return Promise.resolve();
+        warmingEntry = true;
+        entryPromise = (async () => {
+          let done = false;
+          holdLoopShared = true;
+          try {
+            done = await compileChunked(deadline);
+            try {
+              await sweepDropViews(deadline);
+            } catch {
+              /* the sweep is best-effort */
+            }
+          } catch {
+            /* whatever remains compiles on demand during the drop */
+          }
+          holdLoopShared = false;
+          warmingEntry = false;
+          warmedEntry = done;
+          entryPromise = null;
+          if (pendingTier) {
+            const t = pendingTier;
+            pendingTier = null;
+            warmedEntry = false;
+            quality.set(t);
+          }
+        })();
+        return entryPromise;
+      };
       chooseTierShared = (v) => {
-        if (warmingHigh) { pendingTier = v; return; }
+        if (warmingHigh || warmingEntry) { pendingTier = v; return; }
         requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
       };
 
@@ -2912,22 +2959,22 @@ export default function App() {
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
     // Fresh entries get the full feature-tour brace (first group 4s, then
-    // 3s groups until the drop) with the graphics rehearsal running behind
-    // it; invited/calm land quickly, as before.
+    // 3s groups until the drop) with graphics warming up behind it;
+    // invited/calm land quickly, as before.
     const braceMs = invited || calm ? 980 : 7000;
     setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);
     // Behind the brace (fresh entries only — the short invited/calm brace
-    // has no room for it): run the graphics rehearsal now, while the
-    // overlay is opaque, bounded so it hands the tier back and releases
-    // the loop well before the drop starts. Everything the descent would
-    // otherwise compile, allocate and upload frame by frame — the freeze
-    // right after the brace — happens here instead.
+    // has no room for it): warm up graphics at the visitor's own tier now,
+    // while the overlay is opaque — compile every material under the
+    // settings the drop will use and render the descent's viewpoints once.
+    // Deadline-bounded (no tier switching, no full-size High renders), so
+    // the loop is released well before the drop and the timings never slip.
     if (braceMs > 2000) {
       window.setTimeout(() => {
         if (G.current !== g) return;
-        void warmHighShared?.(performance.now() + braceMs - 1400);
+        void warmEntryShared?.(performance.now() + braceMs - 1800);
       }, 120);
     }
     window.setTimeout(() => { if (G.current === g) setBracing(false); }, braceMs);
