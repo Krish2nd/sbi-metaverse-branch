@@ -315,7 +315,7 @@ export default function App() {
   const pinRef = useRef<{ x: number; z: number; label: string } | null>(null);
   const [pin, setPinState] = useState<string | null>(null);
   const wayRef = useRef<HTMLSpanElement>(null);
-  const statusRef = useRef<HTMLDivElement>(null);
+  const [statusNode, setStatusNode] = useState<HTMLDivElement | null>(null);
   const setPin = (to: { x: number; z: number; label: string } | null) => {
     pinRef.current = to;
     setPinState(to?.label ?? null);
@@ -392,19 +392,21 @@ export default function App() {
   // Keep the portrait map dial (and the notices under it) clear of the
   // status stack: publish its live height as --status-h whenever the
   // opening toast, a waypoint pill or a people notice changes it.
+  // The status stack only mounts once the visitor has entered (started),
+  // so observe it via the callback-ref node, not a mount-time ref — the
+  // old version looked before the HUD existed and never measured anything.
   useEffect(() => {
-    const el = statusRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!statusNode || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement.style;
     const ro = new ResizeObserver(() => {
-      root.setProperty("--status-h", `${el.offsetHeight}px`);
+      root.setProperty("--status-h", `${statusNode.offsetHeight}px`);
     });
-    ro.observe(el);
+    ro.observe(statusNode);
     return () => {
       ro.disconnect();
       root.removeProperty("--status-h");
     };
-  }, []);
+  }, [statusNode]);
   const [running, setRunning] = useState(false);
   // Standing at the digital help screen: the camera faces the glass and taps go to its buttons.
   const [docked, setDockedState] = useState(false);
@@ -3451,7 +3453,7 @@ export default function App() {
             {statusPills}
           </div>
 
-          <div ref={statusRef} className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
+          <div ref={(el) => { setStatusNode(el); }} className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
             {pin && !docked && extra !== "map" && (
               <div className="hud-pill pointer-events-auto !pr-1.5">
                 <span ref={wayRef} className="pin-arrow text-link"><Icon name="arrow" solid className="h-5 w-5" /></span>

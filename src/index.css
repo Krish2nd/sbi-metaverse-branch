@@ -1316,6 +1316,15 @@ kbd {
   .mini-map-name {
     display: none;
   }
+  /* Belt and braces: while a toast owns the status stack, the dial rests
+     below a floor height even before measurement catches up, and the
+     notices under it follow. */
+  body:has(.hud-status .hud-toast) .mini-map {
+    top: max(calc(196px + var(--safe-t)), calc(76px + var(--status-h) + var(--safe-t)));
+  }
+  body:has(.hud-status .hud-toast) .hud-side {
+    top: max(calc(268px + var(--safe-t)), calc(148px + var(--status-h) + var(--safe-t)));
+  }
   .driving-bar {
     bottom: calc(14px + var(--safe-b));
     max-width: calc(100vw - 20px);

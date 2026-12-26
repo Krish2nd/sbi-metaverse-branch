@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R67) — Map dial vs arrival toast: the measurement bug found and fixed
+
+The R54 height measurement never actually ran: its effect looked for
+the status stack on mount, but that stack only renders after the
+visitor enters (started), so the observer attached to nothing and
+--status-h stayed 0 — the portrait dial sat at its floor under the
+arrival toast. The observer now attaches via a callback ref when the
+node mounts. As a guarantee independent of measurement, portrait CSS
+also rests the dial (and the notices under it) below a floor height
+whenever a toast is present (:has), so no toast length can slide over
+the dial. QA (r27) passes.
+
 ### 26 December 2026 (R66) — Interaction hint pill exactly centred
 
 The “what you're looking at” pill (e.g. Wheelchair Accessible Ramp
