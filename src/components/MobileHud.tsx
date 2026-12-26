@@ -26,7 +26,7 @@ export function RoundButton({ icon, label, onClick, active = false }: { icon: Ic
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${active ? "hud-on" : ""}`}
+      className={`glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[15px] transition active:scale-95 ${active ? "hud-on" : ""}`}
     >
       <Icon name={icon} solid={active} className="h-[18px] w-[18px]" />
     </button>
@@ -220,7 +220,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R46</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R47</div>
     </div>
   );
 }

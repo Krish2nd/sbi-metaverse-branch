@@ -3049,7 +3049,7 @@ export default function App() {
     const menuFamily = menuOpen || liftOpen || assetsOpen || helpOpen || !!panel;
     const phoneSheets = compact && (chatOpen || !!desk || !!extra);
     if (!menuFamily && !phoneSheets) return;
-    const INSIDE = ".hud-panel, .desk, .hud-top, .bar, .hud-status, .hud-hint, .hud-stick, .hud-actions, .tesla, .ask-bar, .mini-map";
+    const INSIDE = ".hud-panel, .desk, .hud-top, .bar, .hud-status, .hud-side, .driving-bar, .hud-hint, .hud-stick, .hud-actions, .tesla, .ask-bar, .mini-map";
     let start: { x: number; y: number; t: number } | null = null;
     const inside = (e: Event) => e.target instanceof HTMLElement && !!e.target.closest(INSIDE);
     const closeSheets = () => {
@@ -3134,24 +3134,7 @@ export default function App() {
           <button className="icon-btn" aria-label={tr("Not now", "अभी नहीं", "आता नको")} onClick={() => G.current?.dropSeat()}><Icon name="close" /></button>
         </div>
       )}
-      {driving && !docked && (
-        <div className="hud-pill pointer-events-auto !pr-1.5" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
-          <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
-          <span className="max-w-[130px] truncate font-semibold">{carName}</span>
-          {!luxCar && <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>}
-          {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
-          {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
-          <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
-        </div>
-      )}
-      {pin && !docked && extra !== "map" && (
-        <div className="hud-pill pointer-events-auto !pr-1.5">
-          <span ref={wayRef} className="pin-arrow text-link"><Icon name="arrow" solid className="h-5 w-5" /></span>
-          <b className="speed !min-w-0 !text-[14px]" />
-          <span className="min-w-0 truncate">{pin}</span>
-          <button className="icon-btn" aria-label={tr("Clear the destination", "मंज़िल हटाएँ", "ठिकाण काढा")} onClick={() => setPin(null)}><Icon name="close" /></button>
-        </div>
-      )}
+
       {gpsUi && !docked && extra !== "map" && (
         <div className="hud-pill pointer-events-auto !pr-1.5">
           <Icon name="walk" solid className="h-5 w-5 shrink-0 text-link" />
@@ -3176,7 +3159,6 @@ export default function App() {
           {held.kind !== "slip" && <button className="icon-btn" aria-label="Put it away" title="Put it away" onClick={() => { setLeaflet(null); G.current?.held.putAway(); }}><Icon name="close" /></button>}
         </div>
       )}
-      {toast && <div role="status" className="hud-toast">{toast}</div>}
     </>
   );
 
@@ -3245,7 +3227,7 @@ export default function App() {
               </div>
 
               {!access.simple && !docked && (
-                <div className="glass bar views absolute bottom-3 left-1/2 z-20 -translate-x-1/2" role="group" aria-label="View mode">
+                <div className="glass bar views absolute left-3 top-[68px] z-20" role="group" aria-label="View mode">
                   <span className="flex items-center px-2.5 text-sm font-semibold text-ink-2" aria-hidden="true">View mode</span>
                   {VIEWS.map((v, i) => (
                     <button key={v.mode} className={`tool ${mode === v.mode ? "is-on" : ""}`} aria-pressed={mode === v.mode} aria-label={v.label} title={`${v.note} (key ${i + 1})`} onClick={() => switchMode(v.mode)}>
@@ -3311,7 +3293,7 @@ export default function App() {
           </details>
         </div>
       )}
-          <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
+          <div className={`hud-side pointer-events-none absolute z-20 flex-col items-start gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
             {tourUi.running && (
               <div className="glass pointer-events-auto flex w-full items-center gap-1.5 rounded-2xl py-1.5 pl-3.5 pr-1.5">
                 <Icon name="flag" solid className="h-5 w-5 shrink-0 text-link" />
@@ -3324,6 +3306,18 @@ export default function App() {
               </div>
             )}
             {statusPills}
+          </div>
+
+          <div className={`hud-status pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 flex-col items-center gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
+            {pin && !docked && extra !== "map" && (
+              <div className="hud-pill pointer-events-auto !pr-1.5">
+                <span ref={wayRef} className="pin-arrow text-link"><Icon name="arrow" solid className="h-5 w-5" /></span>
+                <b className="speed !min-w-0 !text-[14px]" />
+                <span className="min-w-0 truncate">{pin}</span>
+                <button className="icon-btn" aria-label={tr("Clear the destination", "मंज़िल हटाएँ", "ठिकाण काढा")} onClick={() => setPin(null)}><Icon name="close" /></button>
+              </div>
+            )}
+            {toast && <div role="status" className="hud-toast">{toast}</div>}
             {peopleStatus !== "ready" && !toast && !docked && !desk && (
               <div role="status" className="hud-pill pointer-events-auto">
                 {peopleStatus === "loading" ? "Loading people…" : "Some people could not load."}
@@ -3332,10 +3326,21 @@ export default function App() {
             )}
           </div>
 
+            {driving && !docked && (
+              <div className="driving-bar glass" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
+                <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
+                <span className="max-w-[130px] truncate font-semibold">{carName}</span>
+                <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>
+                {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
+                {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
+                <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
+              </div>
+            )}
+
 
           {/* What the visitor is looking at */}
           {hint && !sheetOpen && !docked && !desk && (
-            <button onClick={() => G.current?.interact()} className={`hud-hint glass absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl py-2 pl-3 pr-4 text-[15px] font-medium ${compact ? "active:scale-95" : "pointer-events-none"}`}>
+            <button onClick={() => G.current?.interact()} className={`hud-hint glass absolute z-20 flex items-center gap-2.5 rounded-2xl py-2 pl-3 pr-4 text-[15px] font-medium ${compact ? "active:scale-95" : "pointer-events-none"}`}>
               {restricted ? <Icon name="lock" solid className="h-5 w-5 shrink-0 text-ink-2" /> : compact || isTouchDevice ? <Icon name="tap" solid className="h-5 w-5 shrink-0 text-link" /> : <kbd>E</kbd>}
               <span className="truncate">{hintName}</span>
               {restricted && <span className="shrink-0 text-ink-2">Restricted</span>}

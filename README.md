@@ -38,6 +38,34 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R47) — Actual placement like the game screenshot: middle cleared, driving bar bottom-centre
+
+R46 changed the theme but left the elements where they always were. This
+release really moves them, following the in-car screenshot layout: brand
+pill top-left, plain round buttons top-right, the waypoint pill alone at
+top-centre, the stick bottom-left, actions clustered on the right, and —
+while driving — one bar at bottom-centre: car name, live speed, Get out
+(no fake fuel/condition numbers; the app has no such systems, and that was
+the one choice asked before building).
+
+- **Top-left column:** under the brand sits the desktop view switcher,
+  then the status pills (token, seat prompt, held item, walking-to, tour
+  bar). Top-centre now holds only the waypoint pill (plus transient
+  toasts), aligned into the top row on landscape phones.
+- **Hint pill** (tap / press E) no longer floats in the middle: it sits
+  above the right-side action buttons on touch screens, and at the
+  bottom-right corner on a computer (stepping left of an open right panel).
+- **Driving bar** replaces the old top-centre driving pill. In landscape
+  and on computers it is bottom-centre between stick and actions, exactly
+  like the screenshot; in portrait phones it sits just above the stick
+  row, centred. It re-centres clear of open right panels and of the
+  mini-map in narrow windows, as the old centred bars did.
+- Walking/driving action clusters, the stick, and every handler are
+  unchanged from R46 — placement only. The top-right buttons are now
+  rounded squares like the screenshot's chips.
+
+QA (r27, autopilot, drive, solid) passes.
+
 ### 26 December 2026 (R46) — The HUD is a game HUD now: grouped, navy glass, tap-outside to close
 
 The buttons did the same jobs as always, but they were scattered — so they

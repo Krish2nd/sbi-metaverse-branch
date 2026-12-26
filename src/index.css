@@ -319,15 +319,34 @@ input[type="checkbox"].switch:checked::before {
 }
 
 .hud-status {
-  top: 76px;
+  top: 124px;
   width: min(420px, calc(100vw - 24px));
+}
+/* Status notices live in the top-left column under the brand and view
+   switcher; the centre top keeps only the waypoint pill. */
+.hud-side {
+  left: 12px;
+  top: 170px;
+  width: min(420px, calc(100vw - 24px));
+}
+/* While driving: one bar at bottom-centre — car, speed, Get out. */
+.driving-bar {
+  left: 50%;
+  translate: -50% 0;
+  bottom: calc(12px + var(--safe-b));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  max-width: calc(100vw - 24px);
 }
 /* Beside an open panel, what stays on the scene moves over so that nothing is covered.
    At every desktop width: the centred bars re-centre in the space left of the
    panel and are capped to that space, and the mini-map rests while a panel is
    open (it would sit under the shifted bars) and returns when it closes. */
 @media (min-width: 768px) and (min-height: 501px) {
-  body:has(.desk, .hud-panel.at-right) :is(.hud-status, .views, .hud-hint) {
+  body:has(.desk, .hud-panel.at-right) :is(.hud-status, .driving-bar) {
     left: calc((100% - 442px) / 2);
   }
   body:has(.desk, .hud-panel.at-right) .hud-status {
@@ -341,7 +360,8 @@ input[type="checkbox"].switch:checked::before {
     display: none;
   }
   body:has(.desk, .hud-panel.at-right) .hud-hint {
-    max-width: calc(100% - 442px - 24px);
+    right: calc(454px + var(--safe-r));
+    max-width: calc(100% - 478px);
   }
   body:has(.desk, .hud-panel.at-right) .hud-hint > span {
     min-width: 0;
@@ -355,10 +375,7 @@ input[type="checkbox"].switch:checked::before {
    clear of it — the centre simply stops moving left below ~876px, so wide
    windows are untouched and there is no jump at the boundary. */
 @media (min-width: 768px) and (max-width: 1000px) and (min-height: 501px) {
-  .views {
-    left: max(50%, 438px);
-  }
-  .hud-hint {
+  .driving-bar {
     left: max(50%, 438px);
     max-width: calc(100% - 476px);
   }
@@ -540,7 +557,9 @@ input[type="checkbox"].switch:checked::before {
   animation: drop-in 0.22s ease-out;
 }
 .hud-hint {
-  bottom: 74px;
+  bottom: calc(12px + var(--safe-b));
+  right: calc(12px + var(--safe-r));
+  max-width: min(440px, calc(100vw - 24px));
   border-radius: 999px;
 }
 kbd {
@@ -1036,8 +1055,17 @@ kbd {
     top: calc(66px + var(--safe-t));
   }
   .hud-hint {
-    bottom: calc(172px + var(--safe-b));
+    bottom: calc(164px + var(--safe-b));
+    right: calc(18px + var(--safe-r));
     max-width: calc(100vw - 48px);
+  }
+  .hud-side {
+    top: calc(112px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: min(420px, calc(100vw - 20px));
+  }
+  .driving-bar {
+    bottom: calc(156px + var(--safe-b));
   }
 
   .hud-panel {
@@ -1128,8 +1156,18 @@ kbd {
     width: min(300px, calc(100vw - 420px));
   }
   .hud-hint {
-    bottom: calc(18px + var(--safe-b));
+    bottom: calc(164px + var(--safe-b));
+    right: calc(18px + var(--safe-r));
     max-width: calc(100vw - 400px);
+  }
+  .hud-side {
+    top: calc(56px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: min(330px, calc(100vw - 420px));
+  }
+  .driving-bar {
+    bottom: calc(18px + var(--safe-b));
+    max-width: calc(100vw - 420px);
   }
   .ask-bar {
     left: calc(12px + var(--safe-l));
