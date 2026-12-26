@@ -115,7 +115,30 @@ jobs:
           fi
 
       - name: Assemble the signed release APK
-        run: gradle -p android :app:assembleRelease --stacktrace
+        run: |
+          set -o pipefail
+          gradle -p android :app:assembleRelease --console=plain --stacktrace \
+            2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+
+      - name: Report build failure details
+        if: failure()
+        run: |
+          LOG="$RUNNER_TEMP/gradle-build.log"
+          if [ -f "$LOG" ]; then
+            tail -80 "$LOG" | grep -v '^[[:space:]]*$' | tail -30 | while IFS= read -r line; do
+              msg="$(printf '%s' "$line" | sed 's/%/%25/g; s/\r//g' | cut -c1-280)"
+              echo "::error title=Android build failed::$msg"
+            done
+          fi
+
+      - name: Upload the Gradle build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: ${{ runner.temp }}/gradle-build.log
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Verify signature and name the APK
         id: apk
