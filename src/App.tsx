@@ -23,7 +23,7 @@ import { groundAt, inTown, onRoad, stayOnLand } from "./sbi/roads";
 import type { Obstacle } from "./sbi/traffic";
 import InstallApp from "./components/InstallApp";
 import Icon from "./components/Icon";
-import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, RoundButton, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
+import { AskBar, CloseButton, COMPACT_QUERY, MobileMenu, panelRecentlyClosed, RoundButton, stampPanelClosed, TouchAction, useMedia, VIEWS } from "./components/MobileHud";
 import BankDesk, { deskAt, DESKS } from "./bank";
 import { accessStore, detectLang, langStore, say, speechTag, useLang, useSaved, type Access, type Line } from "./bank/lang";
 import { deskFor, eva, type Desk } from "./bank/eva";
@@ -3046,6 +3046,10 @@ export default function App() {
       setDesk(null);
     }
   };
+  const toggleMenu = () => {
+    if (panelRecentlyClosed()) return;
+    openOnly(menuOpen ? null : "menu");
+  };
   const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk || !!extra);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
@@ -3081,6 +3085,7 @@ export default function App() {
         setExtra(null);
       }
       if (detail) setCarDetailOpen(false);
+      stampPanelClosed();
     };
     const tapOutside = (x: number, y: number): boolean => {
       if (!start) return false;
@@ -3214,8 +3219,8 @@ export default function App() {
                   </>
                 )}
                 <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
-                <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
-                <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
+                <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => { if (!panelRecentlyClosed()) openOnly(chatOpen ? null : "chat"); }} />
+                <RoundButton icon="more" label="Menu" active={menuOpen} onClick={toggleMenu} />
               </div>
             </div>
           ) : (
@@ -3229,7 +3234,7 @@ export default function App() {
                 <button className={`tool tool-go ${desk ? "is-on" : ""}`} aria-pressed={!!desk} onClick={() => actionsRef.current.practice()} title="Missions, counter, ATM and loans (key B)">
                   <Icon name="practice" solid /> Practice banking
                 </button>
-                <Tool icon="chat" label="Ask Eva" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { setDesk(null); setChatOpen((v) => !v); }} />
+                <Tool icon="chat" label="Ask Eva" on={chatOpen} title="Chat with the guide (key G)" onClick={() => { if (panelRecentlyClosed()) return; setDesk(null); setChatOpen((v) => !v); }} />
                 <Tool icon="users" label="Visit together" on={extra === "visit" || !!visitCode} title="Walk around with friends" onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} />
                 <Tool icon="map" label="Map" on={extra === "map"} title="See both floors and walk to a place (key M)" onClick={() => actionsRef.current.map()} />
                 <Tool icon="shirt" label="My avatar" on={extra === "me"} title="Choose your person, clothes and name" onClick={() => (extra === "me" ? setExtra(null) : openExtra("me"))} />
@@ -3248,7 +3253,7 @@ export default function App() {
                   </>
                 )}
                 <span className="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden="true" />
-                <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
+                <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={toggleMenu}>
                   <Icon name="more" />
                 </button>
               </div>
@@ -3273,7 +3278,7 @@ export default function App() {
             <Icon name="wheel" solid className={`h-5 w-5 shrink-0 ${luxCar ? "text-[#e6bd28]" : "text-[#8fd0ff]"}`} />
             <span className="tesla-name">{drivingCar.name}</span>
             <span ref={autoSpeedRef} className="tesla-speed">0 km/h</span>
-            <button className="icon-btn shrink-0" aria-label={tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा")} onPointerDown={(e) => { e.preventDefault(); setCarDetailOpen(false); }} onClick={() => setCarDetailOpen(false)}><Icon name="close" /></button>
+            <button className="icon-btn shrink-0" aria-label={tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा")} onPointerDown={(e) => { e.preventDefault(); stampPanelClosed(); setCarDetailOpen(false); }} onClick={() => setCarDetailOpen(false)}><Icon name="close" /></button>
           </div>
           <div className="tesla-body">
             {luxCar?.blurb && <p className="tesla-blurb">{tr(...luxCar.blurb)}</p>}

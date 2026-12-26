@@ -38,6 +38,23 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R52) — Phone map-dial sizes actually apply now; menu ❌ can no longer reopen itself
+
+Two root causes from the landscape screenshot. First, cascade order:
+the base `.mini-map` rule sits later in the stylesheet than the phone
+media blocks, so it silently won at every breakpoint — phones always got
+the 118 px desktop dial (and the joystick its full 124 px), which is why
+the dial kept touching the stick in landscape despite two resizes. The
+breakpoint rules now out-specify the base (`body .mini-map`), so
+portrait really is 76 px, landscape 82 px with a 102 px stick — clear
+space between dial and stick even on the shortest landscape screens.
+Second, the menu reopening: ❌ closes on pointerdown, which unmounts the
+panel mid-tap — and that same tap's click then lands on the ☰ (or chat)
+toggle that was underneath the panel, instantly reopening it, so closing
+took several tries. Every panel close now stamps the time, and the
+menu/chat toggles ignore clicks for 450 ms after a close, so the stray
+click dies harmlessly; normal taps are unaffected. QA (r27) passes.
+
 ### 26 December 2026 (R51) — Map dial and joystick share the same left edge; ❌ closes on the press
 
 Two fixes from the phone screenshot. The map dial sat 8 px closer to the

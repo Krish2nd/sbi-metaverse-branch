@@ -1,6 +1,7 @@
 import type { Voice } from "../sbi/voices";
 import type { ReactNode } from "react";
 import Icon from "../components/Icon";
+import { stampPanelClosed } from "../components/MobileHud";
 import type { IconName } from "../sbi/icons";
 import type { Desk } from "./eva";
 import { LANGS, langStore, useLang } from "./lang";
@@ -47,6 +48,7 @@ export function DeskSheet({ title, icon, onClose, onBack, low, children }: { tit
         <button
           onPointerDown={(e) => {
             e.preventDefault();
+            stampPanelClosed();
             onClose();
           }}
           onClick={onClose}

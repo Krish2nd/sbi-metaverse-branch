@@ -1095,7 +1095,7 @@ kbd {
     left: calc(10px + var(--safe-l));
     width: min(420px, calc(100vw - 20px));
   }
-  .mini-map {
+  body .mini-map {
     top: calc(112px + var(--safe-t));
     left: calc(18px + var(--safe-l));
     width: 76px;
@@ -1209,19 +1209,19 @@ kbd {
     max-width: calc(100vw - 400px);
   }
   .hud-side {
-    top: calc(154px + var(--safe-t));
+    top: calc(148px + var(--safe-t));
     left: calc(10px + var(--safe-l));
     width: min(330px, calc(100vw - 420px));
   }
-  .mini-map {
-    top: calc(60px + var(--safe-t));
+  body .mini-map {
+    top: calc(58px + var(--safe-t));
     left: calc(18px + var(--safe-l));
-    width: 86px;
-    height: 86px;
+    width: 82px;
+    height: 82px;
   }
   .hud-stick {
-    width: 108px;
-    height: 108px;
+    width: 102px;
+    height: 102px;
   }
   .mini-map-name {
     display: block;

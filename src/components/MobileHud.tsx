@@ -33,14 +33,28 @@ export function RoundButton({ icon, label, onClick, active = false }: { icon: Ic
   );
 }
 
+/** A panel closed by its ✕ (or an outside tap) stamps the time here; for a
+ *  few hundred ms after, toggle buttons ignore clicks. That kills the
+ *  fall-through click: the panel unmounts during the press, and the tap's
+ *  click would otherwise land on the ☰/chat toggle underneath it and
+ *  instantly reopen what was just closed. */
+let lastPanelCloseAt = 0;
+export function stampPanelClosed() {
+  lastPanelCloseAt = performance.now();
+}
+export function panelRecentlyClosed(): boolean {
+  return performance.now() - lastPanelCloseAt < 450;
+}
+
 export function CloseButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button
       onPointerDown={(e) => {
         // Close on the press itself: a finger that slides off the ✕ before
-        // lifting still closes, and preventDefault keeps the tap's click
-        // from landing on whatever button (e.g. ☰) sits under the panel.
+        // lifting still closes, and the stamp stops this tap's click from
+        // reopening anything underneath (see panelRecentlyClosed).
         e.preventDefault();
+        stampPanelClosed();
         onClick();
       }}
       onClick={onClick}
@@ -231,7 +245,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R51</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R52</div>
     </div>
   );
 }
