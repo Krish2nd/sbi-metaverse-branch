@@ -38,6 +38,15 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R57) — SBI logo redrawn to the supplied mark
+
+The keyhole badge is now measured from the official logo: the brighter
+#1166DD blue, the white dot centred in the circle (it sat high before),
+a slightly smaller dot and a slimmer stem running to the circle's edge.
+One component drives every appearance — opening card, brand pill and
+the returning-visit screen — so they all match at once. The gold bank
+home-screen icon is unchanged. QA (r27) passes.
+
 ### 26 December 2026 (R56) — Opening screen rebuilt (Concept A): glass card, gold title, avatar picker up front
 
 The start screen now follows the approved reference: navy glass card with

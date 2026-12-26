@@ -4152,9 +4152,9 @@ function SbiLogo({ className }: { className?: string }) {
         </clipPath>
       </defs>
       <g clipPath={`url(#sbic${uid})`}>
-        <circle cx="50" cy="50" r="48" fill="#1558d6" />
-        <circle cx="50" cy="45.7" r="10.1" fill="#fff" />
-        <rect x="46.5" y="45.7" width="7" height="56" fill="#fff" />
+        <circle cx="50" cy="50" r="48" fill="#1166dd" />
+        <circle cx="50" cy="50" r="8.6" fill="#fff" />
+        <rect x="47.2" y="50" width="5.6" height="52" fill="#fff" />
       </g>
     </svg>
   );
