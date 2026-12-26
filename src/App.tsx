@@ -42,7 +42,7 @@ import {
   setActiveThread,
   type ChatState,
 } from "./sbi/chat";
-import AvatarPanel from "./components/AvatarPanel";
+import AvatarPanel, { Face } from "./components/AvatarPanel";
 import BranchMap, { MiniMap, type MapLive } from "./components/BranchMap";
 import { LeafletPanel, leafletCover, SlipPanel, slipPaper } from "./bank/objects";
 import { LEAFLETS } from "./bank/leaflets";
@@ -199,6 +199,13 @@ interface GameRefs {
   assets: AssetManager;
 }
 
+/** Opening-screen avatar picker labels, in CAST order. */
+const CAST_LABELS = (() => {
+  let women = 0;
+  let men = 0;
+  return CAST.map((c) => (c.female ? `Woman ${++women}` : `Man ${++men}`));
+})();
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -336,6 +343,19 @@ export default function App() {
   const askInputRef = useRef<HTMLInputElement>(null);
   const [extra, setExtra] = useState<Extra | null>(null);
   const me = useSaved(meStore);
+  const startFacesRef = useRef<HTMLDivElement>(null);
+  const pickFace = (who: number) => {
+    const next = ((who % CAST.length) + CAST.length) % CAST.length;
+    meStore.set((m) => ({ ...m, look: { ...m.look, who: next } }));
+  };
+  // Keep the chosen face centred in the opening-screen picker row.
+  useEffect(() => {
+    const box = startFacesRef.current;
+    const tile = box?.querySelector<HTMLElement>("[data-on='true']");
+    if (box && tile) {
+      box.scrollTo({ left: tile.offsetLeft - (box.clientWidth - tile.clientWidth) / 2, behavior: "smooth" });
+    }
+  }, [me.look.who]);
   const slip = useSaved(slipStore);
   /** The member of staff the visitor talks to. */
   const [talkTo, setTalkTo] = useState<Job | null>(null);
@@ -4054,34 +4074,60 @@ export default function App() {
       {!started && (
         <div className="start">
           <div className="start-card">
-            <img src="./art/welcome.jpg" alt="The SBI branch at sunset, from across the street" className="start-branch" />
+            <div className="start-hero">
+              <img src="./art/welcome.jpg" alt="The SBI branch at sunset, from across the street" className="start-branch" />
+              <span className="start-corners" aria-hidden="true"><i /><i /><i /><i /></span>
+            </div>
+            <div className="start-logo" aria-hidden="true">
+              <SbiLogo className="h-full w-full" />
+            </div>
             <h1 className="start-brand">SBI Metaverse</h1>
-            <div className="start-sub">Branch</div>
+            <div className="start-sub">Digital Branch · Virtual World</div>
             {invited && (
               <p className="start-invite">
                 <Icon name="users" solid className="h-5 w-5 shrink-0" /> A friend invited you to visit together.
               </p>
             )}
+            <div className="start-pick">
+              <div className="start-pick-head">
+                <i />
+                <span>Choose your avatar first</span>
+                <i />
+              </div>
+              <div className="start-pick-row">
+                <button type="button" className="start-arrow" aria-label="Previous avatar" onClick={() => pickFace(me.look.who - 1)}>
+                  ‹
+                </button>
+                <div className="start-faces" ref={startFacesRef}>
+                  {CAST.map((c, i) => (
+                    <button
+                      key={c.file}
+                      type="button"
+                      data-on={me.look.who === i}
+                      aria-pressed={me.look.who === i}
+                      aria-label={CAST_LABELS[i]}
+                      className={`start-face${me.look.who === i ? " is-on" : ""}`}
+                      onClick={() => pickFace(i)}
+                    >
+                      <Face who={i} className="h-full w-full" />
+                      {me.look.who === i && <span className="start-face-tag">Selected</span>}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className="start-arrow" aria-label="Next avatar" onClick={() => pickFace(me.look.who + 1)}>
+                  ›
+                </button>
+              </div>
+            </div>
             <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
               {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
             </button>
             <div className="start-bar" aria-hidden="true">
               <span style={{ width: booting ? "55%" : "100%" }} />
             </div>
+            <p className="start-ready">{bootError ? "" : booting ? "Preparing the branch…" : "Assets loaded · Ready to explore"}</p>
             {last && !invited && !bootError && (
               <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
-            )}
-            {!last && !invited && !bootError && (
-              <button
-                onClick={() => {
-                  enter();
-                  openExtra("me");
-                }}
-                disabled={booting}
-                className="start-again"
-              >
-                Choose your avatar first
-              </button>
             )}
             <InstallApp />
             {bootError && <p className="start-error">{bootError}</p>}

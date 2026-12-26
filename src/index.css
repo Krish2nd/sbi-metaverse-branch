@@ -866,41 +866,173 @@ kbd {
 .start-card {
   position: relative;
   z-index: 1;
-  width: min(344px, calc(100vw - 36px));
+  width: min(356px, calc(100vw - 32px));
   margin: 0 auto;
-  padding: 14px 14px 20px;
-  border: 1px solid rgba(255, 236, 200, 0.45);
-  border-radius: 24px;
-  background: rgba(20, 14, 8, 0.42);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+  padding: 16px;
+  border: 1px solid rgba(233, 196, 106, 0.45);
+  border-radius: 26px;
+  background: linear-gradient(165deg, rgba(32, 44, 76, 0.88), rgba(12, 19, 38, 0.93));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 0 34px rgba(233, 196, 106, 0.14),
+    0 22px 54px rgba(0, 0, 0, 0.55);
   text-align: center;
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
 }
+.start-hero {
+  position: relative;
+}
 .start-branch {
   display: block;
   width: 100%;
-  height: 106px;
-  border: 1px solid rgba(255, 236, 200, 0.35);
+  height: 128px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 14px;
   object-fit: cover;
   object-position: center 38%;
 }
+.start-corners i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(246, 215, 139, 0.95);
+  pointer-events: none;
+}
+.start-corners i:nth-child(1) { top: 7px; left: 7px; border-right: 0; border-bottom: 0; border-top-left-radius: 6px; }
+.start-corners i:nth-child(2) { top: 7px; right: 7px; border-left: 0; border-bottom: 0; border-top-right-radius: 6px; }
+.start-corners i:nth-child(3) { bottom: 7px; left: 7px; border-right: 0; border-top: 0; border-bottom-left-radius: 6px; }
+.start-corners i:nth-child(4) { bottom: 7px; right: 7px; border-left: 0; border-top: 0; border-bottom-right-radius: 6px; }
+.start-logo {
+  width: 62px;
+  height: 62px;
+  margin: -31px auto 0;
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px rgba(243, 201, 110, 0.9),
+    0 0 24px rgba(61, 155, 255, 0.7),
+    0 10px 20px rgba(0, 0, 0, 0.4);
+}
+.start-logo svg {
+  display: block;
+}
 .start-brand {
-  margin-top: 14px;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: 0.26em;
-  text-indent: 0.26em;
+  margin-top: 10px;
+  font-size: 25px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
   text-transform: uppercase;
-  color: #fff6e3;
+  background: linear-gradient(180deg, #fff6da, #f0d48a 45%, #c99b3f 78%, #a87c26);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 .start-sub {
-  margin-top: 7px;
-  font-size: 9px;
-  letter-spacing: 0.42em;
-  text-indent: 0.42em;
-  color: #f3d9a4;
+  margin-top: 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-transform: uppercase;
+  color: #aebadd;
+}
+/* Opening-screen avatar picker: portraits from the one faces.webp strip,
+   so choosing costs no 3D loading at all (the model loads with the crowd). */
+.start-pick {
+  margin-top: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 16px;
+  padding: 10px 8px 12px;
+}
+.start-pick-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.start-pick-head i {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(233, 196, 106, 0.75), transparent);
+}
+.start-pick-head span {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #e9c46a;
+}
+.start-pick-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.start-arrow {
+  flex: none;
+  width: 26px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #cfe0ff;
+  font-size: 20px;
+  line-height: 1;
+}
+.start-arrow:active {
+  transform: scale(0.94);
+}
+.start-faces {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  flex: 1;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.start-faces::-webkit-scrollbar {
+  display: none;
+}
+.start-face {
+  position: relative;
+  flex: none;
+  width: 54px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: #22304f;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.start-face.is-on {
+  border-color: #e9c46a;
+  box-shadow: 0 0 14px rgba(233, 196, 106, 0.55);
+}
+.start-face:active {
+  transform: scale(0.96);
+}
+.start-face-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  background: #e9c46a;
+  color: #3a2a08;
+  font-size: 7.5px;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 99px;
+  pointer-events: none;
 }
 .start-invite {
   display: flex;
@@ -917,20 +1049,23 @@ kbd {
 }
 .start-go {
   display: inline-flex;
-  min-width: 214px;
-  min-height: 48px;
+  width: 100%;
+  min-height: 52px;
   align-items: center;
   justify-content: center;
-  margin-top: 16px;
+  margin-top: 14px;
   border-radius: 999px;
-  background: linear-gradient(180deg, #f0cd7e, #d9a441);
+  background: linear-gradient(180deg, #f8dc96, #e7bd5a 55%, #c99b3f);
   padding: 0 30px;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
   color: #2a1c05;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    0 0 22px rgba(233, 196, 106, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    inset 0 -3px 8px rgba(122, 84, 16, 0.4);
   transition: filter 0.14s, transform 0.1s;
 }
 .start-go:hover:not(:disabled) {
@@ -943,19 +1078,25 @@ kbd {
   opacity: 0.55;
 }
 .start-bar {
-  width: 150px;
-  height: 2px;
-  margin: 16px auto 0;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.25);
+  height: 8px;
+  margin-top: 14px;
+  border-radius: 99px;
+  background: #1d2a4a;
   overflow: hidden;
 }
 .start-bar span {
   display: block;
   height: 100%;
-  border-radius: 2px;
-  background: #ffe9bb;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #2f7fe0, #8fd8ff);
+  box-shadow: 0 0 10px rgba(80, 180, 255, 0.7);
   transition: width 0.6s ease;
+}
+.start-ready {
+  min-height: 15px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #7fd0ff;
 }
 .start-again {
   display: block;
@@ -974,10 +1115,15 @@ kbd {
   color: #ffe9bb;
 }
 .start .start-small {
-  margin-top: 8px;
+  margin-top: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 10px 12px;
   font-size: 12px;
   line-height: 1.5;
-  color: #f3e7c8;
+  text-align: left;
+  color: #dbe6fa;
 }
 .start-error {
   margin-top: 14px;
@@ -1179,11 +1325,26 @@ kbd {
 
   /* Opening screen: a slimmer card on phones */
   .start-branch {
-    height: 66px;
+    height: 92px;
   }
   .start-card {
     margin-block: 12px;
-    padding-bottom: 12px;
+    padding: 12px 12px 14px;
+  }
+  .start-logo {
+    width: 50px;
+    height: 50px;
+    margin-top: -25px;
+  }
+  .start-brand {
+    font-size: 21px;
+  }
+  .start-face {
+    width: 48px;
+    height: 58px;
+  }
+  .start-go {
+    min-height: 48px;
   }
 }
 
@@ -1267,19 +1428,62 @@ kbd {
     padding: 6px 10px 12px;
   }
 
+  .start-card {
+    padding: 10px 12px 12px;
+  }
   .start-branch {
-    height: 54px;
+    height: 52px;
+  }
+  .start-logo {
+    width: 42px;
+    height: 42px;
+    margin-top: -21px;
   }
   .start-brand {
-    margin-top: 12px;
-    font-size: 15px;
+    margin-top: 6px;
+    font-size: 19px;
+  }
+  .start-sub {
+    font-size: 8px;
+  }
+  .start-pick {
+    margin-top: 8px;
+    padding: 7px 6px 8px;
+  }
+  .start-pick-head span {
+    font-size: 9px;
+  }
+  .start-pick-row {
+    margin-top: 7px;
+  }
+  .start-faces {
+    gap: 6px;
+  }
+  .start-face {
+    width: 42px;
+    height: 50px;
+    border-radius: 10px;
+  }
+  .start-arrow {
+    height: 34px;
+  }
+  .start .start-small {
+    margin-top: 8px;
+    padding: 7px 10px;
+    font-size: 10.5px;
   }
   .start-go {
-    margin-top: 14px;
+    margin-top: 10px;
     min-height: 44px;
+    font-size: 11px;
   }
   .start-bar {
-    margin-top: 14px;
+    margin-top: 10px;
+    height: 6px;
+  }
+  .start-ready {
+    margin-top: 4px;
+    font-size: 10px;
   }
   .start-again {
     margin-top: 8px;

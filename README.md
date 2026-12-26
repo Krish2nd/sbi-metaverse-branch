@@ -38,6 +38,20 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R56) — Opening screen rebuilt (Concept A): glass card, gold title, avatar picker up front
+
+The start screen now follows the approved reference: navy glass card with
+gold trim over the sunset, branch picture with corner brackets, the SBI
+keyhole badge overlapping it, a gold-gradient title, and a glowing gold
+Enter button with a blue loading bar and ready caption. Avatar choice
+moved onto the opening screen as a picker row (‹ faces ›): portraits come
+from the single 59 KB faces strip, so picking costs no 3D loading — the
+chosen model still loads with the crowd in the background and entry is
+never gated on it. The stored choice is preselected, clothes and name
+stay in the Avatar panel inside, and the old “choose after entering”
+button is gone. Landscape phones get a compact card variant. QA (r27)
+passes.
+
 ### 26 December 2026 (R55) — Revisits load from the device, not the network
 
 Every app update used to wipe the whole offline cache — the cache name
