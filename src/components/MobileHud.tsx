@@ -247,7 +247,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R80</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R81</div>
       {p.freezeNote && <div className="pb-3 text-center text-[11px] text-ink-2">{p.freezeNote}</div>}
     </div>
   );

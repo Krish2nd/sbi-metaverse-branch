@@ -38,6 +38,25 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R81) — Luxury glass got cheaper; shader checks off in production; real-scene warm-up behind the brace
+
+Headless profiling (software graphics, so timings exaggerate) pointed
+at the same wall from a new angle: six of the seven luxury models
+author their glass with transmission, which makes Three.js render the
+whole scene again into a transmission target whenever glass is on
+screen — its compiles dominated the post-Enter stall, and it taxes
+every frame near the cars on a phone. The luxury loader now defuses
+transmissive glass to plain transparency (opacity 0.35) before first
+render. Shader-error readbacks are disabled in production builds
+(they stall compiles on some mobile drivers). And the entry warm-up
+now compiles the real scene once behind the brace when the boot
+warm-up was skipped via the failsafe, so skinned/instanced/
+vertex-colour variants are built there instead of on first sight
+during play; the sliced plane compiles and viewpoint sweep remain.
+(Splitting buildWorld was left alone: it runs behind the opening
+card, and unpicking the one-pass builder risks the scene for a
+boot-time gain only.) QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R80) — Brace tips on their 2s/4s timing; Eva's chair locked; hint clears the view bar
 
 Three field reports: the brace now runs one tip for 2 seconds, then

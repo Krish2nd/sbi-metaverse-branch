@@ -677,6 +677,9 @@ export default function App() {
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.12;
+      // Shader-error readbacks stall compiles on some mobile drivers; the
+      // built app doesn't need them (dev builds keep the checks).
+      renderer.debug.checkShaderErrors = !import.meta.env.PROD;
       mount.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
@@ -1389,6 +1392,8 @@ export default function App() {
       // warm-up ends, instead of switching underneath it.
       let pendingTier: QualityTier | null = null;
       let tierBusy = false;
+      let bootWarmed = false;
+      let modelsReady = false;
       const tick = () => new Promise<void>((r) => window.setTimeout(r, 0));
       const compileChunked = async (deadline = Infinity): Promise<boolean> => {
         const mats = new Set<THREE.Material>();
@@ -1465,6 +1470,16 @@ export default function App() {
           let done = false;
           holdLoopShared = true;
           try {
+            // Real-scene variants (skinned people, instanced trees,
+            // vertex colours) compile only from the real scene — the
+            // sliced planes below miss those defines. The boot warm-up
+            // normally did this behind the opening card; if the visitor
+            // entered via the failsafe first, do it here behind the
+            // brace instead of letting it land during play.
+            if (!bootWarmed && modelsReady) {
+              await renderer.compileAsync(scene, camera);
+              bootWarmed = true;
+            }
             done = await compileChunked(deadline);
             try {
               await sweepDropViews(deadline);
@@ -2800,7 +2815,6 @@ export default function App() {
       // itself starts with nothing left to hitch on. Enter stays disabled
       // (booting) until this finishes — with a one-minute failsafe so a hung
       // download can never strand the visitor on the card forever.
-      let modelsReady = false;
       const far = world.horizon.farTrees.load().then(() => true, () => false);
       const bootLoads = Promise.all([loadLeadPeople(), world.city.loadModels(world.horizon.nearTrees), far]).then(async ([, near, distant]) => {
         modelsReady = true;
@@ -2817,6 +2831,7 @@ export default function App() {
         if (!startedRef.current) {
           try {
             await renderer.compileAsync(scene, camera);
+            bootWarmed = true;
           } catch {
             /* whatever remains compiles on its first frame */
           }

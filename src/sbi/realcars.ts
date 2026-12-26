@@ -50,6 +50,16 @@ export async function loadRealCar(file: string, targetLength: number, paintTest:
       if (!m || seen.has(m)) continue;
       seen.add(m);
       const std = m as THREE.MeshStandardMaterial;
+      // Glass: transmission forces an extra full-scene render pass every
+      // frame it is on screen (and its own shader compiles) — ruinous on
+      // phone GPUs. Plain transparency reads as glass at a fraction of
+      // the cost. Done before first render, so no needsUpdate churn.
+      const phys = m as THREE.MeshPhysicalMaterial;
+      if (phys.isMeshPhysicalMaterial && phys.transmission > 0) {
+        phys.transmission = 0;
+        phys.transparent = true;
+        phys.opacity = 0.35;
+      }
       if (test.test(std.name ?? "") && std.color) paints.push({ mat: std, orig: std.color.getHex() });
     }
   });
