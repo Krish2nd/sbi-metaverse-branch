@@ -255,8 +255,8 @@ public class MainActivity extends Activity {
                         // Read the slice fully before closing the descriptor:
                         // a stream tied to a closed fd would be unreadable.
                         byte[] slice;
-                        try (InputStream in = fd.createInputStream(start, end - start + 1)) {
-                            slice = readAll(in);
+                        try (InputStream in = fd.createInputStream()) {
+                            slice = readSlice(in, start, end - start + 1);
                         }
                         WebResourceResponse resp = new WebResourceResponse(mime, "utf-8",
                                 new ByteArrayInputStream(slice));
