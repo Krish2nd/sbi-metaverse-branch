@@ -38,6 +38,24 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R82) — Behind-brace sweep draws the whole scene once
+
+Audit of an external freeze patch, applied selectively. Taken: the
+viewpoint sweep now renders uncullled and unhidden (lights excluded:
+their count is part of every shader), restored exactly afterwards, and
+requests a shadow render per pass — so off-screen/hidden objects'
+variants (skinned people, instanced trees, parked cars) compile behind
+the brace instead of on first sight during play. Already equivalent
+here: shader-error checks off in production (R81), transmissive glass
+defused (R81, look validated on device — the patch's extra
+depthWrite/shadow tweaks left out). Not taken: replacing the sliced,
+deadline-bounded plane compiles with one synchronous compileAsync
+lump at entry (that lump is what overran weak devices before), and
+moving the sweep to the loading card (the boot warm-up already
+compiles the real scene there; the brace sweep reaches the same
+variants before play without lengthening the card wait). QA (r27,
+drive, autopilot) passes.
+
 ### 26 December 2026 (R81) — Luxury glass got cheaper; shader checks off in production; real-scene warm-up behind the brace
 
 Headless profiling (software graphics, so timings exaggerate) pointed

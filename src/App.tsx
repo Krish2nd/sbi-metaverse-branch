@@ -1443,15 +1443,32 @@ export default function App() {
       const sweepDropViews = async (deadline: number) => {
         const pos = camera.position.clone();
         const quat = camera.quaternion.clone();
+        // Draw everything in the scene, not only what each viewpoint sees:
+        // off-screen and hidden objects (skinned people indoors, instanced
+        // trees, parked cars) compile their shader variants here, behind
+        // the brace, instead of on first sight during play. Their flags
+        // are restored exactly as found.
+        const culled: THREE.Object3D[] = [];
+        const hidden: THREE.Object3D[] = [];
+        scene.traverse((o) => {
+          if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
+          // Lights stay as they are: their number is part of every shader.
+          if (!o.visible && !(o as THREE.Light).isLight) { o.visible = true; hidden.push(o); }
+        });
         try {
           for (const pt of [FROM, OVER, DOWN]) {
             if (performance.now() > deadline) break;
             camera.position.copy(pt);
             camera.lookAt(FRONT);
+            // The loop sets this per frame; the sweep bypasses the loop, so
+            // ask for a shadow render here too (depth variants compile).
+            renderer.shadowMap.needsUpdate = true;
             if (!effects.render(scene, camera)) renderer.render(scene, camera);
             await tick();
           }
         } finally {
+          for (const o of culled) o.frustumCulled = true;
+          for (const o of hidden) o.visible = false;
           camera.position.copy(pos);
           camera.quaternion.copy(quat);
         }
