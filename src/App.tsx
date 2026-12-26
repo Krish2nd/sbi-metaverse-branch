@@ -248,8 +248,10 @@ const BRACE_FEATURES: [string, string, string][] = [
   ["Turn on captions to see every sound.", "हर आवाज़ देखने के लिए कैप्शन चालू करें।", "प्रत्येक आवाज पाहण्यासाठी कॅप्शन चालू करा."],
 ];
 
-/** Warms the High graphics pipeline in the background (assigned during boot). */
-let warmHighShared: (() => void) | null = null;
+/** Warms the High graphics pipeline in the background (assigned during boot).
+ *  Takes an optional deadline (performance.now() ms): behind the brace the
+ *  rehearsal stops by the deadline so the drop starts on time. */
+let warmHighShared: ((deadline?: number) => Promise<void>) | null = null;
 /** Applies a graphics choice without blocking the tap (assigned during boot). */
 let chooseTierShared: ((v: QualityTier) => void) | null = null;
 /** Holds the render loop still while the High pipeline rehearses. */
@@ -1368,12 +1370,14 @@ export default function App() {
       // too; the visitor's tier is restored afterwards — or a tier tapped
       // during the rehearsal is applied instead. A tap never waits for
       // any of this: chooseTier defers the apply by a frame, and while a
-      // rehearsal runs it simply records the choice.
+      // rehearsal runs it simply records the choice. Behind the fresh-entry
+      // brace the same rehearsal runs with a deadline, sweeping the drop's
+      // viewpoints, so the descent itself has nothing left to build.
       let warmingHigh = false;
       let warmedHigh = false;
       let pendingTier: QualityTier | null = null;
       const tick = () => new Promise<void>((r) => window.setTimeout(r, 0));
-      const compileChunked = async (): Promise<boolean> => {
+      const compileChunked = async (deadline = Infinity): Promise<boolean> => {
         const mats = new Set<THREE.Material>();
         scene.traverse((o) => {
           const m = (o as THREE.Mesh).material;
@@ -1396,6 +1400,7 @@ export default function App() {
         const list = [...mats];
         let done = true;
         for (let i = 0; i < list.length; i += 10) {
+          if (performance.now() > deadline) { done = false; break; }
           if (pendingTier && pendingTier !== "high" && pendingTier !== "auto") { done = false; break; }
           batch.forEach((m, j) => {
             const mat = list[i + j];
@@ -1408,10 +1413,12 @@ export default function App() {
         geo.dispose();
         return done;
       };
-      warmHighShared = () => {
-        if (warmingHigh || warmedHigh || quality.tier === "high") return;
+      let warmPromise: Promise<void> | null = null;
+      warmHighShared = (deadline = Infinity) => {
+        if (warmingHigh) return warmPromise ?? Promise.resolve();
+        if (warmedHigh) return Promise.resolve();
         warmingHigh = true;
-        void (async () => {
+        warmPromise = (async () => {
           const prev = quality.mode;
           let done = false;
           holdLoopShared = true;
@@ -1422,7 +1429,7 @@ export default function App() {
               // effects — then hand the visitor's tier back.
               quality.set("high");
               await effects.prewarm();
-              done = await compileChunked();
+              done = await compileChunked(deadline);
               effects.render(scene, camera);
               await tick();
               effects.render(scene, camera);
@@ -1434,10 +1441,33 @@ export default function App() {
               world.sun.castShadow = true;
               world.setInteriorLightsFull(true);
               await effects.prewarm();
-              done = await compileChunked();
+              done = await compileChunked(deadline);
               renderer.render(scene, camera);
               await tick();
               renderer.render(scene, camera);
+            }
+            // Sweep the drop's viewpoints once, still behind the brace:
+            // whatever the descent is about to reveal — programs for the
+            // materials in those views, texture uploads, the shadow pass
+            // — is built now, while the overlay is opaque, instead of
+            // hitching frame after frame of the drop itself.
+            try {
+              const pos = camera.position.clone();
+              const quat = camera.quaternion.clone();
+              try {
+                for (const pt of [FROM, OVER, DOWN]) {
+                  if (performance.now() > deadline) break;
+                  camera.position.copy(pt);
+                  camera.lookAt(FRONT);
+                  if (!effects.render(scene, camera)) renderer.render(scene, camera);
+                  await tick();
+                }
+              } finally {
+                camera.position.copy(pos);
+                camera.quaternion.copy(quat);
+              }
+            } catch {
+              /* the sweep is best-effort */
             }
           } catch {
             /* whatever remains compiles on demand at the switch */
@@ -1445,9 +1475,11 @@ export default function App() {
           holdLoopShared = false;
           warmingHigh = false;
           warmedHigh = done;
+          warmPromise = null;
           quality.set(pendingTier ?? prev);
           pendingTier = null;
         })();
+        return warmPromise;
       };
       chooseTierShared = (v) => {
         if (warmingHigh) { pendingTier = v; return; }
@@ -2880,11 +2912,24 @@ export default function App() {
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
     // Fresh entries get the full feature-tour brace (first group 4s, then
-    // 3s groups until the drop); invited/calm land quickly, as before.
+    // 3s groups until the drop) with the graphics rehearsal running behind
+    // it; invited/calm land quickly, as before.
     const braceMs = invited || calm ? 980 : 7000;
     setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);
+    // Behind the brace (fresh entries only — the short invited/calm brace
+    // has no room for it): run the graphics rehearsal now, while the
+    // overlay is opaque, bounded so it hands the tier back and releases
+    // the loop well before the drop starts. Everything the descent would
+    // otherwise compile, allocate and upload frame by frame — the freeze
+    // right after the brace — happens here instead.
+    if (braceMs > 2000) {
+      window.setTimeout(() => {
+        if (G.current !== g) return;
+        void warmHighShared?.(performance.now() + braceMs - 1400);
+      }, 120);
+    }
     window.setTimeout(() => { if (G.current === g) setBracing(false); }, braceMs);
     const begin = () => {
       if (G.current !== g) return;
@@ -3392,8 +3437,8 @@ export default function App() {
   const drivingCar = driving ? G.current?.drive.car ?? undefined : undefined;
   const carName = driving ? G.current?.drive.car?.name ?? "" : "";
   // Warm the High pipeline in the background when the visitor shows
-  // intent (opens the menu) — never on the tap itself, and never during
-  // play, where even a sliced rehearsal would eat frames.
+  // intent (opens the menu) — never on the tap itself. (Fresh entries
+  // already rehearse behind the brace; this covers resumed visits.)
   useEffect(() => {
     if (menuOpen || sheetOpen) warmHighShared?.();
   }, [menuOpen, sheetOpen]);

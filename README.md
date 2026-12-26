@@ -38,6 +38,21 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R75) — Graphics rehearsal moved behind the brace
+
+The freeze right after the brace screen — and the hitching through the
+cinematic drop — was the descent meeting unbuilt graphics: every new
+material, texture upload and shadow the moving camera revealed
+compiled on the frame that revealed it. Fresh entries now run the
+graphics rehearsal behind the brace instead: while the overlay is
+opaque, every scene material is compiled in slices and the drop's own
+viewpoints (start, middle, end of the descent) are rendered once, so
+the drop has nothing left to build. The rehearsal is deadline-bounded
+(it hands the visitor's tier back and releases the loop well before
+the drop starts; the short invited/calm brace is unchanged), and it
+now also runs for visitors already on High, whose drop froze the same
+way. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R74) — R73 wait veil removed; brace tips: one, then two
 
 The R73 “one moment” veil is undone completely — it made the graphics
