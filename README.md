@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R61) — Opening screen narrates the boot; brace features roll in sequence
+
+While the branch loads, the opening screen no longer sits on one static
+“Preparing the branch…” with a stuck bar. It narrates the work in
+stages — Building the branch… · Loading people… · Parking the cars… ·
+Launching the boats… · Painting the sky… · Waking the city… — with the
+bar and percentage advancing to match, and holding on “Preparing the
+branch…” as the final line until ready. The brace screen's features
+now roll in sequence: three lines at a time, advancing every 0.7
+seconds from a fresh starting point on each entry, keeping the moment
+alive until the drop. QA (r27) passes.
+
 ### 26 December 2026 (R60) — Brace features: modes named right, sentences polished, bar removed
 
 Correction from the feature list's author: the mood presets are modes —

@@ -206,7 +206,19 @@ const CAST_LABELS = (() => {
   return CAST.map((c) => (c.female ? `Woman ${++women}` : `Man ${++men}`));
 })();
 
-/** Brace-screen branch features: two at a time, rotating every 2 seconds. */
+/** Opening-screen boot narration: staged lines while the branch loads,
+    ending on "Preparing the branch…" (held until ready). */
+const BOOT_LINES = [
+  { t: "Building the branch…", p: 12 },
+  { t: "Loading people…", p: 30 },
+  { t: "Parking the cars…", p: 48 },
+  { t: "Launching the boats…", p: 64 },
+  { t: "Painting the sky…", p: 80 },
+  { t: "Waking the city…", p: 90 },
+  { t: "Preparing the branch…", p: 96 },
+];
+
+/** Brace-screen branch features: three at a time, rolling every 0.7 seconds. */
 const BRACE_FEATURES: [string, string, string][] = [
   ["Luxury cars are waiting in Parking — take one for a spin.", "पार्किंग में लग्ज़री कारें तैयार हैं — एक की सैर कर लीजिए।", "पार्किंगमध्ये लक्झरी कारा तयार आहेत — एकाची सैर करून पहा."],
   ["Sail away — a boat ride near the bridge is calling.", "नाव खोलें — पुल के पास बोट राइड आपका इंतज़ार कर रही है।", "नौका विहारासाठी निघा — पुलाजवळ बोट राइड तुम्हाला बोलावत आहे."],
@@ -312,22 +324,26 @@ export default function App() {
   const settings = useSaved(settingsStore);
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [bootLine, setBootLine] = useState(0);
+  useEffect(() => {
+    if (!booting) return;
+    setBootLine(0);
+    const id = window.setInterval(() => {
+      setBootLine((i) => Math.min(i + 1, BOOT_LINES.length - 1));
+    }, 1200);
+    return () => window.clearInterval(id);
+  }, [booting]);
   const [bracing, setBracing] = useState(false);
-  const [bracePair, setBracePair] = useState<number[]>([0, 1]);
+  const [braceStart, setBraceStart] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
-  const tipBag = useRef<number[]>([]);
-  // Branch features on the brace screen: a fresh pair every 2 seconds from
-  // a shuffled bag (refilled when empty), for as long as we're entering.
+  // Branch features on the brace screen: three at a time, rolling forward
+  // in sequence every 0.7 seconds from a fresh starting point per entry.
   useEffect(() => {
     if (!bracing) return;
-    const draw = () => {
-      if (tipBag.current.length < 2) {
-        tipBag.current = BRACE_FEATURES.map((_, i) => i).sort(() => Math.random() - 0.5);
-      }
-      setBracePair([tipBag.current.pop()!, tipBag.current.pop()!]);
-    };
-    draw();
-    const id = window.setInterval(draw, 2000);
+    setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
+    const id = window.setInterval(() => {
+      setBraceStart((i) => (i + 1) % BRACE_FEATURES.length);
+    }, 700);
     return () => window.clearInterval(id);
   }, [bracing]);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -4108,13 +4124,16 @@ export default function App() {
             </div>
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
-            <div className="brace-features" key={bracePair.join("-")}>
-              {bracePair.map((i) => (
-                <p key={i} className="brace-feat">
-                  <span className="brace-dot" aria-hidden="true">✦</span>
-                  <span>{tr(...BRACE_FEATURES[i])}</span>
-                </p>
-              ))}
+            <div className="brace-features" key={braceStart}>
+              {[0, 1, 2].map((k) => {
+                const i = (braceStart + k) % BRACE_FEATURES.length;
+                return (
+                  <p key={i} className="brace-feat">
+                    <span className="brace-dot" aria-hidden="true">✦</span>
+                    <span>{tr(...BRACE_FEATURES[i])}</span>
+                  </p>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -4174,12 +4193,12 @@ export default function App() {
               </div>
             </div>
             <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
-              {bootError ? "Unable to load 3D" : booting ? "Preparing the branch…" : "Enter the Branch"}
+              {bootError ? "Unable to load 3D" : booting ? BOOT_LINES[bootLine].t : "Enter the Branch"}
             </button>
             <div className="start-bar" aria-hidden="true">
-              <span style={{ width: booting ? "55%" : "100%" }} />
+              <span style={{ width: booting ? `${BOOT_LINES[bootLine].p}%` : "100%" }} />
             </div>
-            <p className="start-ready">{bootError ? "" : booting ? "Preparing the branch…" : "Assets loaded · Ready to explore"}</p>
+            <p className="start-ready">{bootError ? "" : booting ? `${BOOT_LINES[bootLine].p}%` : "Assets loaded · Ready to explore"}</p>
             {last && !invited && !bootError && (
               <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
             )}
