@@ -765,6 +765,7 @@ export default function App() {
       const cockpit = new Cockpit();
       scene.add(cockpit.group);
       const auto = new Autopilot();
+      const autoParkedSpots = world.city.parked.map(() => ({ x: 0, z: 0 }));
       const gps = new GpsWalk();
       const autoTo = (x: number, z: number, label: string): void => {
         if (!drive.car) return showToast("Get in a car first — the luxury cars are in the west car park.");
@@ -2036,7 +2037,17 @@ export default function App() {
               autoUiRef.current(null);
               showToast("Autopilot off — you have the wheel.");
             } else if (hands) {
-              const o = auto.update(dt, drive, drive.car.top ?? 19);
+              // Vehicles Autopilot must not drive into: moving traffic and
+              // the other parked cars (reused spots, no per-frame allocation
+              // beyond the small list itself).
+              for (let i = 0; i < autoParkedSpots.length; i++) {
+                autoParkedSpots[i].x = world.city.parked[i].root.position.x;
+                autoParkedSpots[i].z = world.city.parked[i].root.position.z;
+              }
+              const autoCars: { x: number; z: number }[] = [];
+              for (const c of world.city.drivers.cars) if (c.group.visible) autoCars.push(c);
+              for (let i = 0; i < world.city.parked.length; i++) if (world.city.parked[i] !== drive.car) autoCars.push(autoParkedSpots[i]);
+              const o = auto.update(dt, { x: drive.x, z: drive.z, yaw: drive.yaw, speed: drive.speed, waits: drive.waits, half: drive.car.half, vehicles: autoCars }, drive.car.top ?? 19);
               push = o.push;
               steerIn = o.steer;
               stopIn = o.stop;

@@ -27,6 +27,22 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R40) — Autopilot thinks: proper lane, vehicle gaps, back-out recovery; traffic never shoves
+
+Autopilot now drives in the traffic lane (the old lane offset left it
+straddling the road centre), ends its lookahead just past sharp bends
+instead of cutting across their insides into walls, and only accepts
+junction crossings whose joining legs run over road or open ground — the
+nearest crossing across a building was the "confused which way to go"
+aiming through brickwork. It senses vehicles ahead and follows at a gap
+(braking early and firmly), yields to crossing traffic, and when wedged —
+against a scrape or a car on its line — it backs out a couple of metres,
+replots from where it actually is, and carries on (a few times, then hands
+back). Boxed in with a vehicle tight behind, it holds still rather than
+reversing into it or being shoved forward. Traffic cars likewise no longer
+have a "patient" mode that ignored cars ahead and drove through them: they
+queue at a bumper gap and creep up gently, and never push through.
+
 ### 26 December 2026 (R39) — Enter answers instantly: "Brace yourself" transition, prep behind it
 
 Found why Enter felt like loading even with everything loaded: a plain

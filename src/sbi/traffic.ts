@@ -312,7 +312,9 @@ export class Traffic {
         if (o >= own && o < own + 3) continue;
         const b = near[o];
         const carLike = o >= firstCar;
-        if (carLike && patient) continue;
+        // Cars ahead are always respected, however long we have waited: the
+        // old "patient" escape ignored them and drove straight through,
+        // shoving whatever was in the way. Queueing behind is correct.
         if (o < bodies && b.y > groundAt(c.x, c.z) + 1.2) continue;
         if (Math.abs(b.x - c.x) > look + 5 || Math.abs(b.z - c.z) > look + 5) continue;
         const wide = CAR_SIDE + b.r + (carLike ? 0.1 : 0);
@@ -335,6 +337,9 @@ export class Traffic {
         this.hooks.horn?.();
       }
       if (clear < 14) target = Math.min(target, clear < 1 ? 0 : (clear - 0.8) * 1.1);
+      // Long held behind someone: creep gently up to a bumper gap instead of
+      // sitting far back forever — and never closer (see the clamp below).
+      if (patient && !c.red && clear > 1 && clear < 14) target = Math.min(Math.max(target, Math.min(1, (clear - 0.9) * 0.8)), (clear - 0.8) * 1.1);
       if (!byVisitor) c.held = Math.min(0, c.held);
       c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 6 : 1.6));
       if (c.speed * dt > clear - 0.1) c.speed = 0;

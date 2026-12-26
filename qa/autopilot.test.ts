@@ -101,6 +101,107 @@ export async function run(): Promise<void> {
   }
   ok(walked, `gps walk arrived (end dist ${Math.hypot(player.pos.x, player.pos.z - 24).toFixed(1)} m)`);
 
+  // --- Smarter driving: vehicles ahead, being boxed in, wedged recovery -----
+  const driveSim = (
+    auto: Autopilot,
+    from: { x: number; z: number; yaw: number },
+    top: number,
+    secs: number,
+    vehicles: { x: number; z: number }[],
+    freezeWhile?: (t: number, push: number) => boolean,
+    onStep?: (t: number, s: { x: number; z: number; speed: number }) => void
+  ) => {
+    let { x, z, yaw } = from;
+    let speed = 0, steer = 0, status: string | null = null, revved = false;
+    for (let i = 0; i < secs * 30; i++) {
+      const t = i * dt;
+      const o = auto.update(dt, { x, z, yaw, speed, vehicles }, top);
+      if (o.status === "arrived" || o.status === "blocked") { status = o.status; break; }
+      if (freezeWhile?.(t, o.push)) {
+        speed = 0; // wedged: pedals do nothing (reversing still frees it)
+      } else {
+        const max = 0.6 / (1 + (speed / 9) ** 2);
+        steer += clamp(-o.steer * max - steer, -1.7 * dt, 1.7 * dt) * (Math.abs(speed) > 0.2 || o.steer ? 1 : 0);
+        if (o.stop) speed -= Math.sign(speed) * Math.min(Math.abs(speed), 8.5 * dt);
+        else if (o.push > 0) speed = Math.min(top, speed + o.push * 6.4 * (1 - (speed / (top + 3)) ** 2) * dt);
+        else speed = Math.max(-4.5, speed + o.push * 2.8 * dt);
+        yaw = Math.atan2(Math.sin(yaw + (Math.tan(steer) / 2.6) * speed * dt), Math.cos(yaw + (Math.tan(steer) / 2.6) * speed * dt));
+        x += Math.sin(yaw) * speed * dt;
+        z += Math.cos(yaw) * speed * dt;
+      }
+      if (speed < -0.3) revved = true;
+      onStep?.(t, { x, z, speed });
+    }
+    return { status, x, z, revved };
+  };
+
+  // A vehicle stopped ahead in the lane: brake to a gap behind it, wait, and
+  // drive on when it moves — never shove through it.
+  {
+    const veh = [{ x: 40, z: 29.5 }];
+    const autoA = new Autopilot();
+    autoA.plan(0, 29.5, Math.PI / 2, 120, 29.5, "East");
+    let minGap = Infinity, stopped = false;
+    const r = driveSim(autoA, { x: 0, z: 29.5, yaw: Math.PI / 2 }, 19, 90, veh, undefined, (t, s) => {
+      if (t < 14) {
+        minGap = Math.min(minGap, 40 - s.x - 4.7);
+        if (Math.abs(s.speed) < 0.2 && s.x > 20) stopped = true;
+      } else veh.length = 0; // the vehicle ahead moves on
+    });
+    ok(stopped, "autopilot brakes to a stop behind a vehicle ahead");
+    ok(minGap > 0.2, `and keeps a bumper gap, never pushing through (${minGap.toFixed(1)} m)`);
+    ok(r.status === "arrived", `then drives on and arrives once it moves (${r.status})`);
+  }
+
+  // Boxed in: a stopped vehicle ahead and one tight behind. The intelligent
+  // answer is to hold still — no shoving forward, no reversing into the rear.
+  {
+    const veh = [{ x: 40, z: 29.5 }, { x: -7, z: 29.5 }];
+    const autoB = new Autopilot();
+    autoB.plan(0, 29.5, Math.PI / 2, 120, 29.5, "East");
+    let minFront = Infinity, minRear = Infinity;
+    const r = driveSim(autoB, { x: 0, z: 29.5, yaw: Math.PI / 2 }, 19, 45, veh, undefined, (t, s) => {
+      minFront = Math.min(minFront, 40 - s.x - 4.7);
+      minRear = Math.min(minRear, s.x - veh[1].x - 4.7);
+      veh[1].x = s.x - 6.4; // the rear vehicle creeps up behind and stays there
+    });
+    ok(minFront > 0.2, `boxed in: never pushed into the vehicle ahead (${minFront.toFixed(1)} m)`);
+    ok(minRear > 0.2 && !r.revved, `boxed in: never reversed into the vehicle behind (closest ${minRear.toFixed(1)} m)`);
+    ok(r.status === "blocked", `boxed in: holds still, then hands back gracefully (${r.status})`);
+  }
+
+  // Wedged for a few seconds (a scrape against parked cars): reverse out,
+  // replot, and carry on instead of hammering the wall until timeout.
+  {
+    const autoC = new Autopilot();
+    autoC.plan(-29, 5, Math.PI / 2, -82, 6, "Sea front");
+    const r = driveSim(autoC, { x: -29, z: 5, yaw: Math.PI / 2 }, 27, 120, [], (t, push) => t > 2.5 && t < 8 && push >= 0);
+    ok(r.revved, "wedged: autopilot reverses out instead of pushing forever");
+    ok(r.status === "arrived", `wedged: replans and still arrives (${r.status})`);
+  }
+
+  // Long routes must not cross the branch building, whatever corner they cut.
+  for (const [x0, z0, x1, z1, name] of [
+    [-29, 5, 434, -470, "lot to north towers"],
+    [434, -470, -29, 5, "north towers to lot"],
+    [120, 29.5, -30, 17, "avenue to car park"],
+    [0, 29.5, 0, -120, "avenue to north side road"],
+  ] as const) {
+    const route = planRoute(x0, z0, x1, z1, 1.55);
+    let bad = 0, total = 0;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i];
+      const segLen = Math.hypot(b.x - a.x, b.z - a.z);
+      const steps = Math.max(1, Math.ceil(segLen / 2));
+      for (let k = 0; k <= steps; k++) {
+        const px = a.x + ((b.x - a.x) * k) / steps, pz = a.z + ((b.z - a.z) * k) / steps;
+        total++;
+        if (px > -21.5 && px < 21.5 && pz > -15.5 && pz < 13.5) bad++;
+      }
+    }
+    ok(bad === 0, `${name}: route never crosses the branch building (${bad}/${total} sampled points inside)`);
+  }
+
   console.log(fails ? `${fails} FAILED` : "ALL PASSED");
   if (fails) throw new Error("autopilot.test failed");
 }

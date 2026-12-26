@@ -36,8 +36,19 @@ let nodes: RNode[] | null = null;
 let adj: number[][] | null = null;
 
 function segRoad(x0: number, z0: number, x1: number, z1: number): boolean {
-  for (const t of [0.25, 0.5, 0.75]) if (!onRoad(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
+  const steps = Math.max(2, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 3));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    if (!onRoad(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
+  }
   return true;
+}
+
+/** A leg the car can actually drive: over a road, or a short hop across open
+ *  ground (car park, plaza) that does not cross the branch building. */
+function legOk(x0: number, z0: number, x1: number, z1: number): boolean {
+  if (segRoad(x0, z0, x1, z1)) return true;
+  return Math.hypot(x1 - x0, z1 - z0) < 26 && !crossesBuilding(x0, z0, x1, z1);
 }
 
 function buildGraph(): void {
@@ -67,14 +78,13 @@ function buildGraph(): void {
   adj = links;
 }
 
-function nearestNode(x: number, z: number): number {
+function nearestNodes(x: number, z: number, k: number): number[] {
   buildGraph();
-  let best = -1, bd = Infinity;
-  nodes!.forEach((n, i) => {
-    const d = (n.x - x) ** 2 + (n.z - z) ** 2;
-    if (d < bd) { bd = d; best = i; }
-  });
-  return best;
+  return nodes!
+    .map((n, i) => ({ i, d: (n.x - x) ** 2 + (n.z - z) ** 2 }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, k)
+    .map((s) => s.i);
 }
 
 function dijkstra(s: number, g: number): number[] | null {
@@ -128,8 +138,23 @@ export function planRoute(x0: number, z0: number, x1: number, z1: number, lane =
   const dist = Math.hypot(goal.x - x0, goal.z - z0);
   if (dist < 42 && !crossesBuilding(x0, z0, goal.x, goal.z)) return [start, goal];
   buildGraph();
-  const ns = nearestNode(start.x, start.z), ng = nearestNode(goal.x, goal.z);
-  const found = ns >= 0 && ng >= 0 ? dijkstra(ns, ng) : null;
+  // Try the nearest crossings first, accepting only a pair whose joining legs
+  // (car -> crossing and crossing -> goal) run over road or open ground: the
+  // single nearest crossing can sit across a building, and aiming straight
+  // at it through the wall is how Autopilot used to end up nose-first in
+  // brickwork, "confused which way to choose" at every junction.
+  const candS = nearestNodes(start.x, start.z, 4);
+  const candG = nearestNodes(goal.x, goal.z, 4);
+  let found: number[] | null = null;
+  outer: for (const ns of candS) {
+    if (!legOk(start.x, start.z, nodes![ns].x, nodes![ns].z)) continue;
+    for (const ng of candG) {
+      if (!legOk(nodes![ng].x, nodes![ng].z, goal.x, goal.z)) continue;
+      found = dijkstra(ns, ng);
+      if (found) break outer;
+    }
+  }
+  if (!found && candS.length && candG.length) found = dijkstra(candS[0], candG[0]);
   if (!found) return [start, goal];
   const pts: Pt[] = [start];
   for (const i of found) pts.push({ ...nodes![i] });
@@ -137,15 +162,23 @@ export function planRoute(x0: number, z0: number, x1: number, z1: number, lane =
   const out: Pt[] = [];
   for (const p of pts)
     if (!out.length || Math.hypot(p.x - out[out.length - 1].x, p.z - out[out.length - 1].z) > 0.6) out.push(p);
-  if (lane > 0)
+  if (lane > 0) {
+    // Left of the direction of travel: the side the traffic keeps. Tapered
+    // off over the first/last metres so the car joins and leaves the lane
+    // smoothly instead of aiming at a shifted point beside the buildings.
+    const cumL = [0];
+    for (let i = 1; i < out.length; i++) cumL.push(cumL[i - 1] + Math.hypot(out[i].x - out[i - 1].x, out[i].z - out[i - 1].z));
+    const totalL = cumL[cumL.length - 1] || 1;
     for (let i = 1; i + 1 < out.length; i++) {
+      const f = clamp(Math.min(cumL[i], totalL - cumL[i]) / 9, 0, 1);
+      if (!f) continue;
       const a = out[i - 1], b = out[i], c = out[i + 1];
       let dx = c.x - a.x, dz = c.z - a.z;
       const m = Math.hypot(dx, dz) || 1;
       dx /= m; dz /= m;
-      // Left of the direction of travel: the side the traffic keeps.
-      out[i] = { x: b.x + dz * lane, z: b.z - dx * lane };
+      out[i] = { x: b.x + dz * lane * f, z: b.z - dx * lane * f };
     }
+  }
   return out;
 }
 
@@ -165,7 +198,14 @@ export class Autopilot {
   private stuckT = 0;
   private bestRemain = Infinity;
   private progT = 0;
-  private mode: "fwd" | "rev" | "arc" = "fwd";
+  private mode: "fwd" | "rev" | "arc" | "back" = "fwd";
+  private goal = { x: 0, z: 0 };
+  /** Reverse-out recoveries already used on this drive. */
+  private recoveries = 0;
+  private backT = 0;
+  private backFrom = { x: 0, z: 0 };
+  /** Seconds spent stopped behind a vehicle. */
+  private vehWaitT = 0;
   private revTarget = { x: 0, z: 0 };
   private revYaw0 = 0;
   private revT = 0;
@@ -174,6 +214,17 @@ export class Autopilot {
   private arcStuck = 0;
 
   plan(sx: number, sz: number, yaw: number, gx: number, gz: number, label: string): void {
+    this.goal = { x: gx, z: gz };
+    this.label = label;
+    this.recoveries = 0;
+    this.vehWaitT = 0;
+    this.plot(sx, sz, yaw);
+  }
+
+  /** (Re-)plot the route from a pose to the goal. Used at the start and again
+   *  after backing out of a scrape, so the new plan fits where the car is. */
+  private plot(sx: number, sz: number, yaw: number): void {
+    const gx = this.goal.x, gz = this.goal.z;
     // Leave the bay the way a person would: roll nose-first out when the road is
     // ahead, reverse out when the destination lies behind — a U-turn from a
     // standstill between parked cars just bumps the neighbours.
@@ -182,7 +233,7 @@ export class Autopilot {
     this.mode = "fwd";
     if (far && behind) {
       const rx = sx - Math.sin(yaw) * 5.5, rz = sz - Math.cos(yaw) * 5.5;
-      this.pts = [{ x: sx, z: sz }, ...planRoute(rx, rz, gx, gz, 1.55)];
+      this.pts = [{ x: sx, z: sz }, ...planRoute(rx, rz, gx, gz, 2.6)];
       this.mode = "rev";
       this.revTarget = { x: rx, z: rz };
       this.revYaw0 = yaw;
@@ -193,11 +244,11 @@ export class Autopilot {
       this.arcYaw = Math.atan2(nxt.x - rx, nxt.z - rz);
     } else if (far) {
       const ex = sx + Math.sin(yaw) * 6, ez = sz + Math.cos(yaw) * 6;
-      this.pts = [{ x: sx, z: sz }, { x: ex, z: ez }, ...planRoute(ex, ez, gx, gz, 1.55).slice(1)];
+      this.pts = [{ x: sx, z: sz }, { x: ex, z: ez }, ...planRoute(ex, ez, gx, gz, 2.6).slice(1)];
     } else {
-      this.pts = planRoute(sx, sz, gx, gz, 1.55);
+      this.pts = planRoute(sx, sz, gx, gz, 2.6);
     }
-    this.label = label;
+    this.vehWaitT = 0;
     this.cum = [0];
     for (let i = 1; i < this.pts.length; i++)
       this.cum.push(this.cum[i - 1] + Math.hypot(this.pts[i].x - this.pts[i - 1].x, this.pts[i].z - this.pts[i - 1].z));
@@ -232,7 +283,7 @@ export class Autopilot {
   /** One frame of pedals and steering for Drive.update. */
   update(
     dt: number,
-    s: { x: number; z: number; yaw: number; speed: number; waits?: boolean },
+    s: { x: number; z: number; yaw: number; speed: number; waits?: boolean; half?: number; vehicles?: readonly Pt[] },
     top: number
   ): { push: number; steer: number; stop: boolean; status: AutoStatus } {
     const idle = { push: 0, steer: 0, stop: false, status: null as AutoStatus };
@@ -260,6 +311,39 @@ export class Autopilot {
       if (Math.abs(diff) < 0.3 || this.arcT > 14 || this.arcStuck > 2.5) this.mode = "fwd";
       else return { push: -0.45, steer: clamp(diff * 0.9, -0.7, 0.7), stop: false, status: "driving" };
     }
+    // Who is around the car? A vehicle ahead is followed at a gap; one tight
+    // behind means reversing out would hit it, so then the car holds instead
+    // of being shoved from behind into whatever is in front.
+    const halfLen = s.half ?? 2.35;
+    let clearAhead = Infinity, clearBehind = Infinity;
+    if (s.vehicles) {
+      const sy = Math.sin(s.yaw), cy = Math.cos(s.yaw);
+      const lookV = 16 + (s.speed * s.speed) / 4;
+      for (const v of s.vehicles) {
+        const rx = v.x - s.x, rz = v.z - s.z;
+        const along = rx * sy + rz * cy;
+        if (Math.abs(along) > lookV || Math.abs(rx * cy - rz * sy) > 2.6) continue;
+        const gap = Math.abs(along) - halfLen - 2.6;
+        if (along > 0) clearAhead = Math.min(clearAhead, gap);
+        else clearBehind = Math.min(clearBehind, gap);
+      }
+    }
+    if (this.mode === "back") {
+      this.backT += dt;
+      const backed = Math.hypot(s.x - this.backFrom.x, s.z - this.backFrom.z);
+      const cantReverse = Math.abs(s.speed) < 0.15 && this.backT > 1.2;
+      if (backed > 2.6 || this.backT > 4 || cantReverse) {
+        // Clear of the scrape (or unable to reverse further): plot afresh
+        // from here and drive on. The recovery count stops this looping.
+        this.mode = "fwd";
+        this.plot(s.x, s.z, s.yaw);
+      } else {
+        // Back along the route line the way we came; steering flips in reverse.
+        const bp = this.at(Math.max(0, this.prog - 2));
+        const diff = wrap(Math.atan2(bp.x - s.x, bp.z - s.z) + Math.PI - s.yaw);
+        return { push: -0.35, steer: clamp(diff * 1.2, -1, 1), stop: false, status: "driving" };
+      }
+    }
     // Where along the route are we? Search a little way ahead of the last fix.
     let bestD = Infinity, bestProg = this.prog;
     for (let i = this.seg; i < Math.min(this.seg + 3, this.pts.length - 1); i++) {
@@ -280,8 +364,22 @@ export class Autopilot {
       this.active = false;
       return { push: 0, steer: 0, stop: true, status: "arrived" };
     }
-    // Look further ahead the faster this car goes.
-    const la = Math.max(3, Math.min(Math.max(11, top * 0.35), 2.5 + Math.abs(s.speed) * 0.55));
+    // Look further ahead the faster this car goes — but not far past a sharp
+    // bend: aiming beyond it cuts the corner across the inside of the turn,
+    // into walls and building corners. End the lookahead just past the bend.
+    let la = Math.max(3, Math.min(Math.max(11, top * 0.35), 2.5 + Math.abs(s.speed) * 0.55));
+    for (let i = Math.max(1, this.seg); i < this.pts.length - 1; i++) {
+      const d = this.cum[i] - this.prog;
+      if (d > la + 6) break;
+      if (d < 0) continue;
+      const a = this.pts[i - 1], b = this.pts[i], c = this.pts[i + 1];
+      if (Math.hypot(b.x - a.x, b.z - a.z) < 1 || Math.hypot(c.x - b.x, c.z - b.z) < 1) continue;
+      const turn = Math.abs(wrap(Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z)));
+      if (turn > 0.4) {
+        la = Math.min(la, Math.max(3, d + 2.5));
+        break;
+      }
+    }
     const tgt = this.at(this.prog + la);
     // No universal cap: the cruising speed follows this model's own top speed
     // (a supercar far outruns the family cars), eased only by braking distance
@@ -307,29 +405,54 @@ export class Autopilot {
     // Brake for the finish on the same profile, so a fast car slows over a
     // long stretch instead of arriving at speed and stamping on the brake.
     vDes = Math.min(vDes, Math.sqrt(2.2 * 2.2 + 2 * brake * Math.max(0, remaining - 2)));
+    // Follow the vehicle ahead at a gap — and yield to crossing traffic —
+    // easing to a stop behind it instead of driving in and shoving. The
+    // profile assumes the firm braking the pedals actually give (see the
+    // stop flag below), so the car is truly slow before the gap runs out.
+    if (clearAhead < 2.2) vDes = 0;
+    else if (clearAhead < 30) vDes = Math.min(vDes, Math.sqrt(2 * 5.5 * Math.max(0, clearAhead - 1.2)));
     const diff = wrap(Math.atan2(tgt.x - s.x, tgt.z - s.z) - s.yaw);
     const steer = Math.max(-1, Math.min(1, -diff * 1.7));
     let push = Math.max(-1, Math.min(1, (vDes - s.speed) * 0.5));
-    const stop = s.speed > vDes + 3;
+    const stop = s.speed > vDes + 3 || (clearAhead < 10 && s.speed > vDes + 0.5);
     if (stop) push = 0;
     // Stopped for someone on foot (Drive says so): that is waiting, not being
     // stuck — give people time to cross instead of handing the wheel back.
     const waiting = !!s.waits;
+    // Stopped behind a vehicle is waiting too: it usually moves on (a light
+    // changes, a gap opens), so patience there is not stuckness.
+    const waitingVeh = clearAhead < 7 && Math.abs(s.speed) < 0.8;
+    if (waitingVeh) this.vehWaitT += dt;
+    else this.vehWaitT = Math.max(0, this.vehWaitT - dt * 0.5);
     // Pedalling but going nowhere for a while: something is in the way.
-    // Traffic ahead usually clears, so be patient before handing back.
-    if (!waiting && push > 0.3 && Math.abs(s.speed) < 0.4) this.stuckT += dt;
+    if (!waiting && !waitingVeh && push > 0.3 && Math.abs(s.speed) < 0.4) this.stuckT += dt;
     else this.stuckT = Math.max(0, this.stuckT - dt * 0.6);
     // Bumping and sliding along parked cars can keep the speed up while the route
     // never gets shorter: that counts as stuck too.
     if (remaining < this.bestRemain - 1.5) {
       this.bestRemain = remaining;
       this.progT = 0;
-    } else if (!waiting) this.progT += dt;
-    if (this.progT > 12) {
-      this.active = false;
-      return { push: 0, steer: 0, stop: true, status: "blocked" };
+    } else if (!waiting && !waitingVeh) this.progT += dt;
+    // Something is in the way — a wall scrape, a car wedged on the line:
+    // back out a couple of metres and plot afresh, a few times, before
+    // giving up. Never reverse into a vehicle tight behind: then holding
+    // still is the intelligent move, and the hand-back waits for patience.
+    const trapped = clearBehind < 1.6;
+    const tryBack = (): boolean => {
+      if (this.recoveries >= 3 || trapped || clearBehind < 2.2) return false;
+      this.recoveries++;
+      this.mode = "back";
+      this.backT = 0;
+      this.backFrom = { x: s.x, z: s.z };
+      this.stuckT = 0;
+      this.progT = 0;
+      this.vehWaitT = 0;
+      return true;
+    };
+    if ((this.stuckT > 2.2 || this.progT > 7 || this.vehWaitT > 10) && tryBack()) {
+      return { push: 0, steer: 0, stop: true, status: "driving" };
     }
-    if (this.stuckT > 8) {
+    if (this.progT > 14 || this.vehWaitT > 25 || (this.stuckT > 8 && (this.recoveries >= 3 || trapped))) {
       this.active = false;
       return { push: 0, steer: 0, stop: true, status: "blocked" };
     }
