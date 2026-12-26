@@ -332,12 +332,27 @@ public class MainActivity extends Activity {
         return resp;
     }
 
-    private byte[] readAll(InputStream in) throws IOException {
+    /** Skip {@code start} bytes, then read up to {@code count} bytes. */
+    private byte[] readSlice(InputStream in, long start, long count) throws IOException {
+        long skipped = 0;
+        while (skipped < start) {
+            long n = in.skip(start - skipped);
+            if (n <= 0) {
+                if (in.read() == -1) {
+                    break;
+                }
+                n = 1;
+            }
+            skipped += n;
+        }
         java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
+        long remaining = count;
         int read;
-        while ((read = in.read(buffer)) != -1) {
+        while (remaining > 0
+                && (read = in.read(buffer, 0, (int) Math.min(buffer.length, remaining))) != -1) {
             out.write(buffer, 0, read);
+            remaining -= read;
         }
         return out.toByteArray();
     }
