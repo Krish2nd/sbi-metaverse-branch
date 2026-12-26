@@ -1097,7 +1097,7 @@ kbd {
   }
   .mini-map {
     top: calc(112px + var(--safe-t));
-    left: calc(10px + var(--safe-l));
+    left: calc(18px + var(--safe-l));
     width: 76px;
     height: 76px;
   }
@@ -1215,7 +1215,7 @@ kbd {
   }
   .mini-map {
     top: calc(60px + var(--safe-t));
-    left: calc(10px + var(--safe-l));
+    left: calc(18px + var(--safe-l));
     width: 86px;
     height: 86px;
   }
@@ -1757,7 +1757,7 @@ button.desk-choice:hover {
   position: absolute;
   z-index: 20;
   top: 68px;
-  left: 12px;
+  left: calc(18px + var(--safe-l));
   width: 118px;
   height: 118px;
   overflow: hidden;

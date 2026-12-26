@@ -44,7 +44,15 @@ export function DeskSheet({ title, icon, onClose, onBack, low, children }: { tit
         )}
         <h2 className="min-w-0 flex-1 text-balance text-[19px] font-semibold leading-[1.15]">{title}</h2>
         <LangPicker />
-        <button onClick={onClose} aria-label={t("Close", "बंद करें", "बंद करा")} className="icon-btn">
+        <button
+          onPointerDown={(e) => {
+            e.preventDefault();
+            onClose();
+          }}
+          onClick={onClose}
+          aria-label={t("Close", "बंद करें", "बंद करा")}
+          className="icon-btn"
+        >
           <Icon name="close" />
         </button>
       </header>

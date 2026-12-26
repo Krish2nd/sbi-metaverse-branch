@@ -35,7 +35,18 @@ export function RoundButton({ icon, label, onClick, active = false }: { icon: Ic
 
 export function CloseButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
-    <button onClick={onClick} aria-label={label} className="icon-btn -mr-1.5 ml-auto">
+    <button
+      onPointerDown={(e) => {
+        // Close on the press itself: a finger that slides off the ✕ before
+        // lifting still closes, and preventDefault keeps the tap's click
+        // from landing on whatever button (e.g. ☰) sits under the panel.
+        e.preventDefault();
+        onClick();
+      }}
+      onClick={onClick}
+      aria-label={label}
+      className="icon-btn -mr-1.5 ml-auto"
+    >
       <Icon name="close" className="h-5 w-5" />
     </button>
   );
@@ -220,7 +231,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R50</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R51</div>
     </div>
   );
 }

@@ -38,6 +38,20 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R51) — Map dial and joystick share the same left edge; ❌ closes on the press
+
+Two fixes from the phone screenshot. The map dial sat 8 px closer to the
+left edge than the joystick (10/12 px vs the stick's 18 px inset), so the
+left column looked staggered; the dial now uses the stick's exact left
+inset (`18px + safe-area`) at every breakpoint, so the two dials line up
+on one edge. Separately, panel ❌ buttons only closed on the tap's
+click — a finger sliding off the button before lifting lost the close,
+and the press could fall through to the ☰ underneath once the panel
+unmounted. Every ❌ (menu, help, chat, lift, place cards, practice/map
+sheets and the car-detail panel) now closes on pointerdown with the
+compat click suppressed; keyboard Enter/Space on a focused ❌ still
+works through the click path. QA (r27) passes.
+
 ### 26 December 2026 (R50) — Driving bar really is bottom-centre now; landscape map dial and stick no longer touch
 
 Bug fix from the phone screenshot: the driving bar's CSS was missing

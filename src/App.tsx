@@ -3273,7 +3273,7 @@ export default function App() {
             <Icon name="wheel" solid className={`h-5 w-5 shrink-0 ${luxCar ? "text-[#e6bd28]" : "text-[#8fd0ff]"}`} />
             <span className="tesla-name">{drivingCar.name}</span>
             <span ref={autoSpeedRef} className="tesla-speed">0 km/h</span>
-            <button className="icon-btn shrink-0" aria-label={tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा")} onClick={() => setCarDetailOpen(false)}><Icon name="close" /></button>
+            <button className="icon-btn shrink-0" aria-label={tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा")} onPointerDown={(e) => { e.preventDefault(); setCarDetailOpen(false); }} onClick={() => setCarDetailOpen(false)}><Icon name="close" /></button>
           </div>
           <div className="tesla-body">
             {luxCar?.blurb && <p className="tesla-blurb">{tr(...luxCar.blurb)}</p>}
