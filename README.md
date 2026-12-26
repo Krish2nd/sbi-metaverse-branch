@@ -38,6 +38,22 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R55) — Revisits load from the device, not the network
+
+Every app update used to wipe the whole offline cache — the cache name
+hashed the built code too — so the ~35 MB of models downloaded again on
+the next visit after each release. Two groups were never cached at all:
+the luxury cars (18 MB), boats, audio and the draco decoder sat outside
+the file list the worker collects. The worker now keeps two caches: a
+versioned shell (page + code, refreshed every launch as before) and an
+asset cache versioned by the asset files alone, so code-only releases
+leave every model, sound and font on the device. The file list collects
+all public folders recursively, the AI worker serves stale-while-
+revalidate like the other assets, and the app asks the browser to persist
+its storage. First visit after this update downloads once; after that,
+revisits — even after later code updates — open from the device.
+QA (r27) passes.
+
 ### 26 December 2026 (R54) — Opening instructions can no longer slide over the map dial
 
 In portrait the full-width opening toast (and any waypoint/people pill in

@@ -18,15 +18,23 @@ function serviceWorker(): Plugin {
     name: "service-worker",
     apply: "build",
     generateBundle(_options: unknown, bundle: OutputBundle) {
-      const files = ["models/people", "models/street", "icons", "fonts", "art"]
-        .flatMap((dir) => readdirSync(path.join(__dirname, "public", dir)).map((name) => `${dir}/${name}`))
-        .filter((file) => /\.(glb|png|jpg|webp|woff2)$/.test(file))
+      // Every keepable public file, subfolders included (luxury cars, boats,
+      // audio, the draco decoder): anything less was never cached and came
+      // from the network on every visit.
+      const walk = (rel: string): string[] =>
+        readdirSync(path.join(__dirname, "public", rel), { withFileTypes: true }).flatMap((entry) =>
+          entry.isDirectory() ? walk(`${rel}/${entry.name}`) : [`${rel}/${entry.name}`],
+        );
+      const files = ["models", "icons", "fonts", "art", "audio", "draco"]
+        .flatMap(walk)
+        .filter((file) => /\.(glb|png|jpg|webp|woff2|ogg|js|wasm)$/.test(file))
         .concat("manifest.webmanifest")
         .sort();
-      // Only the shell is fetched at install time. The people and street models
-      // (~12 MB) used to be precached too, so a first visit downloaded them twice
-      // — once for the app, once for the cache — while the world was trying to load.
-      // They now enter the cache the first time they are used (see src/sw.js).
+      // Only the shell is fetched at install time. The models (~35 MB) used
+      // to be precached too, so a first visit downloaded them twice — once
+      // for the app, once for the cache — while the world was trying to
+      // load. They now enter the asset cache the first time they are used
+      // (see src/sw.js).
       const precache = [
         "art/welcome.jpg",
         "fonts/anek-latin.woff2",
@@ -37,24 +45,29 @@ function serviceWorker(): Plugin {
         "manifest.webmanifest",
       ].filter((file) => files.includes(file));
       const template = readFileSync(path.join(__dirname, "src/sw.js"), "utf8");
-      const hash = createHash("sha256").update(template);
-      for (const file of files) hash.update(file).update(readFileSync(path.join(__dirname, "public", file)));
-      // The built bundle MUST be in the hash too: code-only releases otherwise
+      // Two hashes, two caches (see src/sw.js): the asset hash covers only
+      // the public files, so a code-only release keeps the ~35 MB asset
+      // cache on the device instead of wiping it with the shell.
+      const assetHash = createHash("sha256").update(template);
+      for (const file of files) assetHash.update(file).update(readFileSync(path.join(__dirname, "public", file)));
+      // The built bundle MUST be in the shell hash: code-only releases otherwise
       // leave sw.js byte-identical, phones never update the worker, and the
       // cached shell keeps serving the old build (R26-R29 went unseen that way).
       // Chunks count, not just assets: the single-file plugin inlines the JS
       // into index.html only afterwards, so at this stage the code still sits
       // in chunk entries (hashing assets alone missed every code change).
+      const shellHash = createHash("sha256").update(template);
       for (const f of Object.values(bundle)) {
-        hash.update(f.fileName);
-        if (f.type === "chunk") hash.update(f.code);
-        else if (f.type === "asset") hash.update(f.source);
+        shellHash.update(f.fileName);
+        if (f.type === "chunk") shellHash.update(f.code);
+        else if (f.type === "asset") shellHash.update(f.source);
       }
       this.emitFile({
         type: "asset",
         fileName: "sw.js",
         source: template
-          .replace("__VERSION__", hash.digest("hex").slice(0, 12))
+          .replace("__ASSET_VERSION__", assetHash.digest("hex").slice(0, 12))
+          .replace("__VERSION__", shellHash.digest("hex").slice(0, 12))
           .replace("__FILES__", JSON.stringify(files, null, 2))
           .replace("__PRECACHE__", JSON.stringify(precache, null, 2)),
       });
