@@ -284,21 +284,48 @@ input[type="checkbox"].switch:checked::before {
   top: 76px;
   width: min(420px, calc(100vw - 24px));
 }
-/* Beside an open panel, what stays on the scene moves over so that nothing is covered. */
-@media (min-width: 768px) and (max-width: 1340px) and (min-height: 501px) {
+/* Beside an open panel, what stays on the scene moves over so that nothing is covered.
+   At every desktop width: the centred bars re-centre in the space left of the
+   panel and are capped to that space, and the mini-map rests while a panel is
+   open (it would sit under the shifted bars) and returns when it closes. */
+@media (min-width: 768px) and (min-height: 501px) {
   body:has(.desk, .hud-panel.at-right) :is(.hud-status, .views, .hud-hint) {
     left: calc((100% - 442px) / 2);
   }
   body:has(.desk, .hud-panel.at-right) .hud-status {
     width: min(420px, calc(100% - 466px));
   }
+  body:has(.desk, .hud-panel.at-right) .views {
+    max-width: calc(100% - 442px - 24px);
+    overflow: hidden;
+  }
   body:has(.desk, .hud-panel.at-right) .views > span {
     display: none;
   }
-}
-@media (min-width: 768px) and (max-width: 1120px) {
+  body:has(.desk, .hud-panel.at-right) .hud-hint {
+    max-width: calc(100% - 442px - 24px);
+  }
+  body:has(.desk, .hud-panel.at-right) .hud-hint > span {
+    min-width: 0;
+  }
   body:has(.desk, .hud-panel.at-right) .mini-map {
     display: none;
+  }
+}
+/* Narrow desktop windows: the centred bottom bars (view switcher, place hint)
+   would reach the mini-map at bottom-left (206px wide). Keep their left edge
+   clear of it — the centre simply stops moving left below ~876px, so wide
+   windows are untouched and there is no jump at the boundary. */
+@media (min-width: 768px) and (max-width: 1000px) and (min-height: 501px) {
+  .views {
+    left: max(50%, 438px);
+  }
+  .hud-hint {
+    left: max(50%, 438px);
+    max-width: calc(100% - 476px);
+  }
+  .hud-hint > span {
+    min-width: 0;
   }
 }
 /* Tesla-style panel for the luxury cars: specs, Autopilot destinations, paint. */

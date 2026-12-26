@@ -2566,9 +2566,10 @@ export default function App() {
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
   const enter = (back = false) => {
-    // Phones skip the opening drop altogether: sweeping in over new geometry
-    // is where its frames went, and on a phone the drop is pure cost.
-    const calm = LEAN || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // The cinematic drop plays everywhere: boot now loads and warms every
+    // model and shader before Enter, so the descent has no decoding left to
+    // hitch on. Only a reduced-motion preference lands the visitor directly.
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();

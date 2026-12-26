@@ -27,6 +27,20 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R37) — Cinematic drop back everywhere; desktop map/navigation overlap fixed
+
+The opening drop plays on phones again as well as desktop: since R36 every
+model and shader is loaded and warmed before Enter, the descent has no
+decoding left to hitch on (a reduced-motion preference still lands the
+visitor directly). On desktop, the centred bottom bars — the View-mode
+switcher and the place hint — could slide over the bottom-left mini-map in
+narrower windows, and beside an open panel (Map, avatar, practice) the
+re-centring only applied up to 1340px. Now the bars keep their left edge
+clear of the mini-map in narrow windows (their centre simply stops moving
+left below ~876px, so wide windows are untouched), and beside any open
+panel they re-centre in the free space at every desktop width, capped to
+that space, while the mini-map rests until the panel closes.
+
 ### 25 December 2026 (R36) — No graphics pop-ups; everything loads up front, no deferral logic
 
 Automatic graphics changes (and the low-battery frame saving) no longer pop
