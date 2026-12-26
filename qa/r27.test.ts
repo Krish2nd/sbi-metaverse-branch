@@ -56,6 +56,8 @@ export function run() {
       "cinematic drop is kept on phones and desktop; only reduced-motion lands directly");
     ok(app.includes('className="brace"') && app.includes("Brace yourself") && !app.includes('className="arrive"'),
       "Enter answers instantly with a brace-yourself transition; no blank white fade");
+    ok(app.includes("const LECTURE") && app.includes("npcs.talk(trainer"),
+      "the conference instructor narrates each slide aloud while the visitor is in the hall");
     const css = readFileSync("src/index.css", "utf8");
     ok(css.includes("body:has(.desk, .hud-panel.at-right) .mini-map") && css.includes("left: max(50%, 438px)"),
       "desktop bottom bars clear the mini-map in narrow windows and beside open panels");

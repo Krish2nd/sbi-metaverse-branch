@@ -27,6 +27,16 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R41) — The conference class is spoken, not mimed
+
+Sanjay at the lectern was gesturing through his slides in complete silence.
+He now narrates each slide as it turns while the visitor is in the hall —
+in the visitor's chosen language, in his own voice, with lip-sync and
+gestures, and as captions when sound is off. Entering mid-slide speaks
+that slide; leaving and returning re-speaks it; and the lesson pauses
+while Sanjay is chatting with the visitor, a desk panel is open, or Eva
+is speaking, resuming at the next slide change.
+
 ### 26 December 2026 (R40) — Autopilot thinks: proper lane, vehicle gaps, back-out recovery; traffic never shoves
 
 Autopilot now drives in the traffic lane (the old lane offset left it

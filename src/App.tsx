@@ -124,6 +124,20 @@ const OVER = new THREE.Vector3(9, 5.5, 39);
 const DOWN = new THREE.Vector3(-5, 2.2, 31);
 const FRONT = new THREE.Vector3(0, 4.6, 12);
 
+/** What Sanjay says over each slide of the safe-banking class (the slides
+ *  themselves are in upstairs.ts and turn every 14 seconds). */
+const LECTURE: Line[] = [
+  ["Keep these secret. OTP, PIN, CVV and password — the bank never asks for them, not on the phone, not in a message.",
+   "इन्हें गुप्त रखें। OTP, PIN, CVV और पासवर्ड — बैंक इन्हें कभी नहीं माँगता, न फ़ोन पर, न मैसेज में।",
+   "हे गुप्त ठेवा. OTP, PIN, CVV आणि पासवर्ड — बँक हे कधीच मागत नाही, ना फोनवर, ना संदेशात."],
+  ["A PIN is only for paying. You never need your UPI PIN to receive money. If someone asks for it, stop.",
+   "PIN सिर्फ़ भुगतान के लिए है। पैसे पाने के लिए UPI PIN कभी ज़रूरी नहीं। कोई माँगे तो रुक जाएँ।",
+   "PIN फक्त पेमेंटसाठी आहे. पैसे मिळवण्यासाठी UPI PIN कधीच लागत नाही. कोणी मागितले तर थांबा."],
+  ["If money is gone, call 1930 at once. Block the card or the account. Then report it at cybercrime.gov.in.",
+   "पैसे चले गए हों तो तुरंत 1930 पर कॉल करें। कार्ड या खाता ब्लॉक करें। फिर cybercrime.gov.in पर रिपोर्ट करें।",
+   "पैसे गेले असतील तर लगेच 1930 वर कॉल करा. कार्ड किंवा खाते ब्लॉक करा. मग cybercrime.gov.in वर तक्रार करा."],
+];
+
 interface GameRefs {
   drive: Drive;
   /** Gets into a model the visitor added. */
@@ -1724,6 +1738,7 @@ export default function App() {
       let blend = 1;
       let lastMode: Mode = modeRef.current;
       let elapsedSim = 0;
+      let lecturePage = -1;
       let uiTimer = 0;
       let fpsUiTimer = 0;
       let annTimer = 55;
@@ -2112,6 +2127,27 @@ export default function App() {
         npcs.raining = skyRef.current.rain;
         guide.raining = skyRef.current.rain;
         npcs.update(dt, t, player.pos, world, world.city, vr.active ? player.pos : camera.position);
+        // The conference class: Sanjay narrates each slide as it turns, so the
+        // lesson is actually spoken (voice, lips and captions) while the
+        // visitor is in the hall — not just gestured at in silence. Leaving
+        // and returning re-narrates the slide on show; a chat with him, a
+        // desk panel or Eva speaking takes precedence and pauses the lesson.
+        {
+          const trainer = npcs.at("trainer");
+          if (trainer) {
+            const inHall = Math.abs(player.pos.y - trainer.pos.y) < 2 && Math.hypot(player.pos.x - trainer.pos.x, player.pos.z - trainer.pos.z) < 9.5;
+            if (!inHall) lecturePage = -1;
+            else if (!talkRef.current && !deskRef.current && guide.speakingUntil <= performance.now() / 1000) {
+              const page = Math.floor(t / 14) % LECTURE.length;
+              if (page !== lecturePage) {
+                lecturePage = page;
+                const text = say(langStore.get(), LECTURE[page]);
+                const seconds = audio.speak(text, speechTag(langStore.get()), VOICE_OF.trainer);
+                npcs.talk(trainer, seconds, text);
+              }
+            }
+          }
+        }
 
         // A staff answer keeps playing after the talk panel closes. It stops when the
         // visitor walks away from that person, or clearly turns away from them.
