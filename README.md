@@ -38,6 +38,16 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R53) — Smaller portrait map dial; landscape map + joystick hug the left edge
+
+On portrait phones the live-map dial shrinks from 76 px to 64 px, so more
+of the scene stays visible and the dial stops crowding the centre. In
+landscape phones both the map dial and the joystick move from an 18 px
+left inset to 6 px (safe-area still honoured), keeping the two flush with
+each other while clearing proper visual space in the middle of the
+screen. Sizes otherwise unchanged (landscape dial 82 px, stick 102 px).
+QA (r27) passes.
+
 ### 26 December 2026 (R52) — Phone map-dial sizes actually apply now; menu ❌ can no longer reopen itself
 
 Two root causes from the landscape screenshot. First, cascade order:

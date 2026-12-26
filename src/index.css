@@ -1098,8 +1098,8 @@ kbd {
   body .mini-map {
     top: calc(112px + var(--safe-t));
     left: calc(18px + var(--safe-l));
-    width: 76px;
-    height: 76px;
+    width: 64px;
+    height: 64px;
   }
   .mini-map-name {
     display: none;
@@ -1215,11 +1215,12 @@ kbd {
   }
   body .mini-map {
     top: calc(58px + var(--safe-t));
-    left: calc(18px + var(--safe-l));
+    left: calc(6px + var(--safe-l));
     width: 82px;
     height: 82px;
   }
   .hud-stick {
+    left: calc(6px + var(--safe-l));
     width: 102px;
     height: 102px;
   }
