@@ -1388,6 +1388,7 @@ export default function App() {
       // tapped mid-compile is recorded in pendingTier and applied when the
       // warm-up ends, instead of switching underneath it.
       let pendingTier: QualityTier | null = null;
+      let tierBusy = false;
       const tick = () => new Promise<void>((r) => window.setTimeout(r, 0));
       const compileChunked = async (deadline = Infinity): Promise<boolean> => {
         const mats = new Set<THREE.Material>();
@@ -1486,9 +1487,25 @@ export default function App() {
         })();
         return entryPromise;
       };
+      // Presents one frame right now, in the same task as a tier switch:
+      // setPixelRatio resized (and cleared) the canvas, so drawing here
+      // means the compositor never gets to show the black clear — the
+      // previous picture simply freezes for the compile instead.
+      const presentOnce = () => {
+        if (!effects.render(scene, camera)) renderer.render(scene, camera);
+      };
       chooseTierShared = (v) => {
         if (warmingEntry) { pendingTier = v; return; }
-        requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
+        if (tierBusy) return;
+        tierBusy = true;
+        requestAnimationFrame(() => window.setTimeout(() => {
+          try {
+            quality.set(v);
+            presentOnce();
+          } finally {
+            requestAnimationFrame(() => requestAnimationFrame(() => { tierBusy = false; }));
+          }
+        }, 0));
       };
 
       const assets = new AssetManager(camera, renderer, scene, world, {

@@ -38,6 +38,25 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R79) — Tier switches present a frame instead of flashing black
+
+Audit against external freeze advice: this app already keeps one
+renderer for the whole visit (no canvas remount on quality change),
+caps pixel ratio per tier (Low 0.75×, Medium 1.35/1.25, High 1.5/1.75),
+disables shadows and post effects below High, warms shaders in slices
+behind the opening card and brace, disposes shadow maps and environment
+targets on change, and listens for lost WebGL contexts. It deliberately
+avoids the common snippet pattern of marking every material
+needsUpdate (and switching shadow map type) on a quality change — that
+forces a full synchronous recompile, i.e. the freeze itself. Two
+switch-time items remained: a tier change resizes the canvas (black
+until the next presented frame), and rapid double-taps could queue a
+second resize mid-compile. A deliberate tier tap now presents one frame
+synchronously in the same task as the resize — the previous picture
+freezes briefly instead of flashing black — and further taps are
+ignored until the switch has presented. QA (r27, drive, autopilot)
+passes.
+
 ### 26 December 2026 (R78) — Opening the menu no longer turns the screen black
 
 The first menu tap switched the phone to High in the background to warm
