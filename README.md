@@ -38,6 +38,16 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R71) — Driver's hands uncrossed: they grip their own side of the wheel
+
+Since R69 the driver's hands reached across each other: the right hand
+was sent to the left side of the rim and the left hand to the right.
+The wheel's local +x is the driver's left (facing +z, their right is
+-x), so the two grip angles were assigned to the wrong hands. Swapped
+— the right hand now grips just below 3 o'clock on its own side and
+the left hand just below 9, for the visitor and the traffic drivers
+alike. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R70) — Nobody sits on Eva (or anyone) mid-seating
 
 The visitor could take Eva's desk chair while she was gliding into it —

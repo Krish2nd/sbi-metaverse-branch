@@ -12,9 +12,11 @@ export interface SteeringWheel {
   spin: THREE.Group;
 }
 
-/** Where the hands grip the rim: just below 3 o'clock and just below 9. */
-export const GRIP_RIGHT = -0.7;
-export const GRIP_LEFT = Math.PI + 0.7;
+/** Where the hands grip the rim: just below 3 and 9 o'clock. The wheel's
+    local +x is the driver's left (they face +z, so their right is -x), which
+    is why the right hand grips at PI + 0.7 — swapped, the hands cross. */
+export const GRIP_RIGHT = Math.PI + 0.7;
+export const GRIP_LEFT = -0.7;
 
 let rimGeo: THREE.TorusGeometry | undefined;
 let spokeGeo: THREE.BoxGeometry | undefined;
