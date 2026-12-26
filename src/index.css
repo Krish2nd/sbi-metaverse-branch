@@ -657,14 +657,14 @@ kbd {
 .hud-stick {
   left: calc(18px + var(--safe-l));
   bottom: calc(22px + var(--safe-b));
-  border: 1.5px solid rgba(125, 184, 255, 0.55);
-  background: radial-gradient(circle at 50% 38%, rgba(32, 54, 96, 0.88), rgba(8, 15, 30, 0.9));
+  border: 1.5px solid rgba(125, 184, 255, 0.45);
+  background: radial-gradient(circle at 50% 38%, rgba(150, 195, 255, 0.22), rgba(24, 44, 82, 0.17) 60%, rgba(9, 18, 36, 0.15));
   box-shadow:
-    0 10px 28px rgba(2, 6, 18, 0.5),
-    inset 0 0 24px rgba(59, 130, 246, 0.25),
-    0 0 18px rgba(59, 130, 246, 0.22);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+    0 10px 28px rgba(2, 6, 18, 0.28),
+    inset 0 0 24px rgba(120, 180, 255, 0.12),
+    0 0 18px rgba(59, 130, 246, 0.12);
+  -webkit-backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+  backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
 }
 .hud-knob {
   background: radial-gradient(circle at 35% 30%, #ffffff, #bcd6ff 55%, #7fb0ff);
@@ -708,6 +708,33 @@ kbd {
 .hud-actions {
   right: calc(18px + var(--safe-r));
   bottom: calc(22px + var(--safe-b));
+}
+/* Play controls only (wave, run, jump, tap, horn, brake): almost-clear
+   glass like the driving pill — menu bars keep their solid .glass, and
+   lit buttons keep their solid blue .hud-on so the state still pops. */
+.hud-actions button {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.03) 45%, rgba(255, 255, 255, 0) 65%),
+    linear-gradient(160deg, rgba(24, 44, 82, 0.26), rgba(9, 18, 36, 0.22));
+  border: 1px solid rgba(190, 220, 255, 0.35);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 16px rgba(120, 180, 255, 0.1);
+  -webkit-backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+  backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .hud-stick {
+    background: radial-gradient(circle at 50% 38%, rgba(32, 54, 96, 0.9), rgba(8, 15, 30, 0.92));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .hud-actions button {
+    background: linear-gradient(160deg, rgba(23, 42, 78, 0.94), rgba(8, 15, 30, 0.92));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Question field for the help screen */

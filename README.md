@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R86) — Play controls go almost-clear glass too
+
+The joystick dial and the on-screen action buttons (wave, run, jump,
+tap, horn, brake) now share the driving pill's almost-transparent
+glass: light navy wash, 5px backdrop blur, gloss sheen and bright
+edge light. The joystick knob and direction ticks stay solid, icons
+and shadows are unchanged, and a lit button (run on, tap ready)
+keeps its solid blue so the state still pops. Menu bars (top pill,
+view bar, panels) are untouched and keep their solid glass. Reduced-
+transparency preferences restore solid fills. Typecheck clean;
+CSS-only tweak.
+
 ### 26 December 2026 (R85) — Driving bar: almost-clear glass, a hint of blur
 
 Owner feedback on R84: the frosting was too much. The driving pill
