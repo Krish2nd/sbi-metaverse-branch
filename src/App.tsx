@@ -301,6 +301,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [inBranch, setInBranch] = useState(false);
   const inBranchRef = useRef(false);
+  const [carDetailOpen, setCarDetailOpen] = useState(false);
   // The movement keys are a reminder for the first half minute; Help lists them all.
   const [showKeys, setShowKeys] = useState(true);
   useEffect(() => {
@@ -3048,6 +3049,10 @@ export default function App() {
   const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk || !!extra);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
+  // The car detail panel belongs to the current drive.
+  useEffect(() => {
+    if (!driving) setCarDetailOpen(false);
+  }, [driving]);
   // Tap (not drag) outside an open sheet closes it, like a sheet in any app:
   // the ✕ stays, but nobody has to hunt for it. A drag that starts outside —
   // looking around past the sheet — never closes it, and the closing tap is
@@ -3057,7 +3062,8 @@ export default function App() {
   useEffect(() => {
     const menuFamily = menuOpen || liftOpen || assetsOpen || helpOpen || !!panel;
     const phoneSheets = compact && (chatOpen || !!desk || !!extra);
-    if (!menuFamily && !phoneSheets) return;
+    const detail = carDetailOpen && !!driving;
+    if (!menuFamily && !phoneSheets && !detail) return;
     const INSIDE = ".hud-panel, .desk, .hud-top, .bar, .hud-status, .hud-side, .driving-bar, .hud-hint, .hud-stick, .hud-actions, .tesla, .ask-bar, .mini-map";
     let start: { x: number; y: number; t: number } | null = null;
     const inside = (e: Event) => e.target instanceof HTMLElement && !!e.target.closest(INSIDE);
@@ -3074,6 +3080,7 @@ export default function App() {
         setDesk(null);
         setExtra(null);
       }
+      if (detail) setCarDetailOpen(false);
     };
     const tapOutside = (x: number, y: number): boolean => {
       if (!start) return false;
@@ -3111,7 +3118,7 @@ export default function App() {
       window.removeEventListener("pointerup", up, true);
       window.removeEventListener("touchend", tEnd, true);
     };
-  }, [menuOpen, chatOpen, liftOpen, assetsOpen, helpOpen, panel, desk, extra, compact]);
+  }, [menuOpen, chatOpen, liftOpen, assetsOpen, helpOpen, panel, desk, extra, compact, carDetailOpen, driving]);
   const restricted = hint.startsWith(LOCKED);
   const hintName = restricted ? hint.slice(LOCKED.length) : hint;
   const joinGuide = () => {
@@ -3123,6 +3130,7 @@ export default function App() {
     showToast("You are next to Eva");
   };
   const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
+  const drivingCar = driving ? G.current?.drive.car ?? undefined : undefined;
   const carName = driving ? G.current?.drive.car?.name ?? "" : "";
   const statusPills = (
     <>
@@ -3259,22 +3267,21 @@ export default function App() {
             </>
           )}
 
-      {luxCar && !docked && (
-        <div className="tesla" role="group" aria-label={tr("Luxury car controls", "लग्ज़री कार नियंत्रण", "लक्झरी कार नियंत्रणे")}>
-          <details>
-            <summary>
-              <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-[#e6bd28]" />
-              <span className="tesla-name">{luxCar.name}</span>
-              <span ref={autoSpeedRef} className="tesla-speed">0 km/h</span>
-              <Icon name="next" className="h-4 w-4 shrink-0 opacity-60" />
-            </summary>
-            <div className="tesla-body">
-              {luxCar.blurb && <p className="tesla-blurb">{tr(...luxCar.blurb)}</p>}
-              <div className="tesla-specs">
-                <span>{Math.round((luxCar.top ?? 19) * 3.6)} km/h top</span>
-                <span>0–100 · {((27.8 / (luxCar.accel ?? 4.4)) * 1.25).toFixed(1)}s</span>
-                <span>{tr("Autopilot", "ऑटोपायलट", "ऑटोपायलट")}</span>
-              </div>
+      {drivingCar && carDetailOpen && !docked && (
+        <div className="tesla" role="group" aria-label={tr("Car details", "कार विवरण", "कार तपशील")}>
+          <div className="tesla-head">
+            <Icon name="wheel" solid className={`h-5 w-5 shrink-0 ${luxCar ? "text-[#e6bd28]" : "text-[#8fd0ff]"}`} />
+            <span className="tesla-name">{drivingCar.name}</span>
+            <span ref={autoSpeedRef} className="tesla-speed">0 km/h</span>
+            <button className="icon-btn shrink-0" aria-label={tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा")} onClick={() => setCarDetailOpen(false)}><Icon name="close" /></button>
+          </div>
+          <div className="tesla-body">
+            {luxCar?.blurb && <p className="tesla-blurb">{tr(...luxCar.blurb)}</p>}
+            <div className="tesla-specs">
+              <span>{Math.round((drivingCar.top ?? 19) * 3.6)} km/h top</span>
+              {luxCar && <span>0–100 · {((27.8 / (luxCar.accel ?? 4.4)) * 1.25).toFixed(1)}s</span>}
+              <span>{tr("Autopilot", "ऑटोपायलट", "ऑटोपायलट")}</span>
+            </div>
               {autoUi?.active ? (
                 <div className="tesla-auto">
                   <span className="min-w-0 flex-1 truncate">{tr("Autopilot to", "ऑटोपायलट:", "ऑटोपायलट:")} {autoUi.label}</span>
@@ -3302,14 +3309,13 @@ export default function App() {
                   </div>
                 </>
               )}
-              {(luxCar.root.userData.paintMat || luxCar.root.userData.repaint) && (
+              {luxCar && (luxCar.root.userData.paintMat || luxCar.root.userData.repaint) && (
                 <button className="btn btn-sm tesla-paint" onClick={() => G.current?.repaintLuxury()}>
                   <Icon name="shuffle" className="h-4 w-4" /> {tr("Change paint", "रंग बदलें", "रंग बदला")}
                 </button>
               )}
               <p className="tesla-note">{tr("Touch the stick or a key to take the wheel yourself.", "स्टिक छूते ही नियंत्रण आपके हाथ में।", "स्टिक दाबताच नियंत्रण तुमच्याकडे.")}</p>
-            </div>
-          </details>
+          </div>
         </div>
       )}
           <div className={`hud-side pointer-events-none absolute z-20 flex-col items-start gap-2 ${compact && (desk || extra) && landscape ? "hidden" : "flex"}`}>
@@ -3349,10 +3355,16 @@ export default function App() {
               <div className="driving-bar glass" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
                 <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
                 <span className="min-w-0 max-w-[130px] truncate font-semibold">{carName}</span>
-                <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>
+                <span className="mx-0.5 h-5 w-px shrink-0 bg-line" aria-hidden="true" />
+          <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>
+          {drivingCar && (
+            <button className="icon-btn !h-8 !w-8 shrink-0" aria-label={carDetailOpen ? tr("Close car details", "कार विवरण बंद करें", "कार तपशील बंद करा") : tr("Car details", "कार विवरण", "कार तपशील")} aria-expanded={carDetailOpen} onClick={() => setCarDetailOpen((v) => !v)}>
+              <Icon name="next" className={`h-4 w-4 transition-transform ${carDetailOpen ? "rotate-90" : ""}`} />
+            </button>
+          )}
                 {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
                 {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
-                <button className="btn btn-sm btn-go shrink-0" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
+                <button className="btn btn-sm btn-go shrink-0" title="Key E" onClick={() => G.current?.leaveCar()}><Icon name="car" solid className="h-[18px] w-[18px]" />{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
               </div>
             )}
 

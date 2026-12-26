@@ -246,7 +246,8 @@ input[type="checkbox"].switch:checked::before {
 .hud-panel,
 .desk,
 .hud-pill,
-.hud-toast {
+.hud-toast,
+.tesla {
   --panel: #14264a;
   --ink: #eef4ff;
   --ink-2: #a8bedd;
@@ -336,9 +337,9 @@ input[type="checkbox"].switch:checked::before {
   bottom: calc(12px + var(--safe-b));
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   border-radius: 999px;
-  padding: 6px 8px 6px 14px;
+  padding: 5px 6px 5px 12px;
   max-width: calc(100vw - 24px);
 }
 /* Beside an open panel, what stays on the scene moves over so that nothing is covered.
@@ -419,17 +420,12 @@ input[type="checkbox"].switch:checked::before {
   -webkit-backdrop-filter: blur(14px) saturate(1.2);
   overflow: hidden;
 }
-.tesla summary {
+.tesla-head {
   display: flex;
   align-items: center;
   gap: 9px;
   min-height: 48px;
-  padding: 10px 14px;
-  cursor: pointer;
-  list-style: none;
-}
-.tesla summary::-webkit-details-marker {
-  display: none;
+  padding: 10px 8px 10px 14px;
 }
 .tesla-name {
   font-weight: 700;

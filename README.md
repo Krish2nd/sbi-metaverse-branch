@@ -38,6 +38,21 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R49) — Compact driving bar with a ▶ that opens car details (outside-tap closes)
+
+The driving bar is now the tight single pill from the screenshot —
+steering icon, car name, divider, live speed — with a small ▶ button
+after the speed and a car-icon Get out button, in one compact bar so the
+scene keeps more room. Tapping ▶ opens the car detail panel (name, specs,
+Autopilot destinations, paint for luxury cars, Take over while
+autopiloting); tapping ▶ again, its ✕, or anywhere outside it (a tap,
+never a drag-look — same rule as the menus) closes it. The panel no
+longer sits permanently on screen as a collapsed card: it appears only
+when opened, and it closes itself when you get out of the car. It works
+for every car you can drive, not only the luxury ones — Autopilot
+destinations included; luxury-only extras (blurb, 0–100 figure, repaint)
+show only where they apply. QA (r27, autopilot, drive, solid) passes.
+
 ### 26 December 2026 (R48) — The exact phone/landscape layout: circular map dial top-left, pin & caption toggles only inside the branch
 
 Following the supplied portrait-phone and landscape screenshots literally:
