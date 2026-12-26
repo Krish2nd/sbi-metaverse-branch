@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Matches the web --background (#0a0e1a) so cold start shows no white flash. -->
+    <!-- Matches the web background (#0a0e1a) so cold start shows no white flash. -->
     <style name="Theme.SBIMetaverse" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">#0a0e1a</item>
         <item name="android:statusBarColor">#0a0e1a</item>
