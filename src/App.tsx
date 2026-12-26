@@ -259,6 +259,21 @@ let chooseTierShared: ((v: QualityTier) => void) | null = null;
 /** Holds the render loop still while the High pipeline rehearses. */
 let holdLoopShared = false;
 
+/** Freeze watchdog log: every >1.5s stall during play, kept on the device. */
+interface FreezeLog { at: string; after: string; gap: string; act: string }
+let freezeLogs: FreezeLog[] = [];
+try {
+  const raw = localStorage.getItem("sbi-freezes");
+  if (raw) freezeLogs = JSON.parse(raw) as FreezeLog[];
+} catch { /* first run */ }
+const saveFreezeLogs = () => {
+  try { localStorage.setItem("sbi-freezes", JSON.stringify(freezeLogs.slice(-15))); } catch { /* full/blocked */ }
+};
+const fmtDur = (s: number) => {
+  const t = Math.round(s);
+  return t >= 60 ? `${Math.floor(t / 60)}m${t % 60}s` : `${t}s`;
+};
+
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -322,6 +337,13 @@ export default function App() {
   const [autoUi, setAutoUi] = useState<{ label: string; active: boolean; arrived?: boolean } | null>(null);
   const autoUiRef = useRef<(v: { label: string; active: boolean; arrived?: boolean } | null) => void>(() => undefined);
   autoUiRef.current = (v) => setAutoUi(v);
+  const [freezeNote, setFreezeNote] = useState(() =>
+    freezeLogs.length
+      ? `${freezeLogs.length} freeze${freezeLogs.length === 1 ? "" : "s"} logged · last ${freezeLogs[freezeLogs.length - 1].gap} (${freezeLogs[freezeLogs.length - 1].act.split(" ")[0]})`
+      : ""
+  );
+  const freezeUiRef = useRef<(v: string) => void>(() => undefined);
+  freezeUiRef.current = (v) => setFreezeNote(v);
   const [gpsUi, setGpsUi] = useState<{ label: string } | null>(null);
   const gpsUiRef = useRef<(v: { label: string } | null) => void>(() => undefined);
   gpsUiRef.current = (v) => setGpsUi(v);
@@ -1858,6 +1880,7 @@ export default function App() {
       const onContextLost = (e: Event) => {
         e.preventDefault();
         contextGone = true;
+        ctxLost++;
         window.clearTimeout(rescue);
         if (!document.hidden) rescueSoon();
       };
@@ -1874,6 +1897,9 @@ export default function App() {
         renderer.shadowMap.needsUpdate = true;
       };
       let contextGone = false;
+      let ctxLost = 0;
+      let lastLoopT = performance.now();
+      let lastShowT = -1e9;
       let rescue = 0;
       /** The browser did not bring the picture back: load the page again and go on from here. */
       const rescueSoon = () => {
@@ -1881,7 +1907,7 @@ export default function App() {
           if (!contextGone || disposed) return;
           remember();
           location.reload();
-        }, 5000);
+        }, 10000);
       };
 
       // -------- Keeping the visit --------
@@ -2013,13 +2039,17 @@ export default function App() {
         // Stop the GPU work instead of leaving the phone rendering in secret.
         renderer.setAnimationLoop(null);
         audio.sleep(true);
-        // After a few seconds away, hand back graphics memory so the phone keeps the page.
+        // After a longer stretch away, hand back graphics memory so the
+        // phone keeps the page. (Shorter absences used to purge everything
+        // at 4s, and returning then re-uploaded every texture as a
+        // multi-second freeze.)
         if (LEAN && !vr.active)
           sleepTimer = window.setTimeout(() => {
             if (document.hidden && !contextGone) releaseGpu(scene, [world.sun]);
-          }, 4000);
+          }, 20000);
       };
       const onShow = () => {
+        lastShowT = performance.now();
         window.clearTimeout(sleepTimer);
         audio.sleep(false);
         if (resumeLoop && !disposed) renderer.setAnimationLoop(resumeLoop);
@@ -2169,11 +2199,12 @@ export default function App() {
       let lastCar = 0;
       const loop = () => {
         if (disposed || document.hidden) return;
-        if (holdLoopShared) return;
+        if (holdLoopShared) { lastLoopT = performance.now(); return; }
         try {
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
         if (!startedRef.current) {
           clock.getDelta();
+          lastLoopT = performance.now();
           return;
         }
         // No frame cap here — the display's own rate governs. The old 60/30
@@ -2183,6 +2214,25 @@ export default function App() {
         // down by the fixed graphics tier (see QualityManager), not by
         // skipping presented frames.
         const dtMs = clock.getDelta() * 1000;
+        {
+          const nowT = performance.now();
+          const wallGap = nowT - lastLoopT;
+          lastLoopT = nowT;
+          if (wallGap > 1500 && startedRef.current && !document.hidden && !vr.active && nowT - lastShowT > 2000) {
+            const act = drive.car ? "driving" : sail.boat ? "sailing" : player.seat ? "seated" : modeRef.current;
+            const backS = nowT - lastShowT < 120000 ? `${Math.round((nowT - lastShowT) / 1000)}s` : "-";
+            const heap = (((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576);
+            freezeLogs.push({
+              at: new Date().toLocaleTimeString(),
+              after: fmtDur(elapsedSim),
+              gap: fmtDur(wallGap / 1000),
+              act: `${act} models:${modelsReady ? "ready" : "LOADING"} ctx:${ctxLost} back:${backS} heap:${Math.round(heap)}MB`,
+            });
+            if (freezeLogs.length > 15) freezeLogs = freezeLogs.slice(-15);
+            saveFreezeLogs();
+            freezeUiRef.current(`${freezeLogs.length} freeze${freezeLogs.length === 1 ? "" : "s"} logged · last ${fmtDur(wallGap / 1000)} (${act})`);
+          }
+        }
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
@@ -2795,34 +2845,47 @@ export default function App() {
       // itself starts with nothing left to hitch on. Enter stays disabled
       // (booting) until this finishes — with a one-minute failsafe so a hung
       // download can never strand the visitor on the card forever.
+      let modelsReady = false;
       const far = world.horizon.farTrees.load().then(() => true, () => false);
       const bootLoads = Promise.all([loadLeadPeople(), world.city.loadModels(world.horizon.nearTrees), far]).then(async ([, near, distant]) => {
+        modelsReady = true;
         if (!disposed && !(near && distant)) showToast("Detailed cars and trees could not load. Simple ones are shown.");
         // Street models landed (or not): re-pose the traffic drivers on
         // whichever steering wheels the cars ended up with.
         for (const d of trafficDrivers) d.posed = false;
         // Warm the graphics pipeline now the scene is complete: shader
         // compiles and texture uploads happen here, not on the first frames.
+        // Sliced, and the synchronous full compile is skipped entirely if
+        // the visitor already entered via the failsafe: landing that lump
+        // during play was a multi-second freeze of its own.
         if (disposed) return;
-        try {
-          await renderer.compileAsync(scene, camera);
-        } catch {
-          /* whatever remains compiles on its first frame */
+        if (!startedRef.current) {
+          try {
+            await renderer.compileAsync(scene, camera);
+          } catch {
+            /* whatever remains compiles on its first frame */
+          }
         }
         if (disposed) return;
         try {
           const seen = new Set<THREE.Texture>();
+          const textures: THREE.Texture[] = [];
           scene.traverse((o) => {
             const mat = (o as THREE.Mesh).material;
             for (const m of Array.isArray(mat) ? mat : mat ? [mat] : []) {
               for (const v of Object.values(m as unknown as Record<string, unknown>)) {
                 if (v instanceof THREE.Texture && !seen.has(v)) {
                   seen.add(v);
-                  renderer.initTexture(v);
+                  textures.push(v);
                 }
               }
             }
           });
+          for (let i = 0; i < textures.length; i += 12) {
+            if (disposed) return;
+            for (const t of textures.slice(i, i + 12)) renderer.initTexture(t);
+            await new Promise<void>((r) => window.setTimeout(r, 0));
+          }
         } catch {
           /* warm-up only; first frames upload as usual */
         }
@@ -3817,6 +3880,7 @@ export default function App() {
           {menuOpen && (
             <MobileMenu
               short={!compact}
+              freezeNote={freezeNote}
               mode={mode}
               sky={sky}
               rain={rain}

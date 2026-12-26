@@ -38,6 +38,24 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R77) — Freeze watchdog; post-load warm-up sliced
+
+Freezes of 5–15 seconds during play at Low pointed away from rendering:
+the suspects are main-thread lumps landing mid-session. Two are removed
+outright: the post-load pipeline warm-up (one synchronous full-scene
+compile plus every-texture upload) is now sliced into small batches, and
+the synchronous compile is skipped entirely if the visitor entered
+through the 60-second failsafe while loads were still running, so it can
+no longer land during play as one lump. Backgrounding now hands back
+graphics memory after 20 seconds instead of 4 (short app switches no
+longer purge every texture, whose re-upload froze the return), and a
+lost WebGL context gets 10 seconds to restore before the self-reload
+rescue. A freeze watchdog now logs every stall over 1.5 seconds — when,
+what you were doing, whether models were still loading, context losses,
+time since returning to the app, JS heap — with a one-line summary in the
+menu footer (“N freezes logged · last …”), kept on the device for
+diagnosis. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R76) — Entry warm-up at your own tier; brace/drop timings held
 
 R75 rehearsed the full High pipeline behind the brace, and on phones

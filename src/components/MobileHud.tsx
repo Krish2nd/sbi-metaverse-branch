@@ -139,6 +139,8 @@ interface MenuProps {
   /** Graphics quality, chosen right at the top of the menu so it is never buried. */
   quality: QualityTier;
   onQuality: (q: QualityTier) => void;
+  /** Freeze-watchdog summary shown under the version line. */
+  freezeNote?: string;
 }
 
 /** Every control that does not need to be on screen while walking. */
@@ -245,7 +247,8 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R76</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R77</div>
+      {p.freezeNote && <div className="pb-3 text-center text-[11px] text-ink-2">{p.freezeNote}</div>}
     </div>
   );
 }
