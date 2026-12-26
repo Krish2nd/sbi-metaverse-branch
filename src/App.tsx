@@ -344,15 +344,24 @@ export default function App() {
   const [bracing, setBracing] = useState(false);
   const [braceStart, setBraceStart] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
-  // Branch features on the brace screen: four at a time, rolling forward
-  // in sequence every 3 seconds from a fresh starting point per entry.
+  // Branch features on the brace screen: three at a time; the first group
+  // holds a full 4 seconds, then groups roll every 3 seconds in sequence
+  // from a fresh starting point per entry, until the drop takes over.
   useEffect(() => {
     if (!bracing) return;
     setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
-    const id = window.setInterval(() => {
+    let alive = true;
+    let id = 0;
+    const step = () => {
+      if (!alive) return;
       setBraceStart((i) => (i + 1) % BRACE_FEATURES.length);
-    }, 3000);
-    return () => window.clearInterval(id);
+      id = window.setTimeout(step, 3000);
+    };
+    id = window.setTimeout(step, 4000);
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
   }, [bracing]);
   const [bootError, setBootError] = useState<string | null>(null);
   const [peopleStatus, setPeopleStatus] = useState<"loading" | "ready" | "partial">("loading");
@@ -2729,9 +2738,9 @@ export default function App() {
     // the HUD mount all happen out of sight instead of as a blank hitch after
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
-    // Fresh entries get the full feature-tour brace (two groups, 3s each);
-    // invited and calm entries land quickly, as before.
-    const braceMs = invited || calm ? 980 : 6000;
+    // Fresh entries get the full feature-tour brace (first group 4s, then
+    // 3s groups until the drop); invited/calm land quickly, as before.
+    const braceMs = invited || calm ? 980 : 7000;
     setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);
@@ -4133,7 +4142,7 @@ export default function App() {
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
             <div className="brace-features" key={braceStart}>
-              {[0, 1, 2, 3].map((k) => {
+              {[0, 1, 2].map((k) => {
                 const i = (braceStart + k) % BRACE_FEATURES.length;
                 return (
                   <p key={i} className="brace-feat">

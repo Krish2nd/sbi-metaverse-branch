@@ -38,6 +38,14 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R64) — Brace features: three at a time, first group a full 4 seconds
+
+Four lines at 3 seconds rushed the read. The brace now serves three
+features at a time: the first group holds a full 4 seconds, then
+groups roll every 3 seconds in sequence until the cinematic drop
+starts under the fade (fresh entries ≈7s; invited/calm still land
+quickly). QA (r27) passes.
+
 ### 26 December 2026 (R63) — Brace features: four at a time for 3 seconds; boot narration shuffled
 
 Last brace change: features now serve four at a time for a full 3
