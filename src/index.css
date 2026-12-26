@@ -600,6 +600,19 @@ input[type="checkbox"].switch:checked::before {
   translate: -50% 0;
   max-width: min(440px, calc(100vw - 24px));
   border-radius: 999px;
+  /* Almost-clear glass like the driving pill: the scene shows through,
+     sheen + edge light + text shadow keep the suggestion readable. */
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(160deg, rgba(24, 44, 82, 0.24), rgba(9, 18, 36, 0.2));
+  border: 1px solid rgba(190, 220, 255, 0.35);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 0 18px rgba(120, 180, 255, 0.1);
+  -webkit-backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+  backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+  text-shadow: 0 1px 8px rgba(3, 8, 20, 0.45);
 }
 kbd {
   display: inline-flex;
@@ -724,6 +737,13 @@ kbd {
   -webkit-backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
   backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
 }
+.hud-actions button.hud-on {
+  /* Lit play button (tap ready / run on): glassy blue, still unmistakable. */
+  background: linear-gradient(180deg, rgba(96, 176, 255, 0.78), rgba(28, 98, 214, 0.68)) !important;
+  border-color: rgba(190, 220, 255, 0.55) !important;
+  -webkit-backdrop-filter: blur(5px) saturate(1.3) brightness(1.05);
+  backdrop-filter: blur(5px) saturate(1.3) brightness(1.05);
+}
 @media (prefers-reduced-transparency: reduce) {
   .hud-stick {
     background: radial-gradient(circle at 50% 38%, rgba(32, 54, 96, 0.9), rgba(8, 15, 30, 0.92));
@@ -732,6 +752,16 @@ kbd {
   }
   .hud-actions button {
     background: linear-gradient(160deg, rgba(23, 42, 78, 0.94), rgba(8, 15, 30, 0.92));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .hud-hint {
+    background: linear-gradient(160deg, rgba(23, 42, 78, 0.94), rgba(8, 15, 30, 0.92));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .hud-actions button.hud-on {
+    background: linear-gradient(180deg, #3d9bff, #1558d6) !important;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

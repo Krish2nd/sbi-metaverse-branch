@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R87) — Suggestion pill and lit tap button go glass too
+
+The centred hint pill (“Wheelchair Accessible Ramp”, “Say hello”, …)
+and the lit tap button were the last two solid blockers in the
+full-screen view: the pill is now almost-clear glass (same wash,
+sheen, edge light and 5px blur as the driving bar, placement and
+size unchanged), and a lit play button (tap ready, run on) is a
+translucent glassy blue instead of solid — still unmistakable,
+still with its glow. Top menu bars keep their solid blue lit state.
+Reduced-transparency preferences restore solid fills. Typecheck
+clean; CSS-only tweak.
+
 ### 26 December 2026 (R86) — Play controls go almost-clear glass too
 
 The joystick dial and the on-screen action buttons (wave, run, jump,
