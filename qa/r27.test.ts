@@ -61,6 +61,8 @@ export function run() {
     const qualitySrc = readFileSync("src/sbi/quality.ts", "utf8");
     ok(!qualitySrc.includes("prMul") && !qualitySrc.includes("drsTimer"),
       "no dynamic-resolution wandering in the quality manager");
+    ok(qualitySrc.includes('LEAN ? "low" : "high"'),
+      "Auto default starts low on phones/touch devices and high on computers");
     ok(app.includes("const LECTURE") && app.includes("npcs.talk(trainer"),
       "the conference instructor narrates each slide aloud while the visitor is in the hall");
     const css = readFileSync("src/index.css", "utf8");

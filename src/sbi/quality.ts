@@ -6,8 +6,10 @@ type EffectiveTier = Exclude<QualityTier, "auto">;
 
 /**
  * What the visitor chose, kept on the device. "Auto" picks once, by device
- * class, when the session starts: computers effectively at High, phones at
- * Medium. A fixed choice is respected as chosen.
+ * class, when the session starts: computers effectively at High, phones and
+ * touch devices at Low — the smoothest possible entry (no shadow pass,
+ * reduced interior lights). A fixed choice is respected as chosen: tapping
+ * Medium or High in the menu is saved and used on the next entry too.
  */
 export const qualityStore = new Saved<QualityTier>("sbi-quality", "auto", (v): v is QualityTier => v === "low" || v === "medium" || v === "high" || v === "auto");
 
@@ -37,7 +39,7 @@ export interface QualityCallbacks {
 export class QualityManager {
   mode: QualityTier = "auto";
   /** The tier applied for this session (set by set(), then held). */
-  tier: EffectiveTier = LEAN ? "medium" : "high";
+  tier: EffectiveTier = LEAN ? "low" : "high";
   fps = 60;
   private readonly maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
   private accum = 0;
@@ -49,7 +51,7 @@ export class QualityManager {
 
   set(mode: QualityTier): void {
     this.mode = mode;
-    this.apply(mode === "auto" ? (LEAN ? "medium" : "high") : mode);
+    this.apply(mode === "auto" ? (LEAN ? "low" : "high") : mode);
   }
 
   private apply(tier: EffectiveTier): void {

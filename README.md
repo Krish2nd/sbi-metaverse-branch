@@ -27,6 +27,15 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R44) — Default graphics on phones now starts at Low
+
+The Auto default no longer starts phones/touch devices at Medium: it
+starts at **Low** — no shadow pass, reduced interior lights, capped pixel
+ratio — so the first entry is as smooth as the device can give. Computers
+still start at High under Auto. The menu now says so ("Starts low" /
+"Starts high"), and tapping Medium or High there is still saved on the
+device and used on the next entry, until changed again.
+
 ### 26 December 2026 (R43) — The frame-"saving" logic is gone (it was the freezing)
 
 Several mechanisms were meant to save heat and battery by doing less work,
