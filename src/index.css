@@ -2715,3 +2715,14 @@ button.desk-choice:hover {
   font-weight: 600;
   color: var(--link);
 }
+
+/* Heat saving, scoped (Claude's suggestion, narrowed): large menu
+   panels are ~97% opaque, so their backdrop blur is invisible but
+   still costs GPU over the moving scene on phones. The small glass
+   controls keep their light 5px blur. */
+@media (pointer: coarse) {
+  .hud-panel {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

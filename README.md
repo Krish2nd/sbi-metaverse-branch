@@ -38,6 +38,27 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R88) — First graphics switch compiles in slices; quiet phones idle at 30 fps
+
+Claude's fix-switch-and-heat patch, audited hunk by hunk and taken
+selectively. First switch: instead of the patch's full-screen veil +
+one synchronous compileAsync lump (compileAsync still runs compile()
+synchronously in three 0.170 — the lump rejected in R82), the tier
+is applied and its shader variants are built with the entry warm-
+up's sliced compiler (10 materials at a time, yielding between
+batches) behind a small centred "Applying graphics..." card, then
+the frame is presented; real-scene variants the slices cannot reach
+compile in that presenting frame — a subset, not a stall. Tapping
+the already-active tier is now a no-op. Heat: after 5 seconds
+without touch/key input, phones draw at ~30 fps instead of the R83
+~60 fps limit; any input restores full rate next frame (VR never
+idles). Claude's optional global blur-kill was declined — it would
+strip the glass look — but the scoped version is in: large menu
+panels (~97% opaque, blur invisible) drop backdrop blur on coarse
+pointers only; small glass controls keep their 5px blur. Typecheck
+clean; production build verified (external QA bundles absent this
+session).
+
 ### 26 December 2026 (R87) — Suggestion pill and lit tap button go glass too
 
 The centred hint pill (“Wheelchair Accessible Ramp”, “Say hello”, …)

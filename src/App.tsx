@@ -1528,13 +1528,31 @@ export default function App() {
       };
       chooseTierShared = (v) => {
         if (warmingEntry) { pendingTier = v; return; }
-        if (tierBusy) return;
+        if (tierBusy || v === quality.mode) return;
         tierBusy = true;
-        requestAnimationFrame(() => window.setTimeout(() => {
+        // A first switch to a tier needs that tier's shader variants.
+        // Show a small "Applying graphics..." card first (the pixel-ratio
+        // resize clears the canvas, so the card says the pause is expected),
+        // then build the variants with the entry warm-up's sliced compiler:
+        // batches of materials with a yield between, so the card and the UI
+        // stay responsive instead of one synchronous compile stalling the
+        // tap. The presenting frame below compiles whatever the slices
+        // cannot reach (skinned/instanced real-scene variants) — a subset.
+        const card = document.createElement("div");
+        card.textContent = "Applying graphics\u2026";
+        card.style.cssText = "position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:9999;padding:12px 20px;border-radius:999px;background:rgba(10,22,44,.88);border:1px solid rgba(190,220,255,.4);color:#fff;font:600 15px system-ui;box-shadow:0 12px 32px rgba(2,6,18,.45)";
+        document.body.appendChild(card);
+        requestAnimationFrame(() => window.setTimeout(async () => {
+          holdLoopShared = true;
           try {
             quality.set(v);
-            presentOnce();
+            await compileChunked();
+            if (!disposed) presentOnce();
+          } catch {
+            /* anything left compiles on the next frames */
           } finally {
+            holdLoopShared = false;
+            card.remove();
             requestAnimationFrame(() => requestAnimationFrame(() => { tierBusy = false; }));
           }
         }, 0));
@@ -2188,6 +2206,22 @@ export default function App() {
       let lastTick = 0;
       let fastest = Infinity;
       let drawEvery = 1;
+      let idleEvery = 1;
+      // Quiet-phone saver: once no finger or key has moved for a few
+      // seconds, draw at about 30/s instead of the limited rate above.
+      // Any touch or key restores full rate on the next frame. Tracked
+      // only on LEAN devices (where the limiter runs); VR never idles.
+      let lastInput = performance.now();
+      const fingers = new Set<number>();
+      const onInput = (e: Event) => {
+        lastInput = performance.now();
+        if (e instanceof PointerEvent) {
+          if (e.type === "pointerdown") fingers.add(e.pointerId);
+          else if (e.type !== "pointermove") fingers.delete(e.pointerId);
+        }
+      };
+      const inputEvents = ["pointerdown", "pointermove", "pointerup", "pointercancel", "keydown"];
+      if (LEAN) for (const n of inputEvents) window.addEventListener(n, onInput, true);
       const loop = (time = performance.now()) => {
         if (disposed || document.hidden) return;
         if (holdLoopShared) { lastLoopT = performance.now(); return; }
@@ -2209,9 +2243,11 @@ export default function App() {
           if (gap > 4) fastest = Math.min(fastest, gap);
           if (++ticks % 120 === 0) {
             drawEvery = Math.min(4, Math.max(1, Math.round(1000 / fastest / 60)));
+            idleEvery = Math.max(drawEvery, Math.round(1000 / fastest / 30));
             fastest = Infinity;
           }
-          if (ticks % drawEvery !== 0) return;
+          const idle = fingers.size === 0 && performance.now() - lastInput > 5000;
+          if (ticks % (idle ? idleEvery : drawEvery) !== 0) return;
         }
         const dtMs = clock.getDelta() * 1000;
         {
@@ -2908,6 +2944,7 @@ export default function App() {
         window.clearTimeout(sleepTimer);
         document.removeEventListener("visibilitychange", onVisibility);
         window.removeEventListener("pagehide", remember);
+        for (const n of inputEvents) window.removeEventListener(n, onInput, true);
         window.removeEventListener("pointerup", onFirstTouch);
         window.removeEventListener("keydown", onFirstTouch);
         canvas.removeEventListener("pointerdown", onPointerDown);
