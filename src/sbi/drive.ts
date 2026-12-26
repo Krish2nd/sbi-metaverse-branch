@@ -85,11 +85,14 @@ export class Drive {
   readonly gripL = new THREE.Vector3();
   private wheelObj: THREE.Object3D | null = null;
   private wheelR = 0.19;
+  /** Lateral seat offset in car space: negative = car's right (India), positive = car's left. */
+  seatX = -0.36;
 
   enter(car: Vehicle): void {
     this.car = car;
     this.wheelObj = (car.root.userData.steerWheel as THREE.Object3D | undefined) ?? null;
     this.wheelR = (car.root.userData.wheelR as number | undefined) ?? 0.19;
+    this.seatX = (car.root.userData.seatX as number | undefined) ?? -0.36;
     this.x = car.root.position.x;
     this.z = car.root.position.z;
     this.y = car.root.position.y + car.lift;
@@ -111,8 +114,8 @@ export class Drive {
 
   /** The place beside the driver's door. In India the driver sits on the right. */
   door(out: THREE.Vector3): THREE.Vector3 {
-    const d = (this.car?.side ?? 0.95) + 0.6;
-    return out.set(this.x - Math.cos(this.yaw) * d, this.y, this.z + Math.sin(this.yaw) * d);
+    const d = Math.sign(this.seatX || -1) * ((this.car?.side ?? 0.95) + 0.6);
+    return out.set(this.x + Math.cos(this.yaw) * d, this.y, this.z - Math.sin(this.yaw) * d);
   }
 
   /** Cars stay on open ground: not in the branch, not in the sea. */

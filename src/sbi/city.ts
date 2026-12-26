@@ -289,6 +289,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     fallbackCars.push(wheel.tilt);
     cg.userData.steerWheel = wheel.spin;
     cg.userData.wheelR = 0.19;
+    cg.userData.seatX = -0.36;
     group.add(cg);
     return cg;
   };
@@ -333,6 +334,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     cg.rotation.y = rotY;
     cg.userData.steerWheel = wheel;
     cg.userData.wheelR = 0.19;
+    cg.userData.seatX = -0.36;
     group.add(cg);
     const car: Vehicle = {
       name: spec.name, root: cg, half: spec.length / 2, side: spec.width / 2, turn: 0, lift: 0,
@@ -769,6 +771,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
         const oldWheel = root.userData.steerWheel as THREE.Object3D | undefined;
         const tiltPos = oldWheel?.parent?.position.clone();
         const tiltRx = oldWheel?.parent?.rotation.x ?? -0.5;
+        const side = spec.steerSide ?? -1; // where the real model's wheel sits
         for (const child of [...root.children]) {
           root.remove(child);
           child.traverse((o) => {
@@ -782,6 +785,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
         root.add(real.group);
         if (tiltPos) {
           const tilt = new THREE.Group();
+          tiltPos.x = side * 0.37; // the real wheel's side, not the built car's
           tilt.position.copy(tiltPos);
           tilt.rotation.x = tiltRx;
           const spin = new THREE.Group();
@@ -789,6 +793,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
           root.add(tilt);
           root.userData.steerWheel = spin;
           root.userData.wheelR = 0.19;
+          root.userData.seatX = side * 0.36;
         }
         root.userData.repaint = real.repaint;
         root.userData.resetPaint = real.resetPaint;

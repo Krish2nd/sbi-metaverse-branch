@@ -124,6 +124,7 @@ export class StreetModels {
       inner.add(swheel.tilt);
       car.userData.steerWheel = swheel.spin;
       car.userData.wheelR = 0.19;
+      car.userData.seatX = -0.36;
       // A model may be authored floating above its tyres: settle the whole
       // car so its lowest point rests on the ground it stands on.
       inner.updateMatrixWorld(true);

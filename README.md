@@ -38,6 +38,19 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R72) — The driver now sits on the steering wheel's actual side
+
+R69–R71 put the driver at a fixed right-hand seat with hands on an
+invisible anchor — but the luxury models' own steering wheels are
+modeled on the car's left. Measured from the models' geometry (ring
+clusters in the decoded interiors), every luxury GLB's wheel sits at
+about +0.37 m on the car's left, opposite the seat. Each luxury spec
+now records its modeled side; when the real model loads, the seat,
+the door side and the hand grips all move to that side, so the driver
+sits at the visible wheel. Built-in and street cars keep the
+right-hand seat their own wheels are built on. QA (r27, drive,
+autopilot) passes.
+
 ### 26 December 2026 (R71) — Driver's hands uncrossed: they grip their own side of the wheel
 
 Since R69 the driver's hands reached across each other: the right hand

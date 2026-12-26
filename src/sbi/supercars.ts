@@ -31,6 +31,8 @@ export interface LuxSpec {
   file?: string;
   /** Matches the model's paint material(s) by name, for repainting. */
   paintTest?: string;
+  /** Side the real model's steering wheel sits on, measured from its geometry: +1 = car's left (+x). Absent: the built car's right-hand drive. */
+  steerSide?: 1 | -1;
 }
 
 export const LUX_SPECS: LuxSpec[] = [
@@ -39,6 +41,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 4.71, width: 1.98, wheelbase: 2.65, wheelR: 0.34,
     hoodH: 0.72, roofRise: 0.42, cabinX: 0.55, cabinLen: 1.9, spoiler: true,
     file: "sf90.glb", paintTest: "Paint_Material",
+    steerSide: 1,
     blurb: ["Ferrari's plug-in hybrid flagship, in XX trim.", "फ़रारी की प्लग-इन हाइब्रिड फ्लैगशिप, XX अंदाज़ में।", "फेरारीचा प्लग-इन हायब्रिड फ्लॅगशिप, XX रूपात."],
   },
   {
@@ -46,6 +49,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 4.97, width: 2.05, wheelbase: 2.68, wheelR: 0.35,
     hoodH: 0.78, roofRise: 0.42, cabinX: 0.5, cabinLen: 1.95, spoiler: true,
     file: "revuelto.glb", paintTest: "Paint_Material",
+    steerSide: 1,
     blurb: ["A V12 hybrid widemouth with scissor doors.", "V12 हाइब्रिड, चौड़े मुँह और सीज़र दरवाज़ों के साथ।", "V12 हायब्रिड, रुंद तोंड आणि सिझर दरवाजांसह."],
   },
   {
@@ -53,6 +57,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 4.57, width: 2.0, wheelbase: 2.67, wheelR: 0.34,
     hoodH: 0.68, roofRise: 0, cabinX: 0.55, cabinLen: 1.7, roadster: true,
     file: "elva.glb", paintTest: "Paint_Material",
+    steerSide: 1,
     blurb: ["A windscreen-less roadster built for the sea road.", "बिना विंडशील्ड वाली रोडस्टर, समुद्री सड़क के लिए बनी।", "विंडशील्ड नसलेली रोडस्टर, सागरी रस्त्यासाठी बनवलेली."],
   },
   {
@@ -60,6 +65,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 4.54, width: 1.93, wheelbase: 2.64, wheelR: 0.34,
     hoodH: 0.74, roofRise: 0.42, cabinX: 0.58, cabinLen: 1.9,
     file: "artura.glb", paintTest: "Paint_Material",
+    steerSide: 1,
     blurb: ["McLaren's hybrid coupé: light, sharp, flowing.", "मैक्लारेन की हाइब्रिड कूपे: हल्की, तेज़, बहती हुई।", "मॅक्लारेनचे हायब्रिड कूपे: हलके, तीक्ष्ण, वाहते."],
   },
   {
@@ -67,6 +73,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 5.22, width: 2.02, wheelbase: 3.01, wheelR: 0.35,
     hoodH: 0.82, roofRise: 0.42, cabinX: 0.45, cabinLen: 2.4, pillars: true,
     file: "estoque.glb", paintTest: "CARPAINT",
+    steerSide: 1,
     blurb: ["The four-door Lamborghini concept saloon.", "चार दरवाज़ों वाली लैम्बोर्गिनी कॉन्सेप्ट सेडान।", "चार दारांची लॅम्बोर्गिनी कॉन्सेप्ट सेडान."],
   },
   {
@@ -74,6 +81,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 4.36, width: 1.98, wheelbase: 2.45, wheelR: 0.34,
     hoodH: 0.78, roofRise: 0.4, cabinX: 0.35, cabinLen: 1.8, spoiler: true,
     file: "f40.glb", paintTest: "^material$",
+    steerSide: 1,
     blurb: ["The last car Enzo Ferrari signed off. Raw, red, loud.", "वह आख़िरी कार जिस पर एंज़ो फ़रारी के दस्तख़त थे। कच्ची, लाल, शोर भरी।", "एन्झो फेरारीने सही केलेली शेवटची कार. कच्ची, लाल, गोंगाट करणारी."],
   },
   {
@@ -81,6 +89,7 @@ export const LUX_SPECS: LuxSpec[] = [
     length: 5.11, width: 2.02, wheelbase: 2.9, wheelR: 0.37,
     hoodH: 0.95, roofRise: 0.45, cabinX: 0.55, cabinLen: 2.4, upright: true,
     file: "urus.glb", paintTest: "Paint_Material",
+    steerSide: 1,
     blurb: ["The super-SUV: five doors, supercar pace.", "सुपर-SUV: पाँच दरवाज़े, सुपरकार की रफ़्तार।", "सुपर-SUV: पाच दारे, सुपरकारचा वेग."],
   },
 ];
