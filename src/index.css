@@ -1136,7 +1136,6 @@ kbd {
   margin-top: 4px;
   padding: 20px 20px 14px;
   text-align: center;
-  background: linear-gradient(180deg, rgba(12, 8, 4, 0) 0%, rgba(12, 8, 4, 0.38) 55%, rgba(12, 8, 4, 0.55) 100%);
 }
 .start-foot p:first-child {
   font-size: 9.5px;
@@ -1148,14 +1147,6 @@ kbd {
 }
 .start-foot p:first-child span {
   font-weight: 700;
-}
-.start-disc {
-  margin-top: 5px;
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #f5e8c8;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
 }
 /* The Enter transition: a branded moment that paints with the click while
    the first frames prep behind it, then fades to reveal the drop in motion. */

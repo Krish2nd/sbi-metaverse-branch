@@ -38,6 +38,17 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R65) — Simple credit line; VR artwork becomes the app icon
+
+The opening screen's footer dark bar is gone: the credit is now a
+single clean line, “Developed by Krishna Yadav”, sitting directly on
+the sunset — no successor line, no disclaimer line. The home-screen /
+PWA icons (192, 512, maskable, apple-touch, favicon) are regenerated
+from the new VR-headset artwork with the SBI keyhole, and the manifest
+name drops its parenthetical suffix. Note: because the icon files
+changed, the asset cache refreshes once on the next visit. QA (r27)
+passes.
+
 ### 26 December 2026 (R64) — Brace features: three at a time, first group a full 4 seconds
 
 Four lines at 3 seconds rushed the read. The brace now serves three

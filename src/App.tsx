@@ -4223,8 +4223,7 @@ export default function App() {
             {bootError && <p className="start-error">{bootError}</p>}
           </div>
           <div className="start-foot">
-            <p>Developed by <span>Krishna Yadav</span>, Successor of Doctor Doom</p>
-            <p className="start-disc">Unofficial demo · Not affiliated with SBI</p>
+            <p>Developed by <span>Krishna Yadav</span></p>
           </div>
         </div>
       )}
