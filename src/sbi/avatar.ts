@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { LEAN, settleFrame, shrink } from "./lean";
+import { LEAN, shrink } from "./lean";
 import { ArmLayer, reach } from "./limbs";
 import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
@@ -374,10 +374,9 @@ export class AvatarLibrary {
   }
 
   /**
-   * Loads only the guide and the visitor — the two people the opening minute
-   * cannot start without. The crowd (staff, customers, security: nine more
-   * models) follows on `load()` once the browser is idle or the visitor enters,
-   * so starting the app no longer decodes eleven characters at once.
+   * Loads only the guide and the visitor first — the two people the opening
+   * minute cannot start without. The caller follows straight away with
+   * `load()` for the rest of the crowd, still at boot, before anyone enters.
    */
   loadLead(): Promise<number> {
     return this.kick(true);
@@ -415,9 +414,9 @@ export class AvatarLibrary {
     }
     const queue = [...byFile];
     // The guide and player go first; each loaded template is shared by all of its instances.
-    // One at a time on phones: parallel decodes are what froze the opening
-    // session in bursts (each decode blocks the main thread while it runs).
-    await Promise.all(Array.from({ length: Math.min(LEAN ? 1 : 2, queue.length) }, async () => {
+    // A few models decode in parallel; this all runs behind the opening
+    // card, before the first frame is drawn, so it cannot hitch a session.
+    await Promise.all(Array.from({ length: Math.min(LEAN ? 2 : 3, queue.length) }, async () => {
       while (queue.length && !this.abort.signal.aborted) {
         const [file, actors] = queue.shift()!;
         try {
@@ -455,8 +454,6 @@ export class AvatarLibrary {
         } catch (error) {
           if (!this.abort.signal.aborted) console.warn(`Character asset unavailable: ${file}`, error);
         }
-        // Breathe between models so presented frames are not starved.
-        if (!leadOnly) await settleFrame();
       }
     }));
     return wanted.filter(actor => !actor.ready).length;

@@ -68,7 +68,7 @@ import { HallReflection, shadeRooms } from "./sbi/rooms";
 import type { BranchEvents, Door, Hotspot, Seat } from "./sbi/types";
 import { companyWish, hello, LINES, waitLine } from "./sbi/greetings";
 import { bootWentWell, forgetVisit, lastVisit, saveVisit, type Session } from "./sbi/session";
-import { LEAN, powerSaving, releaseGpu, whenIdle } from "./sbi/lean";
+import { LEAN, powerSaving, releaseGpu } from "./sbi/lean";
 
 /** Quick questions under the chat. */
 const CHIPS: Line[] = [
@@ -470,28 +470,20 @@ export default function App() {
   };
 
   /**
-   * Booting loads only Eva and the visitor. The rest of the crowd follows when
-   * the browser is idle (or at once on Enter, see enter()), so the opening
-   * minute decodes two characters instead of eleven.
+   * Everyone loads at boot, before Enter: Eva and the visitor first, then the
+   * rest of the crowd straight after — no idle waits, no timers. The render
+   * loop does not draw behind the opening card, so the decoding cost lands
+   * there instead of hitching the first minutes inside.
    */
-  const loadLeadPeople = () => {
+  const loadLeadPeople = (): Promise<number> => {
     const library = G.current?.people;
-    if (!library) return;
+    if (!library) return Promise.resolve(0);
     setPeopleStatus("loading");
-    void library.loadLead().then((missing) => {
-      if (G.current?.people !== library) return;
-      setPeopleStatus(missing ? "partial" : "ready");
-      void (async () => {
-        await whenIdle(2000);
-        // Not during the opening drop either: its model decodes froze the descent.
-        while (arriveRef.current >= 0) await new Promise((r) => setTimeout(r, 250));
-        // And a couple of settled seconds after landing before the first decode.
-        await new Promise((r) => setTimeout(r, 2500));
-        return library.load();
-      })()
-        .then((rest) => {
-          if (rest && G.current?.people === library) setPeopleStatus("partial");
-        });
+    return library.loadLead().then(async (leadMissing) => {
+      if (G.current?.people !== library) return leadMissing;
+      const rest = await library.load();
+      if (G.current?.people === library) setPeopleStatus(leadMissing || rest ? "partial" : "ready");
+      return leadMissing + rest;
     });
   };
 
@@ -1272,7 +1264,8 @@ export default function App() {
         dropSeat: () => askSeat(null),
       };
       G.current = game;
-      setBooting(false);
+      // Booting stays on: it clears below once the up-front loads finish, so
+      // Enter is enabled only when the scene is actually ready to show.
       // Read-only console/debug probe; also used by the automated UI tests.
       (window as unknown as { __sbi?: unknown }).__sbi = {
         get world() { return world; },
@@ -1754,8 +1747,7 @@ export default function App() {
           const upd = () => {
             if (disposed) return;
             const low = powerSaving(b.level, b.charging);
-            if (low && !lowBattery) showToast("Low battery — frame rate reduced to save power.");
-            lowBattery = low;
+            lowBattery = low; // silently: no pop-up about the frame-rate saving
           };
           upd();
           b.addEventListener("levelchange", upd);
@@ -2419,11 +2411,7 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
-        // The shadow pass is one of the heaviest things a frame can do, and
-        // the opening minute is still enough that a staler shadow goes
-        // unnoticed: refresh it seldom during the drop and the first seconds.
-        const shadowSlow = arriveRef.current >= 0 || elapsedSim < 20;
-        if (frames % (shadowSlow ? quality.shadowEvery * 6 : quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
+        if (frames % quality.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
         if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
@@ -2440,14 +2428,20 @@ export default function App() {
       // A saved High stays High on phones too: QualityManager applies it with
       // phone-safe shadows, so the visitor's choice is respected (and sharp).
       quality.set(savedTier);
-      quality.onSlow = (tier) => showToast(`Graphics adjusted to ${tier} automatically for smoothness.`);
+      // Auto graphics steps are silent: no pop-up when the tier changes.
       if (last?.now) resume(last.session);
       renderer.setAnimationLoop(loop);
-      loadLeadPeople();
-      // Warm the graphics pipeline while the opening card is up (the loop does
-      // not render behind it): shader compiles and texture uploads spread over
-      // idle time instead of hitching the Enter moment.
-      void whenIdle(3000).then(async () => {
+      // Everything loads up front, behind the opening card, with no idle
+      // waits or settling pauses: the loop does not render before Enter, so
+      // every decode and shader compile lands on card time, and the session
+      // itself starts with nothing left to hitch on. Enter stays disabled
+      // (booting) until this finishes — with a one-minute failsafe so a hung
+      // download can never strand the visitor on the card forever.
+      const far = world.horizon.farTrees.load().then(() => true, () => false);
+      const bootLoads = Promise.all([loadLeadPeople(), world.city.loadModels(world.horizon.nearTrees), far]).then(async ([, near, distant]) => {
+        if (!disposed && !(near && distant)) showToast("Detailed cars and trees could not load. Simple ones are shown.");
+        // Warm the graphics pipeline now the scene is complete: shader
+        // compiles and texture uploads happen here, not on the first frames.
         if (disposed) return;
         try {
           await renderer.compileAsync(scene, camera);
@@ -2472,15 +2466,11 @@ export default function App() {
           /* warm-up only; first frames upload as usual */
         }
       });
-      // Distant-tree photographs are horizon dressing: fetch them once idle, not
-      // in the same breath as the people and street models everyone sees first.
-      const far = whenIdle(3000)
-        .then(() => world.horizon.farTrees.load())
-        .then(() => true, () => false);
-      void Promise.all([world.city.loadModels(world.horizon.nearTrees), far]).then(([near, distant]) => {
-        const ok = near && distant;
-        if (!disposed && !ok) showToast("Detailed cars and trees could not load. Simple ones are shown.");
-      });
+      const enableBoot = () => { if (!disposed) setBooting(false); };
+      void Promise.race([
+        bootLoads,
+        new Promise<void>((resolve) => { window.setTimeout(resolve, 60_000); }),
+      ]).then(enableBoot, enableBoot);
 
       // Cleanup of resources and listeners on unmount
       const cleanup = () => {
@@ -2584,10 +2574,8 @@ export default function App() {
     if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
-    // The crowd does NOT start here: its decodes hitch the main thread
-    // wherever they land, so Enter keeps them out. They follow through the
-    // idle chain in loadLeadPeople — one at a time, with settled seconds
-    // around the landing, instead of in bursts through the opening minute.
+    // The crowd is already loaded: boot fetched everyone up front, so Enter
+    // has no decoding left to do and nothing hitches the opening minute.
     g.audio.ensure();
     if (!g.audio.enabled) {
       g.audio.toggle();

@@ -47,6 +47,17 @@ export function run() {
   for (let i = 0; i < 600; i++) qm.update(30);
   ok(prs.every((pr) => pr === fixedPr), "a manual tier never drifts");
 
+  // --- Graphics switching stays silent; loading has no deferral logic --------
+  {
+    const app = readFileSync("src/App.tsx", "utf8");
+    ok(!app.includes("Graphics adjusted") && !app.includes("quality.onSlow") && !app.includes("frame rate reduced to save power"),
+      "automatic graphics/power changes never pop up a toast");
+    for (const f of ["src/App.tsx", "src/sbi/lean.ts", "src/sbi/avatar.ts", "src/sbi/city.ts", "src/sbi/audio.ts"]) {
+      const src = readFileSync(f, "utf8");
+      ok(!src.includes("whenIdle") && !src.includes("settleFrame"), `${f} loads straight through, no idle/settle deferral`);
+    }
+  }
+
   // --- No browser fullscreen ---------------------------------------------------
   for (const f of ["src/App.tsx", "src/sbi/xr.ts"]) {
     const src = readFileSync(f, "utf8");

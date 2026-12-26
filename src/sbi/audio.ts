@@ -1,5 +1,4 @@
 import type { Voice } from "./voices";
-import { whenIdle } from "./lean";
 
 /** Male-coded characters; everyone else uses a female-profile voice. */
 const MALE: ReadonlySet<Voice> = new Set(["raj", "dev", "sunil", "guard", "man", "caller"]);
@@ -535,15 +534,12 @@ export class BranchAudio {
         return null;
       }
     };
-    // The robin first; the blackbird (the larger file) waits for an idle moment,
-    // so the first distant song never stalls on two downloads at once.
+    // Both songs load straight away at boot, alongside everything else.
     void one("robin.ogg").then((buf) => {
       if (buf && this.birdBuffers) this.birdBuffers.push(buf);
-      void whenIdle(4000)
-        .then(() => one("blackbird.ogg"))
-        .then((bb) => {
-          if (bb && this.birdBuffers) this.birdBuffers.push(bb);
-        });
+    });
+    void one("blackbird.ogg").then((buf) => {
+      if (buf && this.birdBuffers) this.birdBuffers.push(buf);
     });
   }
 

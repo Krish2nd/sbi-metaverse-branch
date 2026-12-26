@@ -10,7 +10,6 @@ import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./stre
 import { buildLuxuryCar, LUX_SPECS } from "./supercars";
 import { loadRealCar } from "./realcars";
 import { Boat, BOAT_SPECS, loadBoatModel } from "./boats";
-import { settleFrame, whenIdle } from "./lean";
 import { shoreX } from "./horizon";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
@@ -772,7 +771,6 @@ export function buildCity(mats: MaterialLib): CitySystem {
       } catch (error) {
         console.warn(`Luxury model unavailable: ${spec.name}`, error);
       }
-      await settleFrame(140);
     }
   };
   const loadBoats = async (): Promise<void> => {
@@ -782,7 +780,6 @@ export function buildCity(mats: MaterialLib): CitySystem {
       } catch (error) {
         console.warn(`Boat unavailable: ${boat.name}`, error);
       }
-      await settleFrame(140);
     }
   };
 
@@ -802,29 +799,20 @@ export function buildCity(mats: MaterialLib): CitySystem {
       ...parkedCars.map((c) => ({ model: parkedModel[parkedCars.indexOf(c)][0], tint: c.paint, parent: c.root as THREE.Group })),
       ...cityCars,
     ];
-    // Even the street set waits for an idle moment: the simple cars and trees
-    // stand in until then (they are hidden by the attempt() calls as the real
-    // ones land), and the boot burst is then just the world build plus the two
-    // lead characters — everything else queues behind idle time.
-    loadingModels = whenIdle(2500)
-      .then(() =>
-        Promise.all([
-          attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
-          attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
-        ])
-      )
-      .then(async () => {
-        // The heavy background models come after the street set has settled, one by
-        // one, and only once the browser is idle: they are reached minutes into a
-        // visit, so they must never compete with entering the world.
-        await whenIdle(2500);
-        await loadLuxuryCars();
-        await loadBoats();
-      })
-      .then(() => {
+    // Everything loads straight away at boot, behind the opening card: the
+    // render loop does not draw before Enter, so decoding here costs card
+    // time only — nothing is left to hitch the opening session. The simple
+    // cars and trees stand in until the real ones land (attempt hides them).
+    loadingModels = (async () => {
+      await Promise.all([
+        attempt("cars", fallbackCars, () => street.loadCars(cars, GY)),
+        attempt("trees", fallbackTrees, () => street.loadTrees([...treeSpots.map(([x, z, s]) => ({ x, z, s: s * 0.92 })), ...more], GY)),
+      ]);
+      await loadLuxuryCars();
+      await loadBoats();
       loadingModels = null;
       return loaded.cars && loaded.trees;
-    });
+    })();
     return loadingModels;
   };
 

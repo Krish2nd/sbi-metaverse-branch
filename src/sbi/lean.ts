@@ -9,30 +9,6 @@ export const LEAN: boolean =
 /** True when the battery is nearly flat and not charging: time to save power (see the frame cap in App). */
 export const powerSaving = (level: number, charging: boolean): boolean => level <= 0.2 && !charging;
 
-/**
- * Waits until the browser is idle (at most `timeoutMs`), so background downloads
- * and decodes don't compete with the first frames and the models people see first.
- */
-/** Let a few frames present before the next heavy model decodes. */
-export function settleFrame(ms = 80): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(() => {
-      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
-      else resolve();
-    }, ms);
-  });
-}
-
-export function whenIdle(timeoutMs = 3000): Promise<void> {
-  return new Promise((resolve) => {
-    const w = globalThis as unknown as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-    };
-    if (typeof w.requestIdleCallback === "function") w.requestIdleCallback(() => resolve(), { timeout: timeoutMs });
-    else setTimeout(resolve, Math.min(800, timeoutMs));
-  });
-}
-
 const texturesOf = (root: THREE.Object3D): Set<THREE.Texture> => {
   const out = new Set<THREE.Texture>();
   root.traverse((o) => {

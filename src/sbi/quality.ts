@@ -26,8 +26,6 @@ export class QualityManager {
   /** The tier actually applied right now (in Auto this moves by itself). */
   tier: EffectiveTier = LEAN ? "medium" : "high";
   fps = 60;
-  /** Auto changed the effective tier. Told with the new tier. */
-  onSlow: (tier: EffectiveTier) => void = () => {};
   /** Re-render the shadow map every N frames (moving people/cars still cast, just not every frame). */
   shadowEvery = 3;
   private readonly maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -129,10 +127,8 @@ export class QualityManager {
     // prevents the quality from oscillating between tiers.
     if (this.fps < 38 && idx > 0) next = ORDER[idx - 1];
     else if (this.fps >= 47 && idx < maxIdx) next = ORDER[idx + 1];
-    if (next !== this.tier) {
-      this.apply(next);
-      this.onSlow(next);
-    }
+    // Silently: changing graphics never pops anything up over the scene.
+    if (next !== this.tier) this.apply(next);
   }
 
   private emitPr(): void {

@@ -27,6 +27,19 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R36) — No graphics pop-ups; everything loads up front, no deferral logic
+
+Automatic graphics changes (and the low-battery frame saving) no longer pop
+anything up over the scene — they happen silently. All the idle-wait and
+settling-pause loading logic is removed: people, street cars and trees,
+luxury cars, boats, distant trees, birdsong and shader warm-up now load
+straight through at boot, and the Enter button stays on "Preparing the
+branch…" until they finish (with a one-minute failsafe so a hung download
+can never strand anyone on the card). The pass of the card takes longer;
+in exchange the visit itself starts with nothing left to decode, so the
+opening freezing is gone rather than rescheduled. Normal shadow cadence
+applies from the first frame again.
+
 ### 25 December 2026 (R35) — Opening freezes: the deferral retuned honestly
 
 The background-loading deferrals were meant to keep the boot and Enter
