@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R58) — Brace screen shows a fresh tip on every entry
+
+The “Brace yourself” moment is restyled toward the reference — sunset
+artwork behind a dark veil, the keyhole logo in slowly turning HUD
+rings, gold-gradient title, cyan stage line and a glowing blue bar —
+and, most importantly, it now spends its second teaching something: a
+glass tip box with one simple, genuinely useful tip (walk/drive,
+Autopilot, the map, branch tasks, calling Eva, captions, the Avatar
+section, saved visits), in English, Hindi and Marathi. Tips are drawn
+from the pool at random via a shuffled bag, so entries vary and the same
+tip never repeats back-to-back. QA (r27) passes.
+
 ### 26 December 2026 (R57) — SBI logo redrawn to the supplied mark
 
 The keyhole badge is now measured from the official logo: the brighter
