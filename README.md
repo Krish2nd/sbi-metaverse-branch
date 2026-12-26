@@ -27,6 +27,20 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 25 December 2026 (R35) — Opening freezes: the deferral retuned honestly
+
+The background-loading deferrals were meant to keep the boot and Enter
+moments hitch-free, but model decoding blocks the main thread whenever it
+runs — so the hitches landed in the opening session instead, in bursts,
+with the crowd decoding two or three characters in parallel on phones.
+Now: phones skip the cinematic drop entirely (it is pure cost there); the
+crowd no longer starts at Enter at all, but follows one model at a time
+with settled frames between decodes, after a couple of calm seconds past
+the landing; luxury cars and boats likewise pause between models; the
+shadow pass refreshes seldom through the drop and the first twenty
+seconds; nearby crowd poses update at 30 Hz instead of every frame; and
+the follow camera's second collision raycast runs only when needed.
+
 ### 25 December 2026 (R34) — Umbrellas actually held; no more standing on water at the pier
 
 The umbrella pole now sits in the gripping right hand (the arm takes the

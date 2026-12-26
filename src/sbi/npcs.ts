@@ -798,7 +798,7 @@ export class NPCManager {
       n.avatar.group.visible = dist < (Math.abs(n.pos.y - viewer.y) > 3.6 ? FLOOR_CULL : CHAR_CULL);
       const castShadows = dist < CHAR_SHADOW;
       if (n.avatar.group.visible) {
-        const poseInterval = distSq < 225 ? 0 : distSq < 1225 ? 1 / 20 : 1 / 10;
+        const poseInterval = distSq < 225 ? 1 / 30 : distSq < 1225 ? 1 / 20 : 1 / 10;
         n.animationTime += dt;
         if (n.animationTime >= poseInterval) {
           n.avatar.update(state === "walk" && n.pace < 0.18 ? "idle" : state, t, n.animationTime, n.headYaw, n.pace);

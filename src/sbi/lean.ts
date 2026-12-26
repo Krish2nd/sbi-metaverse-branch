@@ -13,6 +13,16 @@ export const powerSaving = (level: number, charging: boolean): boolean => level 
  * Waits until the browser is idle (at most `timeoutMs`), so background downloads
  * and decodes don't compete with the first frames and the models people see first.
  */
+/** Let a few frames present before the next heavy model decodes. */
+export function settleFrame(ms = 80): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(() => {
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => resolve());
+      else resolve();
+    }, ms);
+  });
+}
+
 export function whenIdle(timeoutMs = 3000): Promise<void> {
   return new Promise((resolve) => {
     const w = globalThis as unknown as Window & {

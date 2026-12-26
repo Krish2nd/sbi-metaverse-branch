@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { LEAN, shrink } from "./lean";
+import { LEAN, settleFrame, shrink } from "./lean";
 import { ArmLayer, reach } from "./limbs";
 import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
@@ -415,7 +415,9 @@ export class AvatarLibrary {
     }
     const queue = [...byFile];
     // The guide and player go first; each loaded template is shared by all of its instances.
-    await Promise.all(Array.from({ length: Math.min(LEAN ? 2 : 3, queue.length) }, async () => {
+    // One at a time on phones: parallel decodes are what froze the opening
+    // session in bursts (each decode blocks the main thread while it runs).
+    await Promise.all(Array.from({ length: Math.min(LEAN ? 1 : 2, queue.length) }, async () => {
       while (queue.length && !this.abort.signal.aborted) {
         const [file, actors] = queue.shift()!;
         try {
@@ -453,6 +455,8 @@ export class AvatarLibrary {
         } catch (error) {
           if (!this.abort.signal.aborted) console.warn(`Character asset unavailable: ${file}`, error);
         }
+        // Breathe between models so presented frames are not starved.
+        if (!leadOnly) await settleFrame();
       }
     }));
     return wanted.filter(actor => !actor.ready).length;

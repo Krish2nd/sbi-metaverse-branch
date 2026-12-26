@@ -10,7 +10,7 @@ import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./stre
 import { buildLuxuryCar, LUX_SPECS } from "./supercars";
 import { loadRealCar } from "./realcars";
 import { Boat, BOAT_SPECS, loadBoatModel } from "./boats";
-import { whenIdle } from "./lean";
+import { settleFrame, whenIdle } from "./lean";
 import { shoreX } from "./horizon";
 import { makeCanvas, toTex, drawSbiLogo, type MaterialLib } from "./materials";
 import type { Collider, Seat } from "./types";
@@ -772,6 +772,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       } catch (error) {
         console.warn(`Luxury model unavailable: ${spec.name}`, error);
       }
+      await settleFrame(140);
     }
   };
   const loadBoats = async (): Promise<void> => {
@@ -781,6 +782,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
       } catch (error) {
         console.warn(`Boat unavailable: ${boat.name}`, error);
       }
+      await settleFrame(140);
     }
   };
 

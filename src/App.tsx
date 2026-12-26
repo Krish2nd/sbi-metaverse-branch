@@ -485,6 +485,8 @@ export default function App() {
         await whenIdle(2000);
         // Not during the opening drop either: its model decodes froze the descent.
         while (arriveRef.current >= 0) await new Promise((r) => setTimeout(r, 250));
+        // And a couple of settled seconds after landing before the first decode.
+        await new Promise((r) => setTimeout(r, 2500));
         return library.load();
       })()
         .then((rest) => {
@@ -2200,9 +2202,12 @@ export default function App() {
           // Frame-rate independent damping: the old linear factor jumped
           // with every hitch in frame time, part of the driving tremble.
           camera.position.lerp(desPos, 1 - Math.exp(-dt * 11));
-          // ensure never inside geometry after smoothing
-          const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
-          if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
+          // Ensure never inside geometry after smoothing — worth the second
+          // raycast only when the first one already pulled the camera in.
+          if (tHit < 1) {
+            const tHit2 = raycastColliders(world.spatial, headPos, camera.position, 0.2);
+            if (tHit2 < 1) camera.position.lerpVectors(headPos, camera.position, Math.max(0.08, tHit2));
+          }
           if (car) car.body.enabled = true;
           if (car && mirror === null) camLookTmp.set(p.x + fx * 3, p.y + 1.15 + player.pitch * 2, p.z + fz * 3);
           else if (mirror === null) camLookTmp.set(p.x + fx * 0.8, p.y + (player.seat ? 1.05 : 1.4) + player.pitch * 1.5, p.z + fz * 0.8);
@@ -2414,10 +2419,11 @@ export default function App() {
         }
 
         world.horizon.update(t, camera.position);
-        // During the opening drop the shadow pass refreshes far less often:
-        // it is one of the heaviest things a frame can do, and the opening
-        // scene is still enough that a stale shadow goes unnoticed.
-        if (frames % (arriveRef.current >= 0 ? quality.shadowEvery * 8 : quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
+        // The shadow pass is one of the heaviest things a frame can do, and
+        // the opening minute is still enough that a staler shadow goes
+        // unnoticed: refresh it seldom during the drop and the first seconds.
+        const shadowSlow = arriveRef.current >= 0 || elapsedSim < 20;
+        if (frames % (shadowSlow ? quality.shadowEvery * 6 : quality.shadowEvery) === 0) renderer.shadowMap.needsUpdate = true;
         if (!vr.render(mount.clientWidth, mount.clientHeight) && (vr.active || !effects.render(scene, camera))) renderer.render(scene, camera);
         } catch (err) {
           // One bad frame must not permanently kill the experience: report it,
@@ -2570,17 +2576,18 @@ export default function App() {
 
   /** `back` continues an earlier visit instead of starting at the front of the branch. */
   const enter = (back = false) => {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Phones skip the opening drop altogether: sweeping in over new geometry
+    // is where its frames went, and on a phone the drop is pure cost.
+    const calm = LEAN || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setStarted(true);
     if (invited) setExtra("visit");
     if (aiStore.get().mode === "device") void device.load();
     const g = G.current;
     if (!g) return;
-    // The crowd decodes model by model on the main thread: starting that
-    // during the opening camera drop froze it again and again. When the drop
-    // plays, the crowd follows once it lands; otherwise it starts at once.
-    if (invited || calm) void g.people.load();
-    else window.setTimeout(() => { if (G.current === g) void g.people.load(); }, ARRIVAL * 1000 + 900);
+    // The crowd does NOT start here: its decodes hitch the main thread
+    // wherever they land, so Enter keeps them out. They follow through the
+    // idle chain in loadLeadPeople — one at a time, with settled seconds
+    // around the landing, instead of in bursts through the opening minute.
     g.audio.ensure();
     if (!g.audio.enabled) {
       g.audio.toggle();
