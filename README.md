@@ -38,6 +38,14 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R66) — Interaction hint pill exactly centred
+
+The “what you're looking at” pill (e.g. Wheelchair Accessible Ramp
+during the entry drop) was pinned to the right edge, so it floated
+off-centre — most noticeable while the camera descends. It now sits at
+the exact horizontal centre of the screen at every breakpoint, at the
+same height as before. QA (r27) passes.
+
 ### 26 December 2026 (R65) — Simple credit line; VR artwork becomes the app icon
 
 The opening screen's footer dark bar is gone: the credit is now a
