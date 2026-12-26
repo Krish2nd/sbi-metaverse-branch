@@ -7,6 +7,8 @@ import * as THREE from "three";
  * ground centre, so they drop into the same Vehicle shape as the rest.
  */
 
+import { steeringWheel } from "./steering";
+
 export interface LuxSpec {
   name: string;
   paint: number;
@@ -147,6 +149,8 @@ export interface LuxCar {
   /** Wheels to spin with speed and steer with the front pair. */
   wheels: { front: THREE.Group[]; all: THREE.Group[]; r: number; angle: number };
   paintMat: THREE.MeshPhysicalMaterial;
+  /** The steering wheel's spin group: the driver's hands hold its rim. */
+  wheel: THREE.Group;
 }
 
 export function buildLuxuryCar(s: LuxSpec): LuxCar {
@@ -174,6 +178,7 @@ export function buildLuxuryCar(s: LuxSpec): LuxCar {
   box(darkPlastic, W - 0.3, 0.34, L - 0.7, 0, 0.17, 0);
 
   const cabF = s.cabinX, cabR = s.cabinX - s.cabinLen, cabMidZ = (cabF + cabR) / 2;
+  let wheelSpin: THREE.Group | undefined;
   if (s.roadster) {
     // Windscreen wedge, open cockpit with two leather seats.
     const ws: [number, number][] = [[cabF + 0.55, hood - 0.02], [cabF + 0.3, hood + 0.5], [cabF + 0.02, hood - 0.02]];
@@ -184,10 +189,16 @@ export function buildLuxuryCar(s: LuxSpec): LuxCar {
       box(leatherMat, 0.52, 0.52, 0.14, sx, hood + 0.34, cabMidZ - 0.18, -0.25);
     }
     box(darkPlastic, W - 0.6, 0.16, 0.25, 0, hood + 0.12, cabF - 0.05);
-    const wheelRim = mesh(new THREE.TorusGeometry(0.19, 0.02, 8, 24), darkPlastic, -0.37, hood + 0.28, cabF - 0.38, -0.5);
-    wheelRim.castShadow = false;
+    const wheel = steeringWheel();
+    wheel.tilt.position.set(-0.37, hood + 0.28, cabF - 0.38);
+    group.add(wheel.tilt);
+    wheelSpin = wheel.spin;
   } else {
     mesh(extrudedProfile(glassProfile(s), W - 0.5, 0.05), glassMat);
+    const wheel = steeringWheel();
+    wheel.tilt.position.set(-0.37, hood + 0.28, cabF - 0.38);
+    group.add(wheel.tilt);
+    wheelSpin = wheel.spin;
     if (s.pillars)
       for (const sx of [-1, 1])
         for (const pz of [cabF - 0.55, cabMidZ, cabR + 0.45])
@@ -244,5 +255,5 @@ export function buildLuxuryCar(s: LuxSpec): LuxCar {
   group.userData.paintMat = paintMat;
   group.userData.paints = paints;
   group.userData.paintIdx = 0;
-  return { group, wheels, paintMat };
+  return { group, wheels, paintMat, wheel: wheelSpin as THREE.Group };
 }

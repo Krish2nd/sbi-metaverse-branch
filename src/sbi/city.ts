@@ -8,6 +8,7 @@ import { Traffic, type Obstacle } from "./traffic";
 import { boxOf, type Vehicle } from "./drive";
 import { StreetModels, type CarModel, type CarSpot, type TreeSpot } from "./street";
 import { buildLuxuryCar, LUX_SPECS } from "./supercars";
+import { steeringWheel } from "./steering";
 import { loadRealCar } from "./realcars";
 import { Boat, BOAT_SPECS, loadBoatModel } from "./boats";
 import { shoreX } from "./horizon";
@@ -36,6 +37,8 @@ export interface CitySystem {
   traffic: Collider[];
   /** The other people's cars. */
   drivers: Traffic;
+  /** Traffic car groups, so a driver can sit at each wheel. */
+  trafficGroups: THREE.Group[];
   /** Cars in the car park, which the visitor can drive. */
   parked: Vehicle[];
   /** The boats moored at the jetty, which the visitor can sail. */
@@ -280,6 +283,12 @@ export function buildCity(mats: MaterialLib): CitySystem {
     // under the real car (another travelling dark patch).
     fallbackCars.push(under);
     cg.add(under);
+    const wheel = steeringWheel();
+    wheel.tilt.position.set(-0.37, 1.02, 0.58);
+    cg.add(wheel.tilt);
+    fallbackCars.push(wheel.tilt);
+    cg.userData.steerWheel = wheel.spin;
+    cg.userData.wheelR = 0.19;
     group.add(cg);
     return cg;
   };
@@ -318,10 +327,12 @@ export function buildCity(mats: MaterialLib): CitySystem {
   ];
   const luxuryCars: Vehicle[] = luxSlots.map(([specIdx, x, z]) => {
     const spec = LUX_SPECS[specIdx];
-    const { group: cg } = buildLuxuryCar(spec);
+    const { group: cg, wheel } = buildLuxuryCar(spec);
     const rotY = x < -28 ? Math.PI / 2 : -Math.PI / 2;
     cg.position.set(x, GY, z);
     cg.rotation.y = rotY;
+    cg.userData.steerWheel = wheel;
+    cg.userData.wheelR = 0.19;
     group.add(cg);
     const car: Vehicle = {
       name: spec.name, root: cg, half: spec.length / 2, side: spec.width / 2, turn: 0, lift: 0,
@@ -755,6 +766,9 @@ export function buildCity(mats: MaterialLib): CitySystem {
       try {
         const real = await loadRealCar(spec.file, spec.length, spec.paintTest ?? "Paint_Material");
         const root = car.root;
+        const oldWheel = root.userData.steerWheel as THREE.Object3D | undefined;
+        const tiltPos = oldWheel?.parent?.position.clone();
+        const tiltRx = oldWheel?.parent?.rotation.x ?? -0.5;
         for (const child of [...root.children]) {
           root.remove(child);
           child.traverse((o) => {
@@ -766,6 +780,16 @@ export function buildCity(mats: MaterialLib): CitySystem {
         delete root.userData.wheels;
         delete root.userData.paintMat;
         root.add(real.group);
+        if (tiltPos) {
+          const tilt = new THREE.Group();
+          tilt.position.copy(tiltPos);
+          tilt.rotation.x = tiltRx;
+          const spin = new THREE.Group();
+          tilt.add(spin);
+          root.add(tilt);
+          root.userData.steerWheel = spin;
+          root.userData.wheelR = 0.19;
+        }
         root.userData.repaint = real.repaint;
         root.userData.resetPaint = real.resetPaint;
       } catch (error) {
@@ -839,6 +863,7 @@ export function buildCity(mats: MaterialLib): CitySystem {
     traffic: traffic.cars.map((c) => c.body),
     drivers: traffic,
     parked: [...parkedCars, ...luxuryCars],
+    trafficGroups: cityCars.map((c) => c.parent),
     boats,
     resetWorld: () => {
       for (const h of parkedHomes) {

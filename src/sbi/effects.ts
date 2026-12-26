@@ -224,7 +224,10 @@ export class Effects {
 
   setEnabled(on: boolean): void {
     this.enabled = on;
-    if (!on) this.free();
+    // The targets stay allocated once built. Freeing them here made every
+    // switch back to High rebuild the full-size MSAA chain on the tap —
+    // a visible freeze. resize() rebuilds only when the size changes,
+    // and dispose() still frees everything for good.
   }
 
   dispose(): void {

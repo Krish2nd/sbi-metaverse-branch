@@ -6,7 +6,7 @@ import { CAST, loadWear, Wardrobe, type Look } from "./look";
 import { AvatarAnimator, clipInfo, clipSkeletonFor, loadAvatar, loadClipSet, type Avatar as Rig, type ClipSet } from "rocketbox-threejs";
 
 /** What the arms do on top of the body: greet, offer/point while speaking, hold something, or work at a desk. */
-export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | "stamp" | "count" | "namaste" | "offer" | "point" | "explain" | null;
+export type ArmState = "wave" | "talk" | "hold" | "read" | "drink" | "stamp" | "count" | "namaste" | "offer" | "point" | "explain" | "drive" | null;
 /** A spoken line's planned gesture. Chosen from the words, never picked at random. */
 export type PlannedGesture = Exclude<ArmState, "talk" | "hold" | "read" | "drink" | null>;
 
@@ -109,6 +109,9 @@ export class Avatar {
   arms: ArmState = null;
   /** The wrist, for something that is held. Follows the hand in the space of `group`. */
   readonly grip = new THREE.Vector3();
+  /** World-space points the hands hold while driving (the steering rim). */
+  readonly driveR = new THREE.Vector3();
+  readonly driveL = new THREE.Vector3();
   private layers?: Record<"wave" | "talk", ArmLayer | undefined>;
   private arm?: [upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, finger: THREE.Object3D];
   private armL?: [upper: THREE.Object3D, fore: THREE.Object3D, hand: THREE.Object3D, finger: THREE.Object3D];
@@ -237,7 +240,7 @@ export class Avatar {
     if (arms === "talk") arms = "explain";
     this.moved = false;
     const work = arms === "stamp" || arms === "count";
-    const held = arms === "hold" || arms === "read" || arms === "drink" || work || arms === "namaste" || arms === "offer" || arms === "point" || arms === "explain";
+    const held = arms === "hold" || arms === "read" || arms === "drink" || work || arms === "namaste" || arms === "offer" || arms === "point" || arms === "explain" || arms === "drive";
     if (!arms && !this.holding && !this.layers?.wave?.weight && !this.layers?.talk?.weight) return;
     if (!this.layers) {
       const layer = (name: string, which: RegExp) => {
@@ -276,6 +279,7 @@ export class Avatar {
       const gt = performance.now() / 1000 + this.seed;
       near.set(fx - 0.19 + 0.035 * Math.sin(gt * 1.9), fy - 0.33 + 0.03 * Math.sin(gt * 2.4 + 1), fz + 0.38 + 0.025 * Math.sin(gt * 1.5));
     } else if (arms === "namaste") near.set(fx - 0.035, fy - 0.36, fz + 0.31);
+    else if (arms === "drive") near.copy(g.worldToLocal(tmpD.copy(this.driveR)));
     if (arms === "stamp" || arms === "count") this.task = arms;
     if (this.task && this.lift < 0.05) {
       const t = performance.now() / 1000 + this.seed;
@@ -295,6 +299,13 @@ export class Avatar {
       const leftTarget = g.localToWorld(tmpD.set(fx + 0.035, fy - 0.36, fz + 0.31));
       const poleL = tmpA.set(0.75, -0.9, -0.15).normalize().transformDirection(g.matrixWorld);
       reach(lu, lf, lh, leftTarget, poleL);
+    }
+    if (arms === "drive" && this.armL) {
+      const [lu, lf, lh] = this.armL;
+      const cur = g.worldToLocal(tmpC.setFromMatrixPosition(lh.matrixWorld));
+      cur.lerp(g.worldToLocal(tmpA.copy(this.driveL)), this.holding * this.holding * (3 - 2 * this.holding));
+      const poleL = tmpA.set(0.75, -0.9, -0.15).normalize().transformDirection(g.matrixWorld);
+      reach(lu, lf, lh, g.localToWorld(cur), poleL);
     }
     }
     // In the palm, half way to the knuckles

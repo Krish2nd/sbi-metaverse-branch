@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { overlapsAt, supportHeight, type SpatialHash } from "./physics";
 import { groundAt, NORTH, onRoad, SIDE, SOUTH, stayOnLand } from "./roads";
 import type { Obstacle } from "./traffic";
+import { GRIP_LEFT, GRIP_RIGHT, rimPoint } from "./steering";
 import type { Collider } from "./types";
 
 /** A car that the visitor can get into. */
@@ -79,8 +80,16 @@ export class Drive {
 
   constructor(private readonly hash: SpatialHash, private readonly ranRed: (x0: number, z0: number, x1: number, z1: number) => boolean) {}
 
+  /** World-space points where the driver's hands hold the steering rim. */
+  readonly gripR = new THREE.Vector3();
+  readonly gripL = new THREE.Vector3();
+  private wheelObj: THREE.Object3D | null = null;
+  private wheelR = 0.19;
+
   enter(car: Vehicle): void {
     this.car = car;
+    this.wheelObj = (car.root.userData.steerWheel as THREE.Object3D | undefined) ?? null;
+    this.wheelR = (car.root.userData.wheelR as number | undefined) ?? 0.19;
     this.x = car.root.position.x;
     this.z = car.root.position.z;
     this.y = car.root.position.y + car.lift;
@@ -89,9 +98,12 @@ export class Drive {
     this.leaving = this.waits = false;
     this.wrong = 0;
     this.quiet = 2;
+    this.place();
   }
 
   leave(): void {
+    if (this.wheelObj) this.wheelObj.rotation.z = 0;
+    this.wheelObj = null;
     this.car = null;
     this.speed = 0;
     this.leaving = false;
@@ -227,6 +239,14 @@ export class Drive {
     const car = this.car!;
     car.root.position.set(this.x, this.y - car.lift, this.z);
     car.root.rotation.set(car.turn ? 0 : this.pitch, this.yaw - car.turn, car.turn ? 0 : this.roll, "YXZ");
+    if (this.wheelObj) {
+      // The wheel turns with the steering (as the cockpit wheel does), and
+      // the driver's hands stay glued to the rim.
+      this.wheelObj.rotation.z = -this.steer * 4.2;
+      car.root.updateMatrixWorld(true);
+      rimPoint(this.wheelObj, this.wheelR, GRIP_RIGHT, this.gripR);
+      rimPoint(this.wheelObj, this.wheelR, GRIP_LEFT, this.gripL);
+    }
     boxOf(car, this.x, this.y, this.z, this.yaw);
   }
 

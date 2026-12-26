@@ -38,6 +38,28 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R69) — Graphics switches never block the tap; cars sit on their wheels; drivers hold the wheel
+
+Three fixes. **Graphics freeze:** changing the graphics tier still froze
+everything — menu button included — because the tap itself applied the
+change synchronously: a new pixel ratio, a resized shadow map, the
+full-size post targets and every not-yet-built shader, all inside the
+tap. Now the choice paints at once and applies a frame later, never
+inside the tap; opening the menu rehearses High in the background —
+every material compiled a few at a time with the loop held still, real
+frames rendered so the effects targets and shadow map allocate, then
+the visitor's tier restored (or the tier tapped meanwhile applied).
+Once built, the effects targets stay allocated for the session instead
+of being freed and rebuilt on every switch. **Cars in the air:** the
+street models were authored floating above their tyres, so every
+loaded car hovered a little; each is now measured on load and settled
+so its lowest point rests on the ground. **Drivers:** everyone now
+sits at the actual steering wheel with both hands on the rim, posed
+with the same reach system as the guide's umbrella and drinking-water
+poses — the visitor's hands follow the wheel as it turns, every
+traffic car carries a posed driver, and each car grew a visible
+steering wheel to hold. QA (r27, drive, autopilot) passes.
+
 ### 26 December 2026 (R68) — First switch to High no longer freezes
 
 Switching to High for the first time compiled every shader variant at

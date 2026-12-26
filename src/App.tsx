@@ -9,7 +9,7 @@ import { NPCManager, rayPerson, type NPC } from "./sbi/npcs";
 import { BranchAudio } from "./sbi/audio";
 import { VOICE_OF } from "./sbi/voices";
 import { settingsStore } from "./sbi/settings";
-import { QualityManager, qualityStore } from "./sbi/quality";
+import { QualityManager, qualityStore, type QualityTier } from "./sbi/quality";
 import { VRExperience, type VRAction } from "./sbi/xr";
 import { AssetManager, ACCEPTED_EXTENSIONS, type AssetSummary } from "./sbi/assets";
 import { freeSpot, overlapsAt, moveBody, resolveVertical, raycastColliders } from "./sbi/physics";
@@ -60,7 +60,8 @@ import { aiReady, aiStore, AiError, askAi, device } from "./ai/brain";
 import VisitPanel from "./together/VisitPanel";
 import { readCode } from "./together/protocol";
 import { SharedVisit } from "./together/visit";
-import { AvatarLibrary } from "./sbi/avatar";
+import { Avatar, AvatarLibrary } from "./sbi/avatar";
+import { GRIP_LEFT, GRIP_RIGHT, rimPoint } from "./sbi/steering";
 import { Effects } from "./sbi/effects";
 import { GY } from "./sbi/city";
 import { shoreX, type SkyTime } from "./sbi/horizon";
@@ -248,6 +249,10 @@ const BRACE_FEATURES: [string, string, string][] = [
 
 /** Warms the High graphics pipeline in the background (assigned during boot). */
 let warmHighShared: (() => void) | null = null;
+/** Applies a graphics choice without blocking the tap (assigned during boot). */
+let chooseTierShared: ((v: QualityTier) => void) | null = null;
+/** Holds the render loop still while the High pipeline rehearses. */
+let holdLoopShared = false;
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -738,6 +743,28 @@ export default function App() {
 
       const npcs = new NPCManager(world, people);
       world.root.add(npcs.group);
+      // A driver at every traffic car's steering wheel, hands posed on the
+      // rim and then frozen — the car group carries them, so they cost
+      // little more than their own draw calls.
+      const trafficDrivers: { avatar: Avatar; car: THREE.Group; posed: boolean }[] = [];
+      const drvTmpR = new THREE.Vector3();
+      const drvTmpL = new THREE.Vector3();
+      const poseTrafficDriver = (d: (typeof trafficDrivers)[number]): void => {
+        const spin = d.car.userData.steerWheel as THREE.Object3D | undefined;
+        if (!spin || !d.avatar.ready) return;
+        d.car.updateMatrixWorld(true);
+        d.avatar.driveR.copy(rimPoint(spin, 0.19, GRIP_RIGHT, drvTmpR));
+        d.avatar.driveL.copy(rimPoint(spin, 0.19, GRIP_LEFT, drvTmpL));
+        d.avatar.arms = "drive";
+        d.avatar.update("sit", performance.now() / 1000, 0.4, 0, 0);
+        d.posed = true;
+      };
+      world.city.trafficGroups.forEach((car, i) => {
+        const avatar = people.create({ role: "customer", female: i % 2 === 0 }, 40 + i * 7);
+        avatar.group.position.set(-0.37, -0.2, -0.12);
+        car.add(avatar.group);
+        trafficDrivers.push({ avatar, car, posed: false });
+      });
       npcs.onWelcome = () => {
         if (guide.speakingUntil > performance.now() / 1000 || talkRef.current || deskRef.current) return;
         const lang = langStore.get();
@@ -1322,28 +1349,97 @@ export default function App() {
         },
         onInteriorLights: (full) => world.setInteriorLightsFull(full),
       });
-      // Warm the High pipeline in the background so the first tap on High
-      // doesn't compile every shader at once on the main thread (the freeze).
-      // Programs stay cached for the session; restoring re-applies the
-      // visitor's chosen tier, whatever it is by then.
+      // Warm the High pipeline in the background, in slices, so the first
+      // tap on High has nothing left to build (the freeze). Programs are
+      // compiled a few materials at a time while the loop is held, then
+      // real frames run so the effects targets and shadow map allocate
+      // too; the visitor's tier is restored afterwards — or a tier tapped
+      // during the rehearsal is applied instead. A tap never waits for
+      // any of this: chooseTier defers the apply by a frame, and while a
+      // rehearsal runs it simply records the choice.
       let warmingHigh = false;
+      let warmedHigh = false;
+      let pendingTier: QualityTier | null = null;
+      const tick = () => new Promise<void>((r) => window.setTimeout(r, 0));
+      const compileChunked = async (): Promise<boolean> => {
+        const mats = new Set<THREE.Material>();
+        scene.traverse((o) => {
+          const m = (o as THREE.Mesh).material;
+          if (m) for (const x of Array.isArray(m) ? m : [m]) mats.add(x);
+        });
+        const temp = new THREE.Scene();
+        temp.environment = scene.environment;
+        temp.fog = scene.fog;
+        scene.traverse((o) => {
+          if ((o as THREE.Light).isLight) temp.add((o as THREE.Light).clone());
+        });
+        const geo = new THREE.PlaneGeometry(1, 1);
+        const batch: THREE.Mesh[] = [];
+        for (let i = 0; i < 10; i++) {
+          const m = new THREE.Mesh(geo);
+          m.castShadow = m.receiveShadow = true;
+          temp.add(m);
+          batch.push(m);
+        }
+        const list = [...mats];
+        let done = true;
+        for (let i = 0; i < list.length; i += 10) {
+          if (pendingTier && pendingTier !== "high" && pendingTier !== "auto") { done = false; break; }
+          batch.forEach((m, j) => {
+            const mat = list[i + j];
+            m.material = mat ?? m.material;
+            m.visible = !!mat;
+          });
+          renderer.compile(temp, camera);
+          await tick();
+        }
+        geo.dispose();
+        return done;
+      };
       warmHighShared = () => {
-        if (warmingHigh || quality.tier === "high") return;
+        if (warmingHigh || warmedHigh || quality.tier === "high") return;
         warmingHigh = true;
         void (async () => {
+          const prev = quality.mode;
+          let done = false;
+          holdLoopShared = true;
           try {
-            effects.setEnabled(true);
-            await effects.prewarm();
-            renderer.shadowMap.enabled = true;
-            world.sun.castShadow = true;
-            world.setInteriorLightsFull(true);
-            await renderer.compileAsync(scene, camera);
+            if (LEAN) {
+              // Phones start at Low (Auto), so High is the expensive
+              // direction: rehearse it fully — pixel ratio, shadows,
+              // effects — then hand the visitor's tier back.
+              quality.set("high");
+              await effects.prewarm();
+              done = await compileChunked();
+              effects.render(scene, camera);
+              await tick();
+              effects.render(scene, camera);
+            } else {
+              // Computers start at High already; a manual Low/Medium only
+              // needs the programs (and shadow depth) ready, compiled in
+              // slices without touching their picture settings.
+              renderer.shadowMap.enabled = true;
+              world.sun.castShadow = true;
+              world.setInteriorLightsFull(true);
+              await effects.prewarm();
+              done = await compileChunked();
+              renderer.render(scene, camera);
+              await tick();
+              renderer.render(scene, camera);
+            }
           } catch {
             /* whatever remains compiles on demand at the switch */
           }
+          holdLoopShared = false;
           warmingHigh = false;
-          quality.set(quality.mode);
+          warmedHigh = done;
+          quality.set(pendingTier ?? prev);
+          pendingTier = null;
         })();
+      };
+      chooseTierShared = (v) => {
+        if (warmingHigh) { pendingTier = v; return; }
+        requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
       };
 
       const assets = new AssetManager(camera, renderer, scene, world, {
@@ -1982,6 +2078,7 @@ export default function App() {
       let lastCar = 0;
       const loop = () => {
         if (disposed || document.hidden) return;
+        if (holdLoopShared) return;
         try {
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
         if (!startedRef.current) {
@@ -2315,6 +2412,7 @@ export default function App() {
         }
 
         together.update(dt, player.pos, player.yaw);
+        for (const d of trafficDrivers) if (!d.posed) poseTrafficDriver(d);
         // Advance uploads' animations and keep their colliders in step.
         assets.update(dt);
         const p = player.pos;
@@ -2609,6 +2707,9 @@ export default function App() {
       const far = world.horizon.farTrees.load().then(() => true, () => false);
       const bootLoads = Promise.all([loadLeadPeople(), world.city.loadModels(world.horizon.nearTrees), far]).then(async ([, near, distant]) => {
         if (!disposed && !(near && distant)) showToast("Detailed cars and trees could not load. Simple ones are shown.");
+        // Street models landed (or not): re-pose the traffic drivers on
+        // whichever steering wheels the cars ended up with.
+        for (const d of trafficDrivers) d.posed = false;
         // Warm the graphics pipeline now the scene is complete: shader
         // compiles and texture uploads happen here, not on the first frames.
         if (disposed) return;
@@ -3279,15 +3380,11 @@ export default function App() {
   const drivingCar = driving ? G.current?.drive.car ?? undefined : undefined;
   const carName = driving ? G.current?.drive.car?.name ?? "" : "";
   // Warm the High pipeline in the background when the visitor shows
-  // intent (opens the menu) or shortly after entering — never on the tap.
+  // intent (opens the menu) — never on the tap itself, and never during
+  // play, where even a sliced rehearsal would eat frames.
   useEffect(() => {
     if (menuOpen || sheetOpen) warmHighShared?.();
   }, [menuOpen, sheetOpen]);
-  useEffect(() => {
-    if (!started) return;
-    const id = window.setTimeout(() => warmHighShared?.(), 20000);
-    return () => window.clearTimeout(id);
-  }, [started]);
 
   const statusPills = (
     <>
@@ -3666,7 +3763,8 @@ export default function App() {
               quality={quality}
               onQuality={(v) => {
                 qualityStore.set(v);
-                G.current?.quality.set(v);
+                if (chooseTierShared) chooseTierShared(v);
+                else G.current?.quality.set(v);
               }}
               onClose={() => openOnly(null)}
             />

@@ -2,6 +2,7 @@ import { LEAN, shrink } from "./lean";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { steeringWheel } from "./steering";
 
 export type CarModel = "compact" | "hatch" | "van" | "suv" | "sedan" | "wagon";
 
@@ -107,7 +108,8 @@ export class StreetModels {
         mesh.receiveShadow = paint;
       });
       body.name = "shell";
-      car.add(body);
+      const inner = new THREE.Group();
+      inner.add(body);
 
       const hubs = (wheel.userData.hubs as number[][]).map((h) => new THREE.Vector3(h[0], h[1], h[2]));
       const mesh = new THREE.InstancedMesh(wheel.geometry, wheel.material, hubs.length);
@@ -115,7 +117,19 @@ export class StreetModels {
       const set: Wheels = { mesh, hubs, base: wheel.matrix.clone(), angle: 0, steer: 0 };
       this.pose(set);
       mesh.computeBoundingSphere();
-      car.add(mesh);
+      inner.add(mesh);
+      // A steering wheel inside, low on the driver's side, for hands to hold.
+      const swheel = steeringWheel();
+      swheel.tilt.position.set(-0.37, 1.0, Math.max(...hubs.map((h) => h.z)) - 0.62);
+      inner.add(swheel.tilt);
+      car.userData.steerWheel = swheel.spin;
+      car.userData.wheelR = 0.19;
+      // A model may be authored floating above its tyres: settle the whole
+      // car so its lowest point rests on the ground it stands on.
+      inner.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(inner);
+      if (Number.isFinite(bb.min.y)) inner.position.y = -bb.min.y;
+      car.add(inner);
       if (spot.parent) {
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         this.wheels.set(spot.parent, set);

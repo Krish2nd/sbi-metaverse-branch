@@ -227,7 +227,7 @@ export class Player {
   }
 
   /** In a car, which decides where they are. The driver sits on the right. */
-  ride(dt: number, at: { x: number; y: number; z: number; yaw: number; steer: number; seatDrop?: number }): void {
+  ride(dt: number, at: { x: number; y: number; z: number; yaw: number; steer: number; seatDrop?: number; gripR?: THREE.Vector3; gripL?: THREE.Vector3 }): void {
     this.seat = this.slide = null;
     this.pos.set(at.x, at.y, at.z);
     this.vel.set(0, 0, 0);
@@ -239,7 +239,12 @@ export class Player {
     g.position.set(at.x - Math.cos(at.yaw) * 0.36 - Math.sin(at.yaw) * 0.12, at.y - 0.2 - drop, at.z + Math.sin(at.yaw) * 0.36 - Math.cos(at.yaw) * 0.12);
     this.facingYaw = at.yaw;
     g.rotation.y = at.yaw;
-    this.avatar.arms = null;
+    // Both hands on the steering rim, posed like the guide's umbrella grip.
+    if (at.gripR && at.gripL) {
+      this.avatar.driveR.copy(at.gripR);
+      this.avatar.driveL.copy(at.gripL);
+      this.avatar.arms = "drive";
+    } else this.avatar.arms = null;
     this.avatar.update("sit", performance.now() / 1000, dt, at.steer * 0.6, 0);
   }
 
