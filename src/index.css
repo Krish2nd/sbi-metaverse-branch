@@ -1872,6 +1872,15 @@ button.desk-choice:hover {
   .desk.is-low {
     max-height: calc(54dvh - var(--kb) * 0.4);
   }
+  /* Mobile map sheets: cap the map so the destination bar under it ("Go there
+     now") is visible without scrolling — at full width the map filled the
+     sheet and trapped the scroll gesture that was meant to reach the button. */
+  .branch-map {
+    width: auto;
+    max-width: 100%;
+    height: min(32dvh, 340px);
+    margin-inline: auto;
+  }
   .caption {
     bottom: calc(180px + var(--safe-b));
     font-size: 16px;

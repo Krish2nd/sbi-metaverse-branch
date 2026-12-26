@@ -63,6 +63,9 @@ export function run() {
       "desktop bottom bars clear the mini-map in narrow windows and beside open panels");
     ok(css.includes("body:has(.hud-stick) .mini-map"),
       "on wide touch screens the mini-map lifts above the move stick instead of sitting under it");
+    ok(css.includes("height: min(32dvh, 340px)"), "mobile map sheets cap the map height so the Go bar needs no scrolling");
+    const cityMap = readFileSync("src/components/CityMap.tsx", "utf8");
+    ok(cityMap.includes('e.pointerType !== "touch"'), "city map touch drags scroll the sheet instead of trapping the gesture");
     for (const f of ["src/App.tsx", "src/sbi/lean.ts", "src/sbi/avatar.ts", "src/sbi/city.ts", "src/sbi/audio.ts"]) {
       const src = readFileSync(f, "utf8");
       ok(!src.includes("whenIdle") && !src.includes("settleFrame"), `${f} loads straight through, no idle/settle deferral`);

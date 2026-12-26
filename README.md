@@ -27,6 +27,17 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R42) — Mobile map: "Go there now" visible without scrolling
+
+On mobile the full-width map filled the sheet and pushed the destination
+bar ("Go there now" / "Clear") below the fold, and drags starting on the
+map panned the map instead of scrolling the sheet. The map is now capped
+at about a third of the screen height in mobile sheets (centred, zoom
+buttons and tapping unchanged), so the bar is on screen the moment a
+place is pinned; and touch drags on the city map are no longer captured,
+so a vertical swipe belongs to the sheet's scroll while horizontal drags
+still pan the map. Desktop panels are unchanged.
+
 ### 26 December 2026 (R41) — The conference class is spoken, not mimed
 
 Sanjay at the lectern was gesturing through his slides in complete silence.

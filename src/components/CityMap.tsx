@@ -98,7 +98,10 @@ export default function CityMap({ plan, live, onPin, onGo }: { plan: CityPlan; l
   };
   const down = (e: PointerEvent<SVGSVGElement>) => {
     drag.current = { x: e.clientX, y: e.clientY, mid, far: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // Touch drags are not captured: with touch-action pan-y a vertical drag
+    // then belongs to the sheet's scroll (pointercancel clears the drag),
+    // instead of the map trapping the gesture and panning itself.
+    if (e.pointerType !== "touch") e.currentTarget.setPointerCapture(e.pointerId);
   };
   const move = (e: PointerEvent<SVGSVGElement>) => {
     const d = drag.current;
