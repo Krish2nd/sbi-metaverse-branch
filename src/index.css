@@ -348,16 +348,16 @@ input[type="checkbox"].switch:checked::before {
      navy wash with a gloss sheen and bright edge light, so the view shows
      through and the bar recedes — tint + text shadow keep it legible. */
   background:
-    linear-gradient(115deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04) 42%, rgba(255, 255, 255, 0) 60%),
-    linear-gradient(160deg, rgba(24, 44, 82, 0.42), rgba(9, 18, 36, 0.38));
+    linear-gradient(115deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.03) 42%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(160deg, rgba(24, 44, 82, 0.24), rgba(9, 18, 36, 0.2));
   border: 1px solid rgba(190, 220, 255, 0.35);
   box-shadow:
     0 12px 32px rgba(2, 6, 18, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.35),
     inset 0 -1px 0 rgba(255, 255, 255, 0.08),
     inset 0 0 22px rgba(120, 180, 255, 0.1);
-  -webkit-backdrop-filter: blur(16px) saturate(1.5) brightness(1.08);
-  backdrop-filter: blur(16px) saturate(1.5) brightness(1.08);
+  -webkit-backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
+  backdrop-filter: blur(5px) saturate(1.25) brightness(1.04);
   text-shadow: 0 1px 8px rgba(3, 8, 20, 0.45);
 }
 .driving-bar .btn-go {

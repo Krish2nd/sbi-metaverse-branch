@@ -38,6 +38,15 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R85) — Driving bar: almost-clear glass, a hint of blur
+
+Owner feedback on R84: the frosting was too much. The driving pill
+is now almost transparent — the navy wash drops to roughly a fifth
+opacity and the backdrop blur to a light 5px — while the gloss sheen,
+edge light, soft shadow, text shadow and the Get out button's blue
+stay exactly as they were, so name, speed and buttons read just as
+clearly as before. Typecheck clean; CSS-only tweak.
+
 ### 26 December 2026 (R84) — Driving bar goes glassmorphic
 
 The driving pill (car name | speed | details | Get out) keeps its
