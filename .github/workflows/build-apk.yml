@@ -1,0 +1,157 @@
+name: Build signed Android APK
+
+# Builds the installable, signed release APK (android/) from the current web
+# build and uploads it as a workflow artifact. See android/README.md.
+#
+# Signing: if the repository secrets ANDROID_KEYSTORE_BASE64 /
+# ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD are set,
+# that keystore signs the APK (the stable release identity — future APKs then
+# upgrade-install over this one). If they are absent, this run generates a
+# fresh release keystore and uploads it (with its passwords) as a separate
+# artifact: download and keep it safe, then add it as those secrets so every
+# later build keeps the same signed id.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "arena/**"]
+    paths:
+      - "android/**"
+      - ".github/workflows/build-apk.yml"
+      - "tools/sync-android-assets.mjs"
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "vite.config.ts"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build the web app into the Android wrapper
+        run: |
+          npm ci
+          npm run build
+          node tools/sync-android-assets.mjs
+
+      - name: Prepare the release signing keystore
+        id: signing
+        env:
+          SECRET_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SECRET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SECRET_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing"
+          if [ -n "$SECRET_KEYSTORE_B64" ]; then
+            echo "$SECRET_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=$SECRET_KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$SECRET_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$SECRET_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "mode=repo-secrets" >> "$GITHUB_OUTPUT"
+          else
+            STORE_PASSWORD="$(openssl rand -base64 24 | tr -d '\n')"
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.keystore" \
+              -alias sbimetaverse -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=SBI Metaverse Branch (Unofficial Demo), OU=Krish2nd, O=Krish2nd, L=Mumbai, ST=Maharashtra, C=IN" \
+              -storepass "$STORE_PASSWORD" -keypass "$STORE_PASSWORD"
+            cp "$RUNNER_TEMP/release.keystore" "$RUNNER_TEMP/signing/release.keystore"
+            {
+              echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore"
+              echo "ANDROID_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=sbimetaverse"
+              echo "ANDROID_KEY_PASSWORD=$STORE_PASSWORD"
+            } >> "$GITHUB_ENV"
+            {
+              echo "SBI Metaverse Branch — Android release signing keystore"
+              echo "======================================================"
+              echo "KEEP THIS FILE PRIVATE. It is the signed id of the APK: every future"
+              echo "update APK must be signed with this same keystore to upgrade-install."
+              echo ""
+              echo "keystore file : release.keystore"
+              echo "key alias     : sbimetaverse"
+              echo "store password: $STORE_PASSWORD"
+              echo "key password  : $STORE_PASSWORD"
+              echo ""
+              keytool -list -v -keystore "$RUNNER_TEMP/release.keystore" -storepass "$STORE_PASSWORD" \
+                | grep -E "Alias name:|SHA256:"
+            } > "$RUNNER_TEMP/signing/SIGNING-KEYSTORE.txt"
+            echo "mode=generated-this-run" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Assemble the signed release APK
+        run: gradle -p android :app:assembleRelease --stacktrace
+
+      - name: Verify signature and name the APK
+        id: apk
+        run: |
+          set -euo pipefail
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_SRC"
+          VERSION_CODE="$(grep -oE 'versionCode[[:space:]]+[0-9]+' android/app/build.gradle | grep -oE '[0-9]+' | head -1)"
+          APK_NAME="SBI-Metaverse-Branch-R${VERSION_CODE}.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK_SRC" \
+            | tee "$RUNNER_TEMP/apksigner.txt"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK_SRC" | head -5
+          cp "$APK_SRC" "$RUNNER_TEMP/$APK_NAME"
+          {
+            echo "### Signed Android APK"
+            echo ""
+            echo "- APK: \`$APK_NAME\`"
+            echo "- Application ID: \`in.krish2nd.sbimetaverse\`"
+            echo "- Signing: ${{ steps.signing.outputs.mode }}"
+            echo "- Certificate SHA-256: \`$(grep -i 'SHA-256 digest' "$RUNNER_TEMP/apksigner.txt" | awk '{print $NF}')\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "name=$APK_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload this run's signing keystore (keep it safe)
+        if: steps.signing.outputs.mode == 'generated-this-run'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signing-keystore-keep-safe
+          path: ${{ runner.temp }}/signing/
+          if-no-files-found: error
+          retention-days: 90

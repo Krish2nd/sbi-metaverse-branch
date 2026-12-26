@@ -5,3 +5,15 @@ dist/
 .env.*
 .DS_Store
 __pycache__
+
+# Android wrapper: generated web assets and build output (rebuilt in CI)
+android/app/src/main/assets/www/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+# Signing material must never be committed
+*.keystore
+*.jks
+*.p12
+signing.properties

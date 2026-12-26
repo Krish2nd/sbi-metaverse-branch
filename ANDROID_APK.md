@@ -358,6 +358,15 @@ device behaviours):
 | Version stamp | `src/components/MobileHud.tsx` ("Version R…") |
 | QA suites to port | `qa/autopilot.test.ts`, `qa/drive.test.ts`, `qa/crowd.test.ts`, `qa/manners.test.ts`, `qa/r27.test.ts`, `qa/solid.test.ts` |
 
+## 9. Implementation note (R76)
+
+The §6 wrapper now exists in `android/`: a thin native WebView shell
+(`in.krish2nd.sbimetaverse`, versionCode 76 / versionName 76.0 at R76) serving
+the built web app from a virtual https origin out of bundled assets — `src/`
+untouched. Signed release builds run in CI (`.github/workflows/build-apk.yml`);
+see `android/README.md` for the signed id and keystore custody. The §7 ship
+gate still applies on physical hardware before calling any APK final.
+
 ---
 
 *This brief is the shipping contract for the Android build. If a future change
