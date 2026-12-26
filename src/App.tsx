@@ -208,14 +208,14 @@ const CAST_LABELS = (() => {
 
 /** Brace-screen branch features: two at a time, rotating every 2 seconds. */
 const BRACE_FEATURES: [string, string, string][] = [
-  ["Try the luxury cars in Parking.", "पार्किंग में लग्ज़री कारें आज़माएँ।", "पार्किंगमध्ये लक्झरी कारा वापरून पहा."],
-  ["Try a boat ride near the bridge.", "पुल के पास नाव की सैर आज़माएँ।", "पुलाजवळ बोट राइड वापरून पहा."],
-  ["Check Rain mode for a better mood.", "बेहतर मूड के लिए Rain मोड देखें।", "चांगल्या मूडसाठी Rain मोड पहा."],
-  ["Check Night mood.", "Night मोड देखें।", "Night मोड पहा."],
-  ["Check Evening mood for cinematic views.", "सिनेमाई नज़ारों के लिए Evening मोड देखें।", "सिनेमॅटिक दृश्यांसाठी Evening मोड पहा."],
-  ["Change the view — POV, Avatar, Cinema or Orbit.", "व्यू बदलें — POV, Avatar, Cinema या Orbit।", "दृश्य बदला — POV, Avatar, Cinema किंवा Orbit."],
-  ["Use the map to reach anywhere.", "कहीं भी पहुँचने के लिए नक्शे का इस्तेमाल करें।", "कुठेही पोहोचण्यासाठी नकाशा वापरा."],
-  ["Autopilot mode is available in cars.", "कारों में Autopilot मोड उपलब्ध है।", "कारमध्ये Autopilot मोड उपलब्ध आहे."],
+  ["Luxury cars are waiting in Parking — take one for a spin.", "पार्किंग में लग्ज़री कारें तैयार हैं — एक की सैर कर लीजिए।", "पार्किंगमध्ये लक्झरी कारा तयार आहेत — एकाची सैर करून पहा."],
+  ["Sail away — a boat ride near the bridge is calling.", "नाव खोलें — पुल के पास बोट राइड आपका इंतज़ार कर रही है।", "नौका विहारासाठी निघा — पुलाजवळ बोट राइड तुम्हाला बोलावत आहे."],
+  ["Turn on Rain mode — let the monsoon mood wash over the branch.", "Rain मोड चालू करें — मानसून का मूड ब्रांच पर छा जाने दें।", "Rain मोड चालू करा — मान्सूनचा मूड ब्रँचवर पसरू द्या."],
+  ["Switch to Night mode — watch the branch glow beneath the stars.", "Night मोड पर जाएँ — तारों के नीचे ब्रांच को चमकते देखें।", "Night मोडवर जा — ताऱ्यांखाली ब्रँच चमकताना पहा."],
+  ["Evening mode paints the sky gold — pure cinema in every view.", "Evening मोड आसमान को सुनहरा रंग देता है — हर दृश्य में सिनेमा।", "Evening मोड आकाशाला सोनेरी रंग देतो — प्रत्येक दृश्यात सिनेमा."],
+  ["See the world your way — POV, Avatar, Cinema or Orbit.", "दुनिया को अपने अंदाज़ में देखें — POV, Avatar, Cinema या Orbit।", "जग तुमच्या पद्धतीने पहा — POV, Avatar, Cinema किंवा Orbit."],
+  ["Open the map and tap anywhere — the whole city is yours to reach.", "नक्शा खोलें और कहीं भी टैप करें — पूरा शहर आपकी पहुँच में है।", "नकाशा उघडा आणि कुठेही टॅप करा — संपूर्ण शहर तुमच्या आवाक्यात आहे."],
+  ["Sit back in any car — Autopilot will chauffeur you there.", "किसी भी कार में आराम से बैठिए — Autopilot आपको वहाँ पहुँचा देगा।", "कोणत्याही कारमध्ये निवांत बसा — Autopilot तुम्हाला तिथे पोहोचवेल."],
   ["Practise banking tasks at the desks inside.", "अंदर डेस्क पर बैंकिंग कामों की प्रैक्टिस करें।", "आतल्या डेस्कवर बँकिंग कामांचा सराव करा."],
   ["Call Eva, your guide, from the chat button.", "चैट बटन से अपनी गाइड ईवा को बुलाएँ।", "चॅट बटणावरून तुमची गाइड ईव्हाला बोलवा."],
   ["Walk up the accessible ramp to the entrance.", "प्रवेश द्वार तक सुलभ रैंप पर चलें।", "प्रवेशद्वारापर्यंत सुलभ रॅम्पवरून चढा."],
@@ -4108,7 +4108,6 @@ export default function App() {
             </div>
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
-            <div className="brace-bar" aria-hidden="true"><span /></div>
             <div className="brace-features" key={bracePair.join("-")}>
               {bracePair.map((i) => (
                 <p key={i} className="brace-feat">

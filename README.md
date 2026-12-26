@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R60) — Brace features: modes named right, sentences polished, bar removed
+
+Correction from the feature list's author: the mood presets are modes —
+Rain mode, Night mode, Evening mode. All eight of his hinted features
+are now written poetically (luxury cars waiting in Parking, the boat
+calling near the bridge, monsoon mood in Rain mode, the branch glowing
+under stars in Night mode, gold-painted skies in Evening mode, the
+world seen your way across four views, the whole city yours via the
+map, Autopilot as your chauffeur), with Hindi and Marathi to match.
+The brace screen's loading bar is removed — the rotating features are
+the whole show now. QA (r27) passes.
+
 ### 26 December 2026 (R59) — Brace screen tours branch features instead of saying “loading”
 
 The repeating “initializing / loading assets” line is gone — announcing
