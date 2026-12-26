@@ -38,6 +38,38 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R46) — The HUD is a game HUD now: grouped, navy glass, tap-outside to close
+
+The buttons did the same jobs as always, but they were scattered — so they
+are regrouped the way games lay a screen out, and re-skinned to match:
+deep-navy glass with a blue edge over the bright scene, pill buttons, and
+the chosen segment of every choice (graphics, view mode, time of day,
+language, map floors) lit electric blue.
+
+- **Top:** the SBI pill top-left, plain circular buttons top-right (place
+  tags, Eva's text, map, chat, menu), and the waypoint / status pills
+  together top-centre. The desktop toolbar is now visibly three groups —
+  activities, then sound and display toggles, then the menu — split by
+  divider lines.
+- **Bottom:** the view switcher stays centred on a computer; the move
+  stick is a glowing navy dial bottom-left; touch actions form one cluster
+  on the right — and when driving this is a single vertical pair, horn
+  above brake. The driving pill top-centre now reads as a driving bar: car
+  name, live speed where the luxury panel does not already show it, Horn,
+  and Get out.
+- **Tap outside closes the sheet.** Tapping (not dragging) anywhere
+  outside an open sheet closes it, like any app — the ✕ is still there, and
+  a drag to look around past the sheet never closes it; the closing tap is
+  also kept from using whatever was behind the sheet. On a phone this
+  applies to every sheet (menu, chat, practice, map, avatar…); on a
+  computer it applies to the menu family (menu, help, lifts, my models,
+  place details), while chat, practice and map panels stay put while the
+  scene is in use.
+
+No control changed what it does, and no touch gesture changed: same
+buttons, same handlers, only placement, grouping and theme. QA (r27,
+autopilot, drive, solid) passes.
+
 ### 26 December 2026 (R45) — Autopilot follows the road, in the left lane
 
 Autopilot no longer steers by loose junction points with a corner-cutting

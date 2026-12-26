@@ -44,6 +44,10 @@
 }
 :root {
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.1), 0 10px 32px -6px rgba(16, 24, 40, 0.24);
+  /* Game HUD chrome: always deep navy glass with an electric-blue edge, day or night. */
+  --hud-line: rgba(125, 184, 255, 0.32);
+  --hud-ink: #eef4ff;
+  --hud-ink2: #a8bedd;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
@@ -234,12 +238,40 @@ input[type="checkbox"].switch:checked::before {
 }
 
 /* ---------------- On top of the 3D view ---------------- */
+/* Every HUD surface shares one dark-navy variable set, so the theme-coloured
+   utilities inside (bg-fill, text-ink-2, bg-soft...) read light-on-navy
+   whatever the sky is doing. Paper objects (.paper) re-declare the light
+   set on themselves and stay white inside these panels. */
+.glass,
+.hud-panel,
+.desk,
+.hud-pill,
+.hud-toast {
+  --panel: #14264a;
+  --ink: #eef4ff;
+  --ink-2: #a8bedd;
+  --fill: rgba(148, 190, 255, 0.1);
+  --fill-2: rgba(148, 190, 255, 0.18);
+  --line: rgba(125, 184, 255, 0.22);
+  --soft: rgba(59, 130, 246, 0.26);
+  --link: #8fd0ff;
+  --good: #8fe0b8;
+  --good-soft: rgba(52, 199, 137, 0.16);
+  --bad: #ffb4ab;
+  --bad-soft: rgba(255, 90, 80, 0.16);
+  --warn: #f7d08a;
+  --warn-soft: rgba(247, 208, 138, 0.14);
+}
 .glass {
-  background: color-mix(in srgb, var(--panel) 76%, transparent);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  background: linear-gradient(160deg, rgba(23, 42, 78, 0.9), rgba(8, 15, 30, 0.88));
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-line);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 18px rgba(59, 130, 246, 0.08);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 .bar {
   display: flex;
@@ -264,16 +296,22 @@ input[type="checkbox"].switch:checked::before {
   background: var(--fill);
 }
 .tool.is-on {
-  background: var(--soft);
-  color: var(--link);
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  color: #fff;
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .tool-go,
 .tool-go.is-on {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  color: #fff;
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .tool-go:hover {
-  background: var(--accent-2);
+  background: linear-gradient(180deg, #5aaaff, #1c63e0);
 }
 /* The switch between views: names appear beside the current one only. */
 .views .tool:not(.is-on) > span {
@@ -351,13 +389,16 @@ input[type="checkbox"].switch:checked::before {
   right: 12px;
   bottom: calc(166px + var(--safe-b));
   width: min(302px, calc(100vw - 24px));
-  border-radius: 18px;
+  border-radius: 20px;
   color: #f3f4f6;
-  background: rgba(13, 15, 20, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: linear-gradient(160deg, rgba(20, 38, 70, 0.94), rgba(7, 13, 26, 0.95));
+  border: 1px solid var(--hud-line);
+  box-shadow:
+    0 14px 36px rgba(2, 6, 18, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 20px rgba(59, 130, 246, 0.1);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
   overflow: hidden;
 }
 .tesla summary {
@@ -380,7 +421,7 @@ input[type="checkbox"].switch:checked::before {
 .tesla-speed {
   margin-left: auto;
   font-size: 13px;
-  color: #e6bd28;
+  color: #ffcf4d;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -480,16 +521,19 @@ input[type="checkbox"].switch:checked::before {
   max-width: 100%;
   align-items: center;
   gap: 8px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--panel) 85%, transparent);
-  box-shadow: var(--shadow);
-  padding: 8px 14px;
+  border-radius: 999px;
+  background: linear-gradient(160deg, rgba(23, 42, 78, 0.92), rgba(8, 15, 30, 0.9));
+  border: 1px solid var(--hud-line);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  padding: 7px 14px;
   font-size: 14px;
   font-weight: 500;
   line-height: 1.35;
-  color: var(--ink);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  color: var(--hud-ink);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
 }
 .hud-toast {
   text-align: center;
@@ -497,6 +541,7 @@ input[type="checkbox"].switch:checked::before {
 }
 .hud-hint {
   bottom: 74px;
+  border-radius: 999px;
 }
 kbd {
   display: inline-flex;
@@ -554,12 +599,21 @@ kbd {
 .hud-stick {
   left: calc(18px + var(--safe-l));
   bottom: calc(22px + var(--safe-b));
-  border: 2px solid rgba(255, 255, 255, 0.75);
-  background: rgba(18, 21, 28, 0.24);
+  border: 1.5px solid rgba(125, 184, 255, 0.55);
+  background: radial-gradient(circle at 50% 38%, rgba(32, 54, 96, 0.88), rgba(8, 15, 30, 0.9));
+  box-shadow:
+    0 10px 28px rgba(2, 6, 18, 0.5),
+    inset 0 0 24px rgba(59, 130, 246, 0.25),
+    0 0 18px rgba(59, 130, 246, 0.22);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 .hud-knob {
-  background: #fff;
-  box-shadow: 0 2px 10px rgba(16, 24, 40, 0.3);
+  background: radial-gradient(circle at 35% 30%, #ffffff, #bcd6ff 55%, #7fb0ff);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 4px 14px rgba(2, 6, 18, 0.45),
+    0 0 12px rgba(125, 184, 255, 0.5);
 }
 .hud-actions {
   right: calc(18px + var(--safe-r));
@@ -585,11 +639,16 @@ kbd {
 .hud-panel {
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 20px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(21, 38, 70, 0.97), rgba(8, 15, 30, 0.98));
+  border: 1px solid var(--hud-line);
+  box-shadow:
+    0 18px 50px rgba(1, 4, 12, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 16px 18px 18px;
   color: var(--ink);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
 }
 .hud-panel.at-right {
   top: 72px;
@@ -638,13 +697,64 @@ kbd {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--fill) 55%, transparent);
   color: var(--ink-2);
   transition: background 0.14s;
 }
 .icon-btn:hover:not(:disabled) {
-  background: var(--fill);
+  background: var(--fill-2);
   color: var(--ink);
+}
+/* Segmented choices (graphics, view mode, time, language, map floors): one
+   dark track, and the chosen segment lights up electric blue. */
+.hud-seg {
+  background: rgba(4, 10, 22, 0.55);
+  border: 1px solid rgba(125, 184, 255, 0.18);
+  border-radius: 16px;
+  padding: 4px;
+  gap: 4px;
+}
+.hud-seg-btn {
+  border-radius: 12px;
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hud-ink2);
+  transition: background 0.14s, color 0.14s;
+}
+.hud-seg-btn:hover {
+  color: var(--hud-ink);
+  background: rgba(148, 190, 255, 0.1);
+}
+.hud-seg-btn.is-on {
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  color: #fff;
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+/* The Practice banking hero button at the top of the menu. */
+.hud-hero {
+  background: linear-gradient(120deg, #2b84f5, #0f49b8);
+  border: 1px solid rgba(147, 197, 253, 0.55);
+  border-radius: 18px;
+  box-shadow:
+    0 8px 22px rgba(21, 88, 214, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.hud-hero:active {
+  background: linear-gradient(120deg, #1d6fe0, #0d3f9e);
+}
+/* A lit circular HUD button (active round button, held touch action). */
+.hud-on {
+  background: linear-gradient(180deg, #3d9bff, #1558d6) !important;
+  color: #fff !important;
+  border-color: rgba(147, 197, 253, 0.65) !important;
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
 }
 
 /* Panels slide without fading, so a slow phone never shows an invisible panel. */
@@ -1074,10 +1184,15 @@ kbd {
   width: min(430px, calc(100vw - 24px));
   flex-direction: column;
   overflow: hidden;
-  border-radius: 20px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
+  border-radius: 22px;
+  background: linear-gradient(165deg, rgba(21, 38, 70, 0.97), rgba(8, 15, 30, 0.98));
+  border: 1px solid var(--hud-line);
+  box-shadow:
+    0 18px 50px rgba(1, 4, 12, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
   color: var(--ink);
+  -webkit-backdrop-filter: blur(16px) saturate(1.15);
+  backdrop-filter: blur(16px) saturate(1.15);
   animation: sheet-in 0.24s ease-out;
 }
 .desk-head {
@@ -1201,7 +1316,8 @@ button.desk-choice:hover {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
   background: var(--fill);
   padding: 8px 18px;
   font-size: 16px;
@@ -1214,11 +1330,15 @@ button.desk-choice:hover {
   background: var(--fill-2);
 }
 .btn-go {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  color: #fff;
+  border-color: rgba(147, 197, 253, 0.55);
+  box-shadow:
+    0 6px 18px rgba(47, 123, 255, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .btn-go:hover:not(:disabled) {
-  background: var(--accent-2);
+  background: linear-gradient(180deg, #5aaaff, #1c63e0);
 }
 .btn-stop {
   background: #c92a20;
@@ -1232,7 +1352,7 @@ button.desk-choice:hover {
 }
 .btn-sm {
   min-height: 36px;
-  border-radius: 11px;
+  border-radius: 999px;
   padding: 6px 12px;
   font-size: 14px;
 }
@@ -1394,9 +1514,12 @@ button.desk-choice:hover {
   color: var(--ink-2);
 }
 .map-tabs button[aria-pressed="true"] {
-  background: var(--panel);
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.16);
-  color: var(--ink);
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #fff;
+  font-weight: 600;
 }
 .map-row {
   display: flex;
@@ -1532,9 +1655,12 @@ button.desk-choice:hover {
   width: 206px;
   height: 140px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--hud-line);
   background: var(--fill);
-  box-shadow: var(--shadow);
+  box-shadow:
+    0 10px 26px rgba(2, 6, 18, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .mini-map svg {
   display: block;
@@ -1545,12 +1671,13 @@ button.desk-choice:hover {
   position: absolute;
   bottom: 7px;
   left: 7px;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-line);
+  background: rgba(9, 17, 34, 0.88);
+  padding: 2px 9px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--ink);
+  color: var(--hud-ink);
 }
 
 /* Talking with staff */
@@ -1943,9 +2070,12 @@ button.desk-choice:hover {
   color: var(--ink-2);
 }
 .wa-tabs button[aria-pressed="true"] {
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.16);
+  background: linear-gradient(180deg, #3d9bff, #1558d6);
+  color: #fff;
+  font-weight: 600;
+  box-shadow:
+    0 4px 14px rgba(47, 123, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .wa-log {
   display: flex;

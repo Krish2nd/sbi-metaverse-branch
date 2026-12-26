@@ -258,6 +258,7 @@ export default function App() {
     }
   });
   const autoSpeedRef = useRef<HTMLSpanElement>(null);
+  const driveSpeedRef = useRef<HTMLSpanElement>(null);
   const [autoUi, setAutoUi] = useState<{ label: string; active: boolean; arrived?: boolean } | null>(null);
   const autoUiRef = useRef<(v: { label: string; active: boolean; arrived?: boolean } | null) => void>(() => undefined);
   autoUiRef.current = (v) => setAutoUi(v);
@@ -2285,6 +2286,7 @@ export default function App() {
           raycaster.far = reach(4.2);
           const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
           if (autoSpeedRef.current) autoSpeedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
+          if (driveSpeedRef.current) driveSpeedRef.current.textContent = `${Math.round(Math.abs(drive.speed) * 3.6)} km/h`;
           const goal = pinRef.current;
           if (goal) {
             const gx = goal.x - p.x, gz = goal.z - p.z;
@@ -3037,6 +3039,70 @@ export default function App() {
   const sheetOpen = compact && (menuOpen || chatOpen || liftOpen || assetsOpen || helpOpen || !!panel || !!desk || !!extra);
   // A side sheet in landscape leaves the joystick thumb free.
   const showSticks = isTouchDevice && !docked && (!sheetOpen || landscape);
+  // Tap (not drag) outside an open sheet closes it, like a sheet in any app:
+  // the ✕ stays, but nobody has to hunt for it. A drag that starts outside —
+  // looking around past the sheet — never closes it, and the closing tap is
+  // kept from also using whatever the visitor tapped behind the sheet.
+  // On a phone every sheet follows this; on a computer only the menu family
+  // does, so chat, practice and map panels stay put while the scene is used.
+  useEffect(() => {
+    const menuFamily = menuOpen || liftOpen || assetsOpen || helpOpen || !!panel;
+    const phoneSheets = compact && (chatOpen || !!desk || !!extra);
+    if (!menuFamily && !phoneSheets) return;
+    const INSIDE = ".hud-panel, .desk, .hud-top, .bar, .hud-status, .hud-hint, .hud-stick, .hud-actions, .tesla, .ask-bar, .mini-map";
+    let start: { x: number; y: number; t: number } | null = null;
+    const inside = (e: Event) => e.target instanceof HTMLElement && !!e.target.closest(INSIDE);
+    const closeSheets = () => {
+      if (menuFamily) {
+        setMenuOpen(false);
+        setLiftOpen(false);
+        setAssetsOpen(false);
+        setHelpOpen(false);
+        setPanel(null);
+      }
+      if (phoneSheets) {
+        setChatOpen(false);
+        setDesk(null);
+        setExtra(null);
+      }
+    };
+    const tapOutside = (x: number, y: number): boolean => {
+      if (!start) return false;
+      const moved = Math.hypot(x - start.x, y - start.y);
+      const heldMs = performance.now() - start.t;
+      start = null;
+      return moved <= 10 && heldMs <= 600;
+    };
+    const down = (e: PointerEvent) => {
+      // A second finger (pinch) cancels the pending tap.
+      start = !e.isPrimary || inside(e) ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+    };
+    const up = (e: PointerEvent) => {
+      if (inside(e)) {
+        start = null;
+        return;
+      }
+      if (!tapOutside(e.clientX, e.clientY)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeSheets();
+    };
+    const tEnd = (e: TouchEvent) => {
+      const t = e.changedTouches[0];
+      if (!t || inside(e) || !tapOutside(t.clientX, t.clientY)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeSheets();
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("touchend", tEnd, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("touchend", tEnd, true);
+    };
+  }, [menuOpen, chatOpen, liftOpen, assetsOpen, helpOpen, panel, desk, extra, compact]);
   const restricted = hint.startsWith(LOCKED);
   const hintName = restricted ? hint.slice(LOCKED.length) : hint;
   const joinGuide = () => {
@@ -3048,6 +3114,7 @@ export default function App() {
     showToast("You are next to Eva");
   };
   const luxCar = (() => { const c = driving ? G.current?.drive.car : undefined; return c?.luxury ? c : null; })();
+  const carName = driving ? G.current?.drive.car?.name ?? "" : "";
   const statusPills = (
     <>
       {tokenNote && myToken != null && !docked && (
@@ -3070,6 +3137,8 @@ export default function App() {
       {driving && !docked && (
         <div className="hud-pill pointer-events-auto !pr-1.5" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
           <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
+          <span className="max-w-[130px] truncate font-semibold">{carName}</span>
+          {!luxCar && <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>}
           {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
           {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
           <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
@@ -3159,6 +3228,7 @@ export default function App() {
                 <Tool icon="users" label="Visit together" on={extra === "visit" || !!visitCode} title="Walk around with friends" onClick={() => (extra === "visit" ? setExtra(null) : openExtra("visit"))} />
                 <Tool icon="map" label="Map" on={extra === "map"} title="See both floors and walk to a place (key M)" onClick={() => actionsRef.current.map()} />
                 <Tool icon="shirt" label="My avatar" on={extra === "me"} title="Choose your person, clothes and name" onClick={() => (extra === "me" ? setExtra(null) : openExtra("me"))} />
+                <span className="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden="true" />
                 <button className="tool !px-2.5" aria-label={sound ? "Turn sound off" : "Turn sound on"} title={sound ? "Turn sound off" : "Turn sound on"} onClick={toggleSound}>
                   <Icon name={sound ? "sound" : "mute"} />
                 </button>
@@ -3168,6 +3238,7 @@ export default function App() {
                 <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Eva's floating text" aria-pressed={access.bubble} title="Words floating above Eva while she speaks" onClick={() => setAccess("bubble")}>
                   <Icon name="eye" />
                 </button>
+                <span className="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden="true" />
                 <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
                   <Icon name="more" />
                 </button>
@@ -3316,7 +3387,7 @@ export default function App() {
                 <div ref={knobRef} className="hud-knob h-12 w-12 rounded-full" />
               </div>
               {!sheetOpen && driving && (
-                <div className="hud-actions absolute z-20 flex items-end gap-3">
+                <div className="hud-actions absolute z-20 flex flex-col items-center gap-3">
                   <TouchAction icon="speaker" label="Horn" onPress={() => G.current?.honk()} />
                   <TouchAction icon="brake" label="Brake" big onPress={() => G.current?.keys.add("Space")} onRelease={() => G.current?.keys.delete("Space")} />
                 </div>

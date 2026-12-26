@@ -20,9 +20,9 @@ export interface Branch {
 export function LangPicker() {
   const { lang } = useLang();
   return (
-    <div className="flex shrink-0 gap-0.5 rounded-[11px] bg-fill p-[3px]" role="group" aria-label="Language">
+    <div className="hud-seg flex shrink-0 !gap-0.5 !rounded-[11px] !p-[3px]" role="group" aria-label="Language">
       {LANGS.map((l) => (
-        <button key={l.id} lang={l.id} aria-pressed={lang === l.id} aria-label={l.label} onClick={() => langStore.set(l.id)} className={`min-w-8 rounded-[8px] px-2 py-1 text-sm font-medium ${lang === l.id ? "bg-panel text-ink shadow-sm" : "text-ink-2 hover:text-ink"}`}>
+        <button key={l.id} lang={l.id} aria-pressed={lang === l.id} aria-label={l.label} onClick={() => langStore.set(l.id)} className={`hud-seg-btn min-w-8 !rounded-[8px] !px-2 !py-1 !text-sm ${lang === l.id ? "is-on" : ""}`}>
           {l.id === "en" ? "EN" : l.id === "hi" ? "हि" : "म"}
         </button>
       ))}

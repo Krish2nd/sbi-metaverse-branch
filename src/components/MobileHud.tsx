@@ -26,7 +26,7 @@ export function RoundButton({ icon, label, onClick, active = false }: { icon: Ic
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${active ? "!bg-accent !text-on-accent" : ""}`}
+      className={`glass flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition active:scale-95 ${active ? "hud-on" : ""}`}
     >
       <Icon name={icon} solid={active} className="h-[18px] w-[18px]" />
     </button>
@@ -128,7 +128,7 @@ export function MobileMenu(p: MenuProps) {
       <h3 className="mb-1.5 flex items-baseline gap-2 text-[15px] font-semibold">
         Graphics quality <span className="text-sm font-normal text-ink-2">{p.quality === "auto" ? (LEAN ? "Starts low" : "Starts high") : "As chosen"}</span>
       </h3>
-      <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="Graphics quality">
+      <div className="hud-seg mb-3 grid grid-cols-4" role="group" aria-label="Graphics quality">
         {([
           ["auto", "Auto"],
           ["high", "High"],
@@ -139,7 +139,7 @@ export function MobileMenu(p: MenuProps) {
             key={v}
             aria-pressed={p.quality === v}
             onClick={() => p.onQuality(v)}
-            className={`rounded-xl py-2 text-[13px] font-medium transition ${p.quality === v ? "bg-panel text-link shadow-sm" : "text-ink-2"}`}
+            className={`hud-seg-btn ${p.quality === v ? "is-on" : ""}`}
           >
             {label}
           </button>
@@ -148,7 +148,7 @@ export function MobileMenu(p: MenuProps) {
 
       {!p.short && (
         <>
-          <button onClick={p.onPractice} className="mb-3 flex w-full items-center gap-3.5 rounded-2xl bg-accent p-3.5 text-left text-on-accent active:bg-link">
+          <button onClick={p.onPractice} className="hud-hero mb-3 flex w-full items-center gap-3.5 p-3.5 text-left text-white">
             <Icon name="practice" solid className="h-8 w-8 shrink-0" />
             <span className="flex-1">
               <span className="block text-[17px] font-semibold leading-tight">Practice banking</span>
@@ -161,13 +161,13 @@ export function MobileMenu(p: MenuProps) {
             <h3 className="mb-1.5 flex items-baseline gap-2 text-[15px] font-semibold">
               View mode <span className="text-sm font-normal text-ink-2">{VIEWS.find((v) => v.mode === p.mode)?.note}</span>
             </h3>
-            <div className="mb-3 grid grid-cols-4 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="View mode">
+            <div className="hud-seg mb-3 grid grid-cols-4" role="group" aria-label="View mode">
               {VIEWS.map((v) => (
                 <button
                   key={v.mode}
                   aria-pressed={p.mode === v.mode}
                   onClick={() => p.onMode(v.mode)}
-                  className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[13px] font-medium transition ${p.mode === v.mode ? "bg-panel text-link shadow-sm" : "text-ink-2"}`}
+                  className={`hud-seg-btn flex flex-col items-center gap-1 ${p.mode === v.mode ? "is-on" : ""}`}
                 >
                   <Icon name={v.icon} solid={p.mode === v.mode} className="h-6 w-6" />
                   {v.label}
@@ -199,13 +199,13 @@ export function MobileMenu(p: MenuProps) {
         )}
       </div>
 
-      <div className="my-3 grid grid-cols-3 gap-1 rounded-2xl bg-fill p-1" role="group" aria-label="Time of day">
+      <div className="hud-seg my-3 grid grid-cols-3" role="group" aria-label="Time of day">
         {TIMES.map((t) => (
           <button
             key={t.time}
             aria-pressed={p.sky === t.time}
             onClick={() => p.onSky(t.time)}
-            className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-sm font-medium transition ${p.sky === t.time ? "bg-panel text-link shadow-sm" : "text-ink-2"}`}
+            className={`hud-seg-btn flex items-center justify-center gap-1.5 ${p.sky === t.time ? "is-on" : ""}`}
           >
             <Icon name={t.icon} solid={p.sky === t.time} className="h-5 w-5" />
             {t.label}
@@ -220,7 +220,7 @@ export function MobileMenu(p: MenuProps) {
         <Row icon="home" label="Start over" note="From the front" onClick={p.onStartOver} />
         <Row icon="sliders" label="Help and settings" onClick={p.onHelp} />
       </div>
-      <div className="pt-3 text-center text-[11px] text-ink-2">Version R45</div>
+      <div className="pt-3 text-center text-[11px] text-ink-2">Version R46</div>
     </div>
   );
 }
@@ -245,7 +245,7 @@ export function TouchAction({
     <button
       aria-label={label}
       aria-pressed={lit || undefined}
-      className={`glass flex touch-none items-center justify-center rounded-full transition active:scale-95 ${big ? "h-[68px] w-[68px]" : "h-[50px] w-[50px]"} ${lit ? "!bg-accent !text-on-accent" : ""}`}
+      className={`glass flex touch-none items-center justify-center rounded-full transition active:scale-95 ${big ? "h-[68px] w-[68px]" : "h-[50px] w-[50px]"} ${lit ? "hud-on" : ""}`}
       onPointerDown={(e) => {
         e.preventDefault();
         onPress();
