@@ -38,6 +38,13 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R62) — Brace feature roll slowed to 1.5 seconds
+
+The 0.7-second cadence was too hurried to read. Each trio of features
+now holds for 1.5 seconds before rolling forward in sequence — within
+the same 4-second brace, three comfortable windows before the drop.
+QA (r27) passes.
+
 ### 26 December 2026 (R61) — Opening screen narrates the boot; brace features roll in sequence
 
 While the branch loads, the opening screen no longer sits on one static

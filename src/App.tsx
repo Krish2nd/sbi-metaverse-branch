@@ -337,13 +337,13 @@ export default function App() {
   const [braceStart, setBraceStart] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
   // Branch features on the brace screen: three at a time, rolling forward
-  // in sequence every 0.7 seconds from a fresh starting point per entry.
+  // in sequence every 1.5 seconds from a fresh starting point per entry.
   useEffect(() => {
     if (!bracing) return;
     setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
     const id = window.setInterval(() => {
       setBraceStart((i) => (i + 1) % BRACE_FEATURES.length);
-    }, 700);
+    }, 1500);
     return () => window.clearInterval(id);
   }, [bracing]);
   const [bootError, setBootError] = useState<string | null>(null);
