@@ -27,7 +27,7 @@ on:
       - "package-lock.json"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -164,13 +164,18 @@ jobs:
             | tee "$RUNNER_TEMP/apksigner.txt"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK_SRC" | head -5
           cp "$APK_SRC" "$RUNNER_TEMP/$APK_NAME"
+          CERT_SHA256="$(grep -i 'SHA-256 digest' "$RUNNER_TEMP/apksigner.txt" | awk '{print $NF}')"
+          echo "::notice title=Signed APK::$APK_NAME"
+          echo "::notice title=Application ID::in.krish2nd.sbimetaverse"
+          echo "::notice title=Cert SHA-256::$CERT_SHA256"
+          echo "::notice title=Signing mode::${{ steps.signing.outputs.mode }}"
           {
             echo "### Signed Android APK"
             echo ""
             echo "- APK: \`$APK_NAME\`"
             echo "- Application ID: \`in.krish2nd.sbimetaverse\`"
             echo "- Signing: ${{ steps.signing.outputs.mode }}"
-            echo "- Certificate SHA-256: \`$(grep -i 'SHA-256 digest' "$RUNNER_TEMP/apksigner.txt" | awk '{print $NF}')\`"
+            echo "- Certificate SHA-256: \`$CERT_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
           echo "name=$APK_NAME" >> "$GITHUB_OUTPUT"
 
@@ -190,3 +195,22 @@ jobs:
           path: ${{ runner.temp }}/signing/
           if-no-files-found: error
           retention-days: 90
+
+      # On non-main branches, also commit the APK back so it can be downloaded
+      # straight from the branch (releases/ is not a trigger path, and
+      # GITHUB_TOKEN pushes do not retrigger workflows, so this cannot loop).
+      - name: Commit the APK to releases/ on this branch
+        if: github.ref_name != 'main'
+        run: |
+          set -euo pipefail
+          mkdir -p releases
+          cp "$RUNNER_TEMP/${{ steps.apk.outputs.name }}" "releases/${{ steps.apk.outputs.name }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898267+github-actions[bot]@users.noreply.github.com"
+          git add "releases/${{ steps.apk.outputs.name }}"
+          if git diff --cached --quiet; then
+            echo "APK unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Release APK: ${{ steps.apk.outputs.name }} (signed, built by CI)"
+          git push origin "HEAD:${{ github.ref_name }}"

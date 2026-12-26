@@ -32,7 +32,9 @@ run:
 3. `gradle -p android :app:assembleRelease` — builds and signs the release APK.
 4. `apksigner verify --verbose --print-certs` — proves the signature.
 5. The APK is uploaded as a workflow artifact named
-   `SBI-Metaverse-Branch-R<versionCode>.apk`.
+   `SBI-Metaverse-Branch-R<versionCode>.apk`. On non-`main` branches it is
+   also committed back to `releases/` on that branch, so it can be downloaded
+   straight from the branch page.
 
 To trigger a build outside CI: GitHub → Actions → *Build signed Android APK* →
 Run workflow (choose the branch). Pushing to `main` or an `arena/**` branch
