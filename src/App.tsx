@@ -206,17 +206,23 @@ const CAST_LABELS = (() => {
   return CAST.map((c) => (c.female ? `Woman ${++women}` : `Man ${++men}`));
 })();
 
-/** Opening-screen boot narration: staged lines while the branch loads,
-    ending on "Preparing the branch…" (held until ready). */
-const BOOT_LINES = [
-  { t: "Building the branch…", p: 12 },
-  { t: "Loading people…", p: 30 },
-  { t: "Parking the cars…", p: 48 },
-  { t: "Launching the boats…", p: 64 },
-  { t: "Painting the sky…", p: 80 },
-  { t: "Waking the city…", p: 90 },
-  { t: "Preparing the branch…", p: 96 },
+/** Opening-screen boot narration pool: middles are shuffled on every visit
+    so the sequence stays fresh; it always ends on "Preparing the branch…". */
+const BOOT_POOL = [
+  "Building the branch…",
+  "Loading people…",
+  "Parking the cars…",
+  "Launching the boats…",
+  "Painting the sky…",
+  "Waking the city…",
+  "Polishing the glass…",
+  "Counting the cash…",
+  "Lighting the lamps…",
+  "Warming up the engines…",
+  "Rolling out the red carpet…",
+  "Dusting the desks…",
 ];
+const BOOT_FINAL = "Preparing the branch…";
 
 /** Brace-screen branch features: three at a time, rolling every 0.7 seconds. */
 const BRACE_FEATURES: [string, string, string][] = [
@@ -324,26 +330,28 @@ export default function App() {
   const settings = useSaved(settingsStore);
   const [listening, setListening] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [bootSeq] = useState<string[]>(() => [...BOOT_POOL].sort(() => Math.random() - 0.5).concat(BOOT_FINAL));
   const [bootLine, setBootLine] = useState(0);
   useEffect(() => {
     if (!booting) return;
     setBootLine(0);
     const id = window.setInterval(() => {
-      setBootLine((i) => Math.min(i + 1, BOOT_LINES.length - 1));
+      setBootLine((i) => Math.min(i + 1, BOOT_POOL.length));
     }, 1200);
     return () => window.clearInterval(id);
   }, [booting]);
+  const bootPct = Math.round(12 + (bootLine / BOOT_POOL.length) * 84);
   const [bracing, setBracing] = useState(false);
   const [braceStart, setBraceStart] = useState(0);
   const [braceMs, setBraceMs] = useState(980);
-  // Branch features on the brace screen: three at a time, rolling forward
-  // in sequence every 1.5 seconds from a fresh starting point per entry.
+  // Branch features on the brace screen: four at a time, rolling forward
+  // in sequence every 3 seconds from a fresh starting point per entry.
   useEffect(() => {
     if (!bracing) return;
     setBraceStart(Math.floor(Math.random() * BRACE_FEATURES.length));
     const id = window.setInterval(() => {
       setBraceStart((i) => (i + 1) % BRACE_FEATURES.length);
-    }, 1500);
+    }, 3000);
     return () => window.clearInterval(id);
   }, [bracing]);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -2721,9 +2729,9 @@ export default function App() {
     // the HUD mount all happen out of sight instead of as a blank hitch after
     // Enter. The drop starts as the overlay fades, so what follows is the
     // descent itself, not a freeze-then-jump.
-    // Fresh entries get the full feature-tour brace (two pairs, 2s each);
+    // Fresh entries get the full feature-tour brace (two groups, 3s each);
     // invited and calm entries land quickly, as before.
-    const braceMs = invited || calm ? 980 : 4000;
+    const braceMs = invited || calm ? 980 : 6000;
     setBraceMs(braceMs);
     setBracing(true);
     window.setTimeout(kickThings, 60);
@@ -4125,7 +4133,7 @@ export default function App() {
             <p className="brace-title">Brace yourself</p>
             <p className="brace-sub">Entering the SBI Metaverse Branch…</p>
             <div className="brace-features" key={braceStart}>
-              {[0, 1, 2].map((k) => {
+              {[0, 1, 2, 3].map((k) => {
                 const i = (braceStart + k) % BRACE_FEATURES.length;
                 return (
                   <p key={i} className="brace-feat">
@@ -4193,12 +4201,12 @@ export default function App() {
               </div>
             </div>
             <button onClick={() => enter()} disabled={booting || !!bootError} className="start-go">
-              {bootError ? "Unable to load 3D" : booting ? BOOT_LINES[bootLine].t : "Enter the Branch"}
+              {bootError ? "Unable to load 3D" : booting ? bootSeq[bootLine] : "Enter the Branch"}
             </button>
             <div className="start-bar" aria-hidden="true">
-              <span style={{ width: booting ? `${BOOT_LINES[bootLine].p}%` : "100%" }} />
+              <span style={{ width: booting ? `${bootPct}%` : "100%" }} />
             </div>
-            <p className="start-ready">{bootError ? "" : booting ? `${BOOT_LINES[bootLine].p}%` : "Assets loaded · Ready to explore"}</p>
+            <p className="start-ready">{bootError ? "" : booting ? `${bootPct}%` : "Assets loaded · Ready to explore"}</p>
             {last && !invited && !bootError && (
               <button onClick={() => enter(true)} disabled={booting} className="start-again">Continue your last visit</button>
             )}

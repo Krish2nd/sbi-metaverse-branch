@@ -38,6 +38,17 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R63) — Brace features: four at a time for 3 seconds; boot narration shuffled
+
+Last brace change: features now serve four at a time for a full 3
+seconds each group, rolling in sequence until the cinematic drop
+starts underneath the fade (fresh entries hold two groups, 6s;
+invited/calm still land quickly). The opening screen's boot narration
+grew a pool of twelve lines (polishing the glass, counting the cash,
+lighting the lamps, warming up the engines, and more) shuffled fresh
+on every visit — no longer predictable — always ending held on
+“Preparing the branch…” while the bar completes. QA (r27) passes.
+
 ### 26 December 2026 (R62) — Brace feature roll slowed to 1.5 seconds
 
 The 0.7-second cadence was too hurried to read. Each trio of features
