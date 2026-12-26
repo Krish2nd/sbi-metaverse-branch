@@ -253,6 +253,7 @@ let warmHighShared: (() => void) | null = null;
 let chooseTierShared: ((v: QualityTier) => void) | null = null;
 /** Holds the render loop still while the High pipeline rehearses. */
 let holdLoopShared = false;
+type WaitKind = "graphics" | "preparing" | "loading";
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -451,6 +452,8 @@ export default function App() {
   /** Where the visitor is walking to on their own. */
   /** The chair the visitor chose: to sit down on, or to move to from another one. */
   const [seatAsk, setSeatAsk] = useState<"sit" | "move" | null>(null);
+  /** The gentle "one moment" veil while graphics work stalls the frames. */
+  const [waitUI, setWaitUI] = useState<WaitKind | null>(null);
   const [trip, setTrip] = useState<{ id?: string; label: string } | null>(null);
   const [mapNote, setMapNote] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null);
   /** Which way the camera looks at the avatar while the visitor dresses it. */
@@ -1331,6 +1334,23 @@ export default function App() {
         told.set(why, elapsedSim);
         guide.speakLine(line, speechTag(langStore.get()));
       };
+      // A gentle veil for the moments the main thread is busy (graphics
+      // switches, the High rehearsal, any long stall): its ring and sheen
+      // animate on the compositor, so they keep moving while frames are
+      // stuck, and it lifts once a few healthy frames have run.
+      let waitOn = false;
+      let waitGood = 0;
+      let lastTickT = performance.now();
+      const showWait = (kind: WaitKind) => { waitOn = true; waitGood = 0; setWaitUI(kind); };
+      const settleWait = () => { waitGood = 0; };
+      const dropWait = () => { waitOn = false; setWaitUI(null); };
+      const noteFrame = (dtMs: number) => {
+        const gap = performance.now() - lastTickT;
+        lastTickT = performance.now();
+        if (waitOn) {
+          if (dtMs < 120) { if (++waitGood >= 3) dropWait(); } else waitGood = 0;
+        } else if (gap > 650) showWait("loading");
+      };
       const effects = (effectsRef = new Effects(renderer));
       effects.glow = 0.1;
       const quality = new QualityManager({
@@ -1409,6 +1429,7 @@ export default function App() {
         void (async () => {
           const prev = quality.mode;
           let done = false;
+          showWait("preparing");
           holdLoopShared = true;
           try {
             if (LEAN) {
@@ -1442,11 +1463,17 @@ export default function App() {
           warmedHigh = done;
           quality.set(pendingTier ?? prev);
           pendingTier = null;
+          settleWait();
         })();
       };
       chooseTierShared = (v) => {
         if (warmingHigh) { pendingTier = v; return; }
-        requestAnimationFrame(() => window.setTimeout(() => quality.set(v), 0));
+        // The veil paints first; the heavy apply lands ~90 ms later, never
+        // inside the tap, and the veil lifts once frames are healthy again.
+        showWait("graphics");
+        requestAnimationFrame(() => window.setTimeout(() => {
+          try { quality.set(v); } finally { settleWait(); }
+        }, 90));
       };
 
       const assets = new AssetManager(camera, renderer, scene, world, {
@@ -2090,6 +2117,7 @@ export default function App() {
         // The start screen is fully opaque: rendering the 3D branch behind it only makes heat.
         if (!startedRef.current) {
           clock.getDelta();
+          lastTickT = performance.now();
           return;
         }
         // No frame cap here — the display's own rate governs. The old 60/30
@@ -2099,6 +2127,7 @@ export default function App() {
         // down by the fixed graphics tier (see QualityManager), not by
         // skipping presented frames.
         const dtMs = clock.getDelta() * 1000;
+        noteFrame(dtMs);
         const dt = Math.min(0.05, dtMs / 1000);
         elapsedSim += dt;
         const t = elapsedSim;
@@ -3402,6 +3431,15 @@ export default function App() {
             {tr("Your token", "आपका टोकन", "तुमचे टोकन")} <b className="font-semibold">T-{String(myToken).padStart(3, "0")}</b>. {tr("Serving", "अभी", "सध्या")} T-{String(serving).padStart(3, "0")}
           </span>
           <button className="icon-btn" aria-label={tr("Close", "बंद करें", "बंद करा")} onClick={() => setTokenNote(false)}><Icon name="close" /></button>
+        </div>
+      )}
+      {waitUI && (
+        <div className="wait-veil" role="status" aria-live="polite">
+          <div className="wait-card">
+            <div className="wait-ring" />
+            <div className="wait-txt">{waitUI === "graphics" ? tr("Applying graphics…", "ग्राफिक्स लागू हो रहे हैं…", "ग्राफिक्स लागू होत आहेत…") : waitUI === "preparing" ? tr("Preparing graphics…", "ग्राफिक्स तैयार हो रहे हैं…", "ग्राफिक्स तयार होत आहेत…") : tr("Loading…", "लोड हो रहा है…", "लोड होत आहे…")}</div>
+            <div className="wait-sub">{tr("One moment — the branch will resume in a second.", "एक पल — शाखा एक सेकंड में फिर शुरू होगी।", "एक क्षण — शाखा एका सेकंदात पुन्हा सुरू होईल।")}</div>
+          </div>
         </div>
       )}
       {seatAsk && (

@@ -38,6 +38,19 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R73) — A gentle "one moment" veil for the freezes that remain
+
+On the weakest devices a graphics switch can still stall the main
+thread for a moment — no amount of staging removes the driver's own
+compile/allocation cost entirely. Now, instead of a dead screen, a
+soft glossy veil appears before the heavy work ("Applying graphics…",
+"Preparing graphics…" during the menu rehearsal, "Loading…" for any
+other long stall caught by a frame-gap watchdog): a gold-ring spinner
+and a light sheen that animate on the compositor, so they keep moving
+smoothly even while frames are stuck, and the veil lifts once a few
+healthy frames have run. Fast switches barely show it. QA (r27,
+drive, autopilot) passes.
+
 ### 26 December 2026 (R72) — The driver now sits on the steering wheel's actual side
 
 R69–R71 put the driver at a fixed right-hand seat with hands on an
