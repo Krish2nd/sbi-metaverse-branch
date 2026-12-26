@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R54) — Opening instructions can no longer slide over the map dial
+
+In portrait the full-width opening toast (and any waypoint/people pill in
+the same top-centre stack) hangs down over the top-left map dial whenever
+its text wraps tall — worst in large-text mode. The stack's live height is
+now measured and published as `--status-h`; in portrait the dial rests at
+the lower of its usual spot and just below the stack, and the notices
+under the dial follow it down, both gliding with a short transition. No
+toast length, language or text-size setting can reach the dial now.
+Landscape and desktop already kept the stack horizontally clear of the
+dial, so they are unchanged. QA (r27) passes.
+
 ### 26 December 2026 (R53) — Smaller portrait map dial; landscape map + joystick hug the left edge
 
 On portrait phones the live-map dial shrinks from 76 px to 64 px, so more

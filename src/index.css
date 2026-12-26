@@ -52,6 +52,7 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
+  --status-h: 0px; /* live height of the .hud-status stack (App measures it) */
   --kb: 0px; /* height covered by the on-screen keyboard, set in main.tsx */
 }
 .is-night {
@@ -1092,11 +1093,20 @@ kbd {
   }
   .hud-side {
     top: calc(196px + var(--safe-t));
+    /* Glide below the map dial, which itself glides below the status stack:
+       an opening toast / waypoint pill can never cover either, any height. */
+    top: max(calc(196px + var(--safe-t)), calc(148px + var(--status-h) + var(--safe-t)));
+    transition: top 0.25s ease;
     left: calc(10px + var(--safe-l));
     width: min(420px, calc(100vw - 20px));
   }
   body .mini-map {
     top: calc(112px + var(--safe-t));
+    /* Rest below the status stack (top:66px + its live height + 10px gap):
+       long opening toasts, waypoint pills and large-text stacks push the
+       dial down instead of sliding underneath it. */
+    top: max(calc(112px + var(--safe-t)), calc(76px + var(--status-h) + var(--safe-t)));
+    transition: top 0.25s ease;
     left: calc(18px + var(--safe-l));
     width: 64px;
     height: 64px;
