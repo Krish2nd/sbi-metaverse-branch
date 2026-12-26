@@ -38,6 +38,34 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R48) — The exact phone/landscape layout: circular map dial top-left, pin & caption toggles only inside the branch
+
+Following the supplied portrait-phone and landscape screenshots literally:
+
+- **Map dial:** the mini-map is now a circular compass dial in the top-left
+  corner under the brand pill — small (76 px) on portrait phones, larger
+  (110 px landscape phones, 118 px desktop), with the N marker and the
+  floor/city name chip at its bottom (chip hidden on the small portrait
+  dial). It is a button, as before: tap it to open the full map. It now
+  shows on phones too (previously desktop only), and the desktop view
+  switcher returns to bottom-centre — hidden while driving, when the
+  driving bar takes that spot, exactly as in the screenshots.
+- **Top-right buttons** on phones now sit inside a single pill bar
+  (circular buttons in one navy pill), with a taller pill brand at
+  top-left.
+- **Pin (place tags) and eye (Eva's caption) buttons appear only inside
+  the branch** (the branch floor rectangle). Step outside and both
+  disappear from the phone bar and the desktop toolbar; come back in and
+  they return with their previous on/off state. Their settings still live
+  in Help & settings either way.
+- **Portrait driving** now matches the phone screenshot: the driving bar
+  (car name | speed | Get out) is at the very bottom, and the joystick
+  dial — which also gains the screenshot's direction ticks — plus the
+  horn/brake cluster (and the luxury panel) lift above it. Landscape
+  keeps stick and buttons at the corners beside the bar.
+
+QA (r27, autopilot, drive, solid) passes.
+
 ### 26 December 2026 (R47) — Actual placement like the game screenshot: middle cleared, driving bar bottom-centre
 
 R46 changed the theme but left the elements where they always were. This

@@ -319,14 +319,14 @@ input[type="checkbox"].switch:checked::before {
 }
 
 .hud-status {
-  top: 124px;
+  top: 76px;
   width: min(420px, calc(100vw - 24px));
 }
 /* Status notices live in the top-left column under the brand and view
    switcher; the centre top keeps only the waypoint pill. */
 .hud-side {
   left: 12px;
-  top: 170px;
+  top: 194px;
   width: min(420px, calc(100vw - 24px));
 }
 /* While driving: one bar at bottom-centre — car, speed, Get out. */
@@ -346,7 +346,7 @@ input[type="checkbox"].switch:checked::before {
    panel and are capped to that space, and the mini-map rests while a panel is
    open (it would sit under the shifted bars) and returns when it closes. */
 @media (min-width: 768px) and (min-height: 501px) {
-  body:has(.desk, .hud-panel.at-right) :is(.hud-status, .driving-bar) {
+  body:has(.desk, .hud-panel.at-right) :is(.hud-status, .driving-bar, .views) {
     left: calc((100% - 442px) / 2);
   }
   body:has(.desk, .hud-panel.at-right) .hud-status {
@@ -375,6 +375,7 @@ input[type="checkbox"].switch:checked::before {
    clear of it — the centre simply stops moving left below ~876px, so wide
    windows are untouched and there is no jump at the boundary. */
 @media (min-width: 768px) and (max-width: 1000px) and (min-height: 501px) {
+  .views,
   .driving-bar {
     left: max(50%, 438px);
     max-width: calc(100% - 476px);
@@ -633,6 +634,38 @@ kbd {
   box-shadow:
     0 4px 14px rgba(2, 6, 18, 0.45),
     0 0 12px rgba(125, 184, 255, 0.5);
+}
+.stick-tick {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 8px solid rgba(168, 190, 221, 0.85);
+}
+.stick-tick.n {
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+}
+.stick-tick.s {
+  bottom: 8px;
+  left: 50%;
+  translate: -50% 0;
+  rotate: 180deg;
+}
+.stick-tick.e {
+  right: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  rotate: 90deg;
+}
+.stick-tick.w {
+  left: 8px;
+  top: 50%;
+  translate: 0 -50%;
+  rotate: -90deg;
 }
 .hud-actions {
   right: calc(18px + var(--safe-r));
@@ -1060,12 +1093,29 @@ kbd {
     max-width: calc(100vw - 48px);
   }
   .hud-side {
-    top: calc(112px + var(--safe-t));
+    top: calc(196px + var(--safe-t));
     left: calc(10px + var(--safe-l));
     width: min(420px, calc(100vw - 20px));
   }
+  .mini-map {
+    top: calc(112px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: 76px;
+    height: 76px;
+  }
+  .mini-map-name {
+    display: none;
+  }
   .driving-bar {
-    bottom: calc(156px + var(--safe-b));
+    bottom: calc(14px + var(--safe-b));
+    max-width: calc(100vw - 20px);
+  }
+  body:has(.driving-bar) .hud-stick,
+  body:has(.driving-bar) .hud-actions {
+    bottom: calc(78px + var(--safe-b));
+  }
+  body:has(.driving-bar) .tesla {
+    bottom: calc(216px + var(--safe-b));
   }
 
   .hud-panel {
@@ -1161,9 +1211,25 @@ kbd {
     max-width: calc(100vw - 400px);
   }
   .hud-side {
-    top: calc(56px + var(--safe-t));
+    top: calc(180px + var(--safe-t));
     left: calc(10px + var(--safe-l));
     width: min(330px, calc(100vw - 420px));
+  }
+  .mini-map {
+    top: calc(62px + var(--safe-t));
+    left: calc(10px + var(--safe-l));
+    width: 110px;
+    height: 110px;
+  }
+  .mini-map-name {
+    display: block;
+  }
+  body:has(.driving-bar) .hud-stick,
+  body:has(.driving-bar) .hud-actions {
+    bottom: calc(22px + var(--safe-b));
+  }
+  body:has(.driving-bar) .tesla {
+    bottom: calc(150px + var(--safe-b));
   }
   .driving-bar {
     bottom: calc(18px + var(--safe-b));
@@ -1688,17 +1754,32 @@ button.desk-choice:hover {
 .mini-map {
   position: absolute;
   z-index: 20;
-  bottom: 12px;
+  top: 68px;
   left: 12px;
-  width: 206px;
-  height: 140px;
+  width: 118px;
+  height: 118px;
   overflow: hidden;
-  border-radius: 18px;
-  border: 1px solid var(--hud-line);
+  border-radius: 50%;
+  border: 1.5px solid var(--hud-line);
   background: var(--fill);
   box-shadow:
     0 10px 26px rgba(2, 6, 18, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    inset 0 0 18px rgba(59, 130, 246, 0.18),
+    0 0 16px rgba(59, 130, 246, 0.18);
+  padding: 0;
+  cursor: pointer;
+}
+.mini-map-n {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  translate: -50% 0;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--hud-ink);
+  text-shadow: 0 1px 4px rgba(2, 6, 18, 0.8);
+  pointer-events: none;
 }
 .mini-map svg {
   display: block;
@@ -1707,15 +1788,21 @@ button.desk-choice:hover {
 }
 .mini-map-name {
   position: absolute;
-  bottom: 7px;
-  left: 7px;
+  bottom: 6px;
+  left: 50%;
+  translate: -50% 0;
+  max-width: 88%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border-radius: 999px;
   border: 1px solid var(--hud-line);
   background: rgba(9, 17, 34, 0.88);
-  padding: 2px 9px;
-  font-size: 13px;
+  padding: 1px 8px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--hud-ink);
+  pointer-events: none;
 }
 
 /* Talking with staff */

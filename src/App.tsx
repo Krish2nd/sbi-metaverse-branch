@@ -299,6 +299,8 @@ export default function App() {
   const compactRef = useRef(compact);
   compactRef.current = compact;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [inBranch, setInBranch] = useState(false);
+  const inBranchRef = useRef(false);
   // The movement keys are a reminder for the first half minute; Help lists them all.
   const [showKeys, setShowKeys] = useState(true);
   useEffect(() => {
@@ -2282,6 +2284,13 @@ export default function App() {
         // transforms (below), so per-frame updates stay off the layout path.
         if (!vr.active) {
           audio.setRainIndoors(Math.abs(camera.position.x) < 20 && camera.position.z > -14 && camera.position.z < 12);
+          {
+            const insideBranch = Math.abs(p.x) < 20.4 && p.z >= -14.4 && p.z <= 12.1;
+            if (insideBranch !== inBranchRef.current) {
+              inBranchRef.current = insideBranch;
+              setInBranch(insideBranch);
+            }
+          }
           raycaster.setFromCamera(screenCentre, camera);
           raycaster.far = reach(4.2);
           const hits = drive.car ? [] : raycaster.intersectObjects(world.interactables, false);
@@ -3181,19 +3190,25 @@ export default function App() {
         <>
           {compact ? (
             <div className="hud-top absolute inset-x-0 top-0 z-20 flex items-center gap-1.5">
-              <div className="glass flex h-9 min-w-0 items-center gap-2 rounded-2xl pl-1.5 pr-3">
-                <SbiLogo className="h-7 w-7 shrink-0" />
+              <div className="glass flex h-11 min-w-0 items-center gap-2 rounded-full pl-1.5 pr-3.5">
+                <SbiLogo className="h-8 w-8 shrink-0" />
                 <div className="min-w-0 leading-tight">
-                  <div className="truncate text-[13px] font-semibold">SBI Metaverse</div>
-                  <div className="truncate text-[10px] text-ink-2">{MODE_NAMES[mode]}</div>
+                  <div className="truncate text-sm font-semibold">SBI Metaverse</div>
+                  <div className="truncate text-[11px] text-ink-2">{MODE_NAMES[mode]}</div>
                 </div>
               </div>
               <div className="flex-1" />
-              <RoundButton icon="pin" label={access.labels ? "Hide place name tags" : "Show place name tags"} active={access.labels} onClick={() => setAccess("labels")} />
-              <RoundButton icon="eye" label={access.bubble ? "Hide Eva's floating text" : "Show Eva's floating text"} active={access.bubble} onClick={() => setAccess("bubble")} />
-              <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
-              <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
-              <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
+              <div className="glass bar !gap-1.5 !rounded-full !p-1.5">
+                {inBranch && (
+                  <>
+                    <RoundButton icon="pin" label={access.labels ? "Hide place name tags" : "Show place name tags"} active={access.labels} onClick={() => setAccess("labels")} />
+                    <RoundButton icon="eye" label={access.bubble ? "Hide Eva's floating text" : "Show Eva's floating text"} active={access.bubble} onClick={() => setAccess("bubble")} />
+                  </>
+                )}
+                <RoundButton icon="map" label="Map" active={extra === "map"} onClick={() => actionsRef.current.map()} />
+                <RoundButton icon="chat" label="Chat with the guide" active={chatOpen} onClick={() => openOnly(chatOpen ? null : "chat")} />
+                <RoundButton icon="more" label="Menu" active={menuOpen} onClick={() => openOnly(menuOpen ? null : "menu")} />
+              </div>
             </div>
           ) : (
             <>
@@ -3214,20 +3229,24 @@ export default function App() {
                 <button className="tool !px-2.5" aria-label={sound ? "Turn sound off" : "Turn sound on"} title={sound ? "Turn sound off" : "Turn sound on"} onClick={toggleSound}>
                   <Icon name={sound ? "sound" : "mute"} />
                 </button>
-                <button className={`tool !px-2.5 ${access.labels ? "is-on" : ""}`} aria-label="Place name tags" aria-pressed={access.labels} title="Floating place name tags" onClick={() => setAccess("labels")}>
-                  <Icon name="pin" />
-                </button>
-                <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Eva's floating text" aria-pressed={access.bubble} title="Words floating above Eva while she speaks" onClick={() => setAccess("bubble")}>
-                  <Icon name="eye" />
-                </button>
+                {inBranch && (
+                  <>
+                    <button className={`tool !px-2.5 ${access.labels ? "is-on" : ""}`} aria-label="Place name tags" aria-pressed={access.labels} title="Floating place name tags" onClick={() => setAccess("labels")}>
+                      <Icon name="pin" />
+                    </button>
+                    <button className={`tool !px-2.5 ${access.bubble ? "is-on" : ""}`} aria-label="Eva's floating text" aria-pressed={access.bubble} title="Words floating above Eva while she speaks" onClick={() => setAccess("bubble")}>
+                      <Icon name="eye" />
+                    </button>
+                  </>
+                )}
                 <span className="mx-1 h-6 w-px shrink-0 bg-line" aria-hidden="true" />
                 <button className={`tool !px-2.5 ${menuOpen ? "is-on" : ""}`} aria-label="Menu" aria-expanded={menuOpen} title="Everything else: tour, lifts, time of day, VR, settings" onClick={() => openOnly(menuOpen ? null : "menu")}>
                   <Icon name="more" />
                 </button>
               </div>
 
-              {!access.simple && !docked && (
-                <div className="glass bar views absolute left-3 top-[68px] z-20" role="group" aria-label="View mode">
+              {!access.simple && !docked && !driving && (
+                <div className="glass bar views absolute bottom-3 left-1/2 z-20 -translate-x-1/2" role="group" aria-label="View mode">
                   <span className="flex items-center px-2.5 text-sm font-semibold text-ink-2" aria-hidden="true">View mode</span>
                   {VIEWS.map((v, i) => (
                     <button key={v.mode} className={`tool ${mode === v.mode ? "is-on" : ""}`} aria-pressed={mode === v.mode} aria-label={v.label} title={`${v.note} (key ${i + 1})`} onClick={() => switchMode(v.mode)}>
@@ -3329,11 +3348,11 @@ export default function App() {
             {driving && !docked && (
               <div className="driving-bar glass" role="group" aria-label={tr("Driving", "गाड़ी चलाना", "गाडी चालवणे")}>
                 <Icon name="wheel" solid className="h-5 w-5 shrink-0 text-link" />
-                <span className="max-w-[130px] truncate font-semibold">{carName}</span>
+                <span className="min-w-0 max-w-[130px] truncate font-semibold">{carName}</span>
                 <span ref={driveSpeedRef} className="shrink-0 font-semibold text-[#ffcf4d] tabular-nums">0 km/h</span>
                 {aboard && <span className="speed">₹{seaEarned.toLocaleString("en-IN")}</span>}
                 {!isTouchDevice && <button className="btn btn-sm" title="Key H" onClick={() => G.current?.honk()}>{tr("Horn", "हॉर्न", "हॉर्न")}</button>}
-                <button className="btn btn-sm btn-go" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
+                <button className="btn btn-sm btn-go shrink-0" title="Key E" onClick={() => G.current?.leaveCar()}>{tr("Get out", "बाहर निकलें", "बाहेर पडा")}</button>
               </div>
             )}
 
@@ -3346,11 +3365,11 @@ export default function App() {
               {restricted && <span className="shrink-0 text-ink-2">Restricted</span>}
             </button>
           )}
-          {!compact && !access.simple && !docked && !chatOpen && mode !== "orbit" && mode !== "cinematic" && extra !== "map" && G.current && (
+          {!access.simple && !docked && !chatOpen && mode !== "orbit" && mode !== "cinematic" && extra !== "map" && G.current && (
             <MiniMap plans={G.current.plans} city={G.current.city} live={live} onOpen={() => openExtra("map")} />
           )}
           {!compact && !isTouchDevice && showKeys && !docked && !chatOpen && !desk && (
-            <div className={`glass pointer-events-none absolute left-3 z-20 flex h-12 items-center gap-4 ${access.simple ? "bottom-3" : "bottom-[164px]"} rounded-2xl px-3.5 text-sm text-ink-2`}>
+            <div className={`glass pointer-events-none absolute left-3 z-20 flex h-12 items-center gap-4 "bottom-[68px]" rounded-2xl px-3.5 text-sm text-ink-2`}>
               <span className="flex items-center gap-1"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {driving ? "drive" : "walk"}</span>
               <span className="hidden items-center gap-1.5 lg:flex"><kbd>{driving ? "Space" : "Shift"}</kbd> {driving ? "brake" : "run"}</span>
               <span className="hidden items-center gap-1.5 xl:flex"><kbd>E</kbd> {driving ? "get out" : "use"}</span>
@@ -3390,6 +3409,10 @@ export default function App() {
                 }}
               >
                 <div ref={knobRef} className="hud-knob h-12 w-12 rounded-full" />
+                <span className="stick-tick n" aria-hidden="true" />
+                <span className="stick-tick e" aria-hidden="true" />
+                <span className="stick-tick s" aria-hidden="true" />
+                <span className="stick-tick w" aria-hidden="true" />
               </div>
               {!sheetOpen && driving && (
                 <div className="hud-actions absolute z-20 flex flex-col items-center gap-3">

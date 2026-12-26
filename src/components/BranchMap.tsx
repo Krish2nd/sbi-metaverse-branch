@@ -103,6 +103,7 @@ export function MiniMap({ plans, city, live, onOpen }: { plans: FloorPlan[]; cit
   return (
     <button className="mini-map" onClick={onOpen} aria-label="Open the map" title="Open the map and choose a place (key M)">
       {out ? <CityMini plan={city} live={live} /> : <FloorMini plans={plans} live={live} floor={floor} onFloor={setFloor} />}
+      <span className="mini-map-n" aria-hidden="true">N</span>
       <span className="mini-map-name">{out ? "City" : floor ? "First floor" : "Ground floor"}</span>
     </button>
   );
