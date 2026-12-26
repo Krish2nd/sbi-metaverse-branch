@@ -2184,7 +2184,11 @@ export default function App() {
       const carTurn = new THREE.Euler();
       const carBefore = new THREE.Vector3();
       let lastCar = 0;
-      const loop = () => {
+      let ticks = 0;
+      let lastTick = 0;
+      let fastest = Infinity;
+      let drawEvery = 1;
+      const loop = (time = performance.now()) => {
         if (disposed || document.hidden) return;
         if (holdLoopShared) { lastLoopT = performance.now(); return; }
         try {
@@ -2194,12 +2198,21 @@ export default function App() {
           lastLoopT = performance.now();
           return;
         }
-        // No frame cap here — the display's own rate governs. The old 60/30
-        // cap (30 while still or on a low battery) gave uneven present
-        // intervals on 90/144 Hz screens, and fed a false 30 fps into Auto
-        // quality so graphics kept resizing mid-session. Frame cost is held
-        // down by the fixed graphics tier (see QualityManager), not by
-        // skipping presented frames.
+        // Phones heat up drawing at 90–144 Hz: draw every Nth refresh
+        // (toward 60/s), keeping frames evenly spaced — half the frame
+        // work on a 144 Hz screen, unchanged at 60 Hz. Never in VR.
+        // (The old cap ban fed a false 30 fps into an Auto that resized
+        // mid-session; Auto is fixed-tier now and fps is only measured.)
+        if (LEAN && !vr.active) {
+          const gap = time - lastTick;
+          lastTick = time;
+          if (gap > 4) fastest = Math.min(fastest, gap);
+          if (++ticks % 120 === 0) {
+            drawEvery = Math.min(4, Math.max(1, Math.round(1000 / fastest / 60)));
+            fastest = Infinity;
+          }
+          if (ticks % drawEvery !== 0) return;
+        }
         const dtMs = clock.getDelta() * 1000;
         {
           const nowT = performance.now();

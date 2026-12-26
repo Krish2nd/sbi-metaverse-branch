@@ -38,6 +38,18 @@ code stays the source of truth until the brief says otherwise.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R83) — Phones draw toward 60 fps (heat)
+
+On high-refresh phone screens the loop presented at the panel rate
+(90–144 Hz), doing that many full scene frames a second for little
+visible gain and a lot of heat. On LEAN devices only (never in VR),
+the loop now measures the refresh interval and draws every Nth
+refresh toward 60/s — a 144 Hz screen draws 72/s (half the frame
+work), 120 Hz draws 60/s, 60 Hz is unchanged. No tier or resolution
+wandering returns: the tier stays fixed as chosen, and fps is
+measured only for the settings readout. QA (r27, drive, autopilot)
+passes.
+
 ### 26 December 2026 (R82) — Behind-brace sweep draws the whole scene once
 
 Audit of an external freeze patch, applied selectively. Taken: the
