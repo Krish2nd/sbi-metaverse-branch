@@ -27,6 +27,16 @@ money, in English, Hindi or Marathi.
 
 Every update is written here, newest first.
 
+### 26 December 2026 (R38) — Wide touch screens: mini-map lifts clear of the move stick
+
+On tablets, touch laptops and phone desktop-mode (wide windows with touch),
+the move stick and the mini-map both anchor to the bottom-left corner, so
+the stick sat directly on top of the map. The stick keeps its exact place;
+while it is on screen the mini-map now lifts above it and drops back when
+the stick goes (view modes without a stick). In narrower wide windows the
+touch actions at bottom-right also crowd the view switcher, which then
+shows icons only, as it already did beside an open panel.
+
 ### 25 December 2026 (R37) — Cinematic drop back everywhere; desktop map/navigation overlap fixed
 
 The opening drop plays on phones again as well as desktop: since R36 every

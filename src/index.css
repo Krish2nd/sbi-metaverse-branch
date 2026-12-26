@@ -328,6 +328,22 @@ input[type="checkbox"].switch:checked::before {
     min-width: 0;
   }
 }
+/* Wide touch screens (tablets, touch laptops, phone desktop-mode): the move
+   stick and the mini-map share the bottom-left corner, so the stick sat on
+   top of the map. The stick keeps its place (touch controls unchanged); the
+   mini-map lifts above it while the stick is on screen and drops back when
+   the stick goes. In narrower wide windows the touch actions at bottom-right
+   also crowd the view switcher, which then shows icons only. */
+@media (min-width: 768px) and (min-height: 501px) {
+  body:has(.hud-stick) .mini-map {
+    bottom: calc(158px + var(--safe-b));
+  }
+}
+@media (min-width: 768px) and (max-width: 1000px) and (min-height: 501px) {
+  body:has(.hud-actions) .views > span {
+    display: none;
+  }
+}
 /* Tesla-style panel for the luxury cars: specs, Autopilot destinations, paint. */
 .tesla {
   position: absolute;

@@ -57,6 +57,8 @@ export function run() {
     const css = readFileSync("src/index.css", "utf8");
     ok(css.includes("body:has(.desk, .hud-panel.at-right) .mini-map") && css.includes("left: max(50%, 438px)"),
       "desktop bottom bars clear the mini-map in narrow windows and beside open panels");
+    ok(css.includes("body:has(.hud-stick) .mini-map"),
+      "on wide touch screens the mini-map lifts above the move stick instead of sitting under it");
     for (const f of ["src/App.tsx", "src/sbi/lean.ts", "src/sbi/avatar.ts", "src/sbi/city.ts", "src/sbi/audio.ts"]) {
       const src = readFileSync(f, "utf8");
       ok(!src.includes("whenIdle") && !src.includes("settleFrame"), `${f} loads straight through, no idle/settle deferral`);
